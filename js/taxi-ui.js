@@ -187,6 +187,12 @@ const TaxiUI = (() => {
   function has(icao) { return !!dataset(icao, 'taxi'); }
   function hasCircuit(icao) { return !!dataset(icao, 'circuit'); }
 
+  /* ---------- circuits drawn on the taxi (airport) map ---------- */
+  const HAND = { LH: 'Left-Hand (LH)', RH: 'Right-Hand (RH)' };
+  function cctName(r) { return `Runway ${r.rwy} ${HAND[r.hand] || r.hand}${r.unpub ? ' (not published)' : (r.var ? ' (variable)' : '')}`; }
+  function cctHeight(CC) { return String(CC.height || '').split(/\.\s/)[0].replace(/\.$/, ''); }
+  const LEGS = [['Upwind', 1, 2], ['Crosswind', 2, 4], ['Downwind', 4, 6], ['Base', 6, 8], ['Final', 8, 10]];
+
   function section(icao, kind) {
     kind = kind || 'taxi';
     const G = dataset(icao, kind);
@@ -214,14 +220,32 @@ const TaxiUI = (() => {
       ? `<div class="tx-routes${G.routes.length > 8 ? ' tx-routes-many' : ''}" role="group" aria-label="${kind === 'circuit' ? 'Choose a circuit' : 'Choose a taxi route'}">${routes}</div>`
       : `<p class="af-line af-small">Animated taxi routes are not drawn where the official chart does not publish a single fixed path. The satellite photo, runways, windsock and any holding-point signposts still show the published layout.</p>`;
     const title = kind === 'circuit' ? `Circuit map of ${esc(G.name)}. Schematic pattern for study. Not for navigation.` : `Ground diagram of ${esc(G.name)} with the chosen taxi route. Not for navigation.`;
+    const CC = kind === 'taxi' ? dataset(icao, 'circuit') : null;
+    const cctBar = CC ? `<div class="tx-cct-bar">
+          <div class="tx-cct-tabs" role="group" aria-label="Circuits on the airport map">
+            <button type="button" class="tx-cct-tab" data-tx-cct-off aria-pressed="true">Circuits Off</button>
+            <button type="button" class="tx-cct-tab" data-tx-cct-on aria-pressed="false">Circuits On</button>
+          </div>
+          <label class="tx-cct-pick" hidden><span>Circuit</span>
+            <select class="tx-cct-sel" data-tx-cct-sel aria-label="Choose a circuit">${CC.routes.map((r, i) => `<option value="${i}">${esc(cctName(r))}</option>`).join('')}</select>
+          </label>
+        </div>` : '';
+    const cctInfo = CC ? `<div class="tx-cct-info" hidden>
+          <ul class="tx-facts af-small">${(CC.facts || []).map((f) => `<li>${f}</li>`).join('')}</ul>
+          ${(CC.checkWithAirfield || []).length ? `<div class="tx-cwc"><b>Check with airfield</b> (not published, so not drawn as a fixed track):<ul class="af-small">${CC.checkWithAirfield.map((f) => `<li>${f}</li>`).join('')}</ul></div>` : ''}
+          <details class="tx-src af-small"><summary>Circuit sources</summary><ul>${(CC.sources || []).map((x) => `<li>${x}</li>`).join('')}</ul>
+            <p>Study pattern only, not a published ground track. Not for navigation. Always use the current AIP chart and the airfield's briefing.</p></details>
+        </div>` : '';
     return `
       <div class="tx${kind === 'circuit' ? ' tx-kind-cct' : ''}" id="${uid}" ${attr}="${esc(G.icao)}">
+        ${cctBar}
         <p class="af-line af-small tx-intro">${intro}</p>
         ${routeBlock}
         <div class="tx-stage" data-tx-stage>
           <svg class="tx-svg" xmlns="${NS}" role="img" aria-label="${title}" preserveAspectRatio="xMidYMid meet">${svgMarkup(G, uid)}</svg>
           <div class="tx-north" aria-hidden="true"><svg viewBox="0 0 20 26"><path d="M10 1 L16 22 L10 17 L4 22 Z"/></svg><span>N</span></div>
         </div>
+        ${CC ? `<div class="tx-cct-cap" data-tx-cct-cap hidden></div>` : ''}
         <div class="tx-foot" aria-hidden="true"><div class="tx-scale"><i></i><span></span></div><div class="tx-nfn">NOT FOR NAVIGATION</div></div>
         <div class="tx-ctrl">
           ${(G.routes && G.routes.length) ? `<button type="button" class="btn btn-primary tx-play" data-tx-play>▶ Play</button>
@@ -237,7 +261,8 @@ const TaxiUI = (() => {
         <div class="tx-legend">${legend}</div>
         <ul class="tx-facts af-small">${facts}</ul>
         ${cwc ? `<div class="tx-cwc"><b>Check with airfield</b> (not published, so not drawn as a fixed track or position):<ul class="af-small">${cwc}</ul></div>` : ''}
-        <details class="tx-src af-small"><summary>Sources</summary>
+        ${cctInfo}
+        <details class="tx-src af-small tx-taxi-src"><summary>Sources</summary>
           <ul>${sources}</ul>
           <p>Original drawing for study only. Not for navigation. Always use the current AIP chart and the airfield's briefing.</p>
         </details>
@@ -248,16 +273,17 @@ const TaxiUI = (() => {
   function Controller(root, G, opts) {
     opts = opts || {};
     const svg = root.querySelector('.tx-svg'), stage = root.querySelector('[data-tx-stage]');
-    const [fx0, fy0, fx1, fy1] = G.frame;
-    const FW = fx1 - fx0, FH = fy1 - fy0;
-    const fc = [(fx0 + fx1) / 2, (fy0 + fy1) / 2];
+    let [fx0, fy0, fx1, fy1] = G.frame;
+    let FW = fx1 - fx0, FH = fy1 - fy0;
+    let fc = [(fx0 + fx1) / 2, (fy0 + fy1) / 2];
+    function setFrame(fr) { [fx0, fy0, fx1, fy1] = fr; FW = fx1 - fx0; FH = fy1 - fy0; fc = [(fx0 + fx1) / 2, (fy0 + fy1) / 2]; }
     let view = { cx: fc[0], cy: fc[1], w: FW };
     let aspect = FH / FW, routeIx = 0, tl = null, t = 0, playing = false, last = 0, raf = 0, follow = false, lastEv = -1;
     const plane = svg.querySelector('.tx-plane'), planeR = svg.querySelector('.tx-plane-r');
     const rAll = svg.querySelector('.tx-route-all'), rDone = svg.querySelector('.tx-route-done');
     const sayEl = root.querySelector('[data-tx-say]'), stepsEl = root.querySelector('[data-tx-steps]');
     const playBtn = root.querySelector('[data-tx-play]');
-    const lgs = [...svg.querySelectorAll('.tx-lg')];
+    let lgs = [...svg.querySelectorAll('.tx-lg')];
 
     function size() {
       const W = stage.clientWidth || 358;
@@ -296,12 +322,13 @@ const TaxiUI = (() => {
       svg.style.setProperty('--px', mpp.toFixed(4));
       rDone.setAttribute('stroke-width', (4.5 * mpp).toFixed(3));
       // scale bar: pick a round length about 70 px long
-      const target = 70 * mpp, nice = [10, 20, 25, 50, 100, 200, 250, 500].find((n) => n >= target * 0.7) || 500;
+      const target = 70 * mpp, nice = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find((n) => n >= target * 0.7) || 2000;
       const sb = root.querySelector('.tx-scale');
       if (sb) { sb.querySelector('i').style.width = Math.round(nice / mpp) + 'px'; sb.querySelector('span').textContent = nice + ' m'; }
       stage.style.touchAction = (opts.full || zoom > 1.02) ? 'none' : 'pan-y';
       root.classList.toggle('tx-zoomed', zoom > 1.02);
       drawPlane();
+      if (cct) cDraw();
     }
     function at(time) {
       const T = tl.T; let lo = 0, hi = T.length - 1;
@@ -397,6 +424,191 @@ const TaxiUI = (() => {
       view.w = nw; apply();
     }
 
+    /* ---------- circuits on the same airport map ---------- */
+    const CC = (root.dataset.tx && !G.kind) ? dataset(G.icao, 'circuit') : null;
+    let cct = false, cIx = 0, ctl = null, ct = 0, cplay = true, craf = 0, clast = 0, cSay = -1, cctSatLoaded = false;
+    const CASPECT = 1.1;
+    function rwyOf(r) { return (G.rwy || []).find((w) => w.a === r.rwy || w.b === r.rwy); }
+    function cctBox(r) {
+      const P = r.pts.map((q) => q.p), w = rwyOf(r); if (w) P.push(w.p1, w.p2);
+      let x0 = Math.min(...P.map((q) => q[0])), x1 = Math.max(...P.map((q) => q[0]));
+      let y0 = Math.min(...P.map((q) => q[1])), y1 = Math.max(...P.map((q) => q[1]));
+      const pad = 0.13 * Math.max(x1 - x0, y1 - y0) + 120;
+      x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+      const bw = x1 - x0, bh = y1 - y0;
+      if (bh / bw < CASPECT) { const e = (bw * CASPECT - bh) / 2; y0 -= e; y1 += e; } else { const e = (bh / CASPECT - bw) / 2; x0 -= e; x1 += e; }
+      return [x0, y0, x1, y1];
+    }
+    function loadCctSat() {
+      if (cctSatLoaded || !CC) return; cctSatLoaded = true;
+      const B = CC.routes.map(cctBox);
+      const U = [Math.min(...B.map((b) => b[0])), Math.min(...B.map((b) => b[1])), Math.max(...B.map((b) => b[2])), Math.max(...B.map((b) => b[3]))];
+      const A = G.arp, cosl = Math.cos(A[0] * Math.PI / 180);
+      const toLL = (e, nn) => [A[0] + nn / 111195, A[1] + e / (cosl * 111320)];
+      const ll0 = toLL(U[0] - 200, U[3] + 200), ll1 = toLL(U[2] + 200, U[1] - 200);
+      // Keep the tile count small (fast on a phone signal): drop the zoom level for very large circuits.
+      let z = CC.satZoom || 16, n, tx, ty, X0, X1, Y0, Y1;
+      for (;;) {
+        n = 2 ** z; tx = (lon) => (lon + 180) / 360 * n; ty = (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n;
+        X0 = Math.floor(tx(ll0[1])); X1 = Math.floor(tx(ll1[1])); Y0 = Math.floor(ty(ll0[0])); Y1 = Math.floor(ty(ll1[0]));
+        if ((X1 - X0 + 1) * (Y1 - Y0 + 1) <= 90 || z <= 13) break;
+        z--;
+      }
+      const lon = (x) => x / n * 360 - 180, lat = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
+      const loc = (la, lo) => [(lo - A[1]) * cosl * 111320, (la - A[0]) * 111195];
+      let h = '';
+      for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+        const a = loc(lat(y), lon(x)), b = loc(lat(y + 1), lon(x + 1));
+        h += `<image href="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}" x="${f1(a[0])}" y="${f1(-a[1])}" width="${f1(b[0] - a[0] + 0.6)}" height="${f1(a[1] - b[1] + 0.6)}" preserveAspectRatio="none"/>`;
+      }
+      svg.querySelector('.tx-sat-cct').innerHTML = h;
+    }
+    function cctLayers() {
+      if (svg.querySelector('.tx-cct-g')) return;
+      const sat = svg.querySelector('.tx-sat');
+      sat.insertAdjacentHTML('afterend', `<g class="tx-sat-cct" hidden></g>`);
+      svg.insertAdjacentHTML('beforeend', `<g class="tx-cct-g" hidden><g class="tx-cct-rwys"></g><path class="tx-cct-under" d=""/><path class="tx-cct-line" d=""/><g class="tx-cct-arrows"></g><g class="tx-cct-lbls"></g>
+        <g class="tx-cplane" transform="translate(-9999,-9999)"><g class="tx-cplane-r"><path class="tx-plane-b tx-cplane-b" d="M0,-11 C1.6,-11 2,-8 2,-5 L2,-2 L11,0.5 L11,2.6 L2,2 L1.5,7 L5,8.6 L5,10.2 L0,9.6 L-5,10.2 L-5,8.6 L-1.5,7 L-2,2 L-11,2.6 L-11,0.5 L-2,-2 L-2,-5 C-2,-8 -1.6,-11 0,-11 Z"/></g></g></g>`);
+    }
+    function setCircuit(ix) {
+      if (!CC) return;
+      cIx = Math.max(0, Math.min(CC.routes.length - 1, ix | 0));
+      const r = CC.routes[cIx], P = r.pts.map((q) => q.p);
+      const sel = root.querySelector('[data-tx-cct-sel]'); if (sel && +sel.value !== cIx) sel.value = String(cIx);
+      ctl = densify(r.pts, 130); ctl.L = ctl.dist[ctl.dist.length - 1];
+      ctl.speed = ctl.L / 20; ctl.total = 20.8;
+      const d = 'M' + ctl.pts.map(pt).join(' L');
+      svg.querySelector('.tx-cct-line').setAttribute('d', d); svg.querySelector('.tx-cct-under').setAttribute('d', d);
+      // Work in screen pixels at the fitted view so labels never overlap the line, the runway or each other.
+      if (cct) { setFrame(cctBox(r)); size(); view = { cx: fc[0], cy: fc[1], w: fitW() }; }
+      const W = stage.clientWidth || 358, fw = fitW(), mpp0 = fw / W, Hs = fw * aspect / mpp0;
+      const vx0 = fc[0] - fw / 2, vy1 = fc[1] + fw * aspect / 2;
+      const toS = (q) => [(q[0] - vx0) / mpp0, (vy1 - q[1]) / mpp0];
+      const obst = [];
+      const sample = (Q, rad) => { for (let i = 1; i < Q.length; i++) { const a = toS(Q[i - 1]), b = toS(Q[i]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 3)); for (let k = 0; k <= n; k++) obst.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, rad]); } };
+      sample(ctl.pts, 3.5);
+      (G.rwy || []).forEach((w) => sample([w.p1, w.p2], w === rwyOf(r) ? 5 : 2));
+      const boxes = [[-2, -2, 28, 38]]; // north arrow
+      // penalty: off-map is worst, then overlap with another label, then crossing the line or a runway
+      const cost = (b) => ((b[0] >= 4 && b[1] >= 4 && b[2] <= W - 4 && b[3] <= Hs - 4) ? 0 : 1e6)
+        + 1e4 * boxes.filter((o) => b[0] < o[2] + 3 && b[2] > o[0] - 3 && b[1] < o[3] + 3 && b[3] > o[1] - 3).length
+        + obst.filter(([x, y, rr]) => x > b[0] - rr && x < b[2] + rr && y > b[1] - rr && y < b[3] + rr).length;
+      // place one label: candidates = [anchor metres, unit normal (north-up metres), gap px, fraction]; returns the chosen fraction
+      function place(text, cls, cands) {
+        const w = Math.round(text.length * 6.9 + 14), h = 18;
+        let pick = null;
+        for (const c of cands) {
+          const [q, n, gap] = c, sx = n[0], sy = -n[1], d = gap + Math.abs(sx) * w / 2 + Math.abs(sy) * h / 2;
+          const S = toS(q), cx = S[0] + sx * d, cy = S[1] + sy * d, b = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
+          const k = cost(b);
+          if (!pick || k < pick.k) pick = { c, ox: sx * d, oy: sy * d, b, k };
+          if (k === 0) break;
+        }
+        boxes.push(pick.b);
+        const q = pick.c[0];
+        lb += `<g class="tx-lg ${cls}" data-x="${f1(q[0])}" data-y="${f1(-q[1])}" transform="translate(${f1(q[0])},${f1(-q[1])})"><g transform="translate(${f1(pick.ox)},${f1(pick.oy)})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="5"/><text y="4.2">${esc(text)}</text></g></g>`;
+        return pick.c[3];
+      }
+      const C = [P.reduce((a, q) => a + q[0], 0) / P.length, P.reduce((a, q) => a + q[1], 0) / P.length];
+      const lerp = (A, B, f) => [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+      const nrm = (A, B, out) => { const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1; let n = [-dy / L, dx / L]; const m = lerp(A, B, 0.5); const inside = (C[0] - m[0]) * n[0] + (C[1] - m[1]) * n[1] > 0; if (inside === out) n = [-n[0], -n[1]]; return n; };
+      let rw = '', lb = '', ar = '';
+      (G.rwy || []).forEach((w) => { rw += `<line class="tx-cct-rwy${w.s === 'grass' ? ' grass' : ''}${w === rwyOf(r) ? ' on' : ''}" x1="${f1(w.p1[0])}" y1="${f1(-w.p1[1])}" x2="${f1(w.p2[0])}" y2="${f1(-w.p2[1])}"/>`; });
+      const w = rwyOf(r);
+      let depEnd = P[1], appEnd = P[10], rMid = P[0];
+      if (w) {
+        const d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+        depEnd = d2(w.p1, P[2]) < d2(w.p2, P[2]) ? w.p1 : w.p2; appEnd = depEnd === w.p1 ? w.p2 : w.p1;
+        rMid = lerp(w.p1, w.p2, 0.5);
+        const dead = nrm(w.p1, w.p2, true), live = nrm(w.p1, w.p2, false);
+        [[w.p1, w.p2, w.a], [w.p2, w.p1, w.b]].forEach(([E, O, t]) => {
+          const L = Math.hypot(O[0] - E[0], O[1] - E[1]) || 1, u = [(E[0] - O[0]) / L, (E[1] - O[1]) / L];
+          const beyond = (k) => [E[0] + u[0] * k * mpp0, E[1] + u[1] * k * mpp0];
+          place(t, 'tx-cct-rno', [[E, dead, 7], [lerp(E, O, 0.12), dead, 7], [lerp(E, O, 0.25), dead, 7], [beyond(10), dead, 7], [E, dead, 18], [lerp(E, O, 0.2), dead, 18], [E, live, 7], [lerp(E, O, 0.2), live, 7], [lerp(E, O, 0.35), dead, 7]]);
+        });
+      }
+      const segs = {
+        Upwind: (Math.hypot(...toS(P[2]).map((v, i) => v - toS(depEnd)[i])) > 45) ? [depEnd, P[2]] : [rMid, P[2]],
+        Final: (Math.hypot(...toS(P[8]).map((v, i) => v - toS(appEnd)[i])) > 45) ? [P[8], appEnd] : [P[8], rMid],
+        Crosswind: [P[2], P[4]], Base: [P[6], P[8]], Downwind: [P[4], P[6]]
+      };
+      const FR = [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78];
+      ['Upwind', 'Final', 'Crosswind', 'Base', 'Downwind'].forEach((name) => {
+        const [A, B] = segs[name], no = nrm(A, B, true), ni = nrm(A, B, false), cands = [];
+        [7, 18, 30].forEach((g) => { FR.forEach((f) => cands.push([lerp(A, B, f), no, g, f])); FR.forEach((f) => cands.push([lerp(A, B, f), ni, g, f])); });
+        const f = place(name, 'tx-cct-leg', cands);
+        // one arrowhead per leg, on the line and clear of its label
+        const k = f <= 0.5 ? Math.min(0.85, f + 0.32) : Math.max(0.15, f - 0.32);
+        const q = lerp(A, B, k), ang = Math.atan2(-(B[1] - A[1]), B[0] - A[0]) * 180 / Math.PI;
+        ar += `<g class="tx-arrow-g" data-x="${f1(q[0])}" data-y="${f1(-q[1])}" data-ang="${ang.toFixed(1)}"><polygon class="tx-carrow" points="7,0 -5,5 -2.5,0 -5,-5"/></g>`;
+      });
+      svg.querySelector('.tx-cct-rwys').innerHTML = rw;
+      svg.querySelector('.tx-cct-arrows').innerHTML = ar;
+      svg.querySelector('.tx-cct-lbls').innerHTML = lb;
+      lgs = [...svg.querySelectorAll('.tx-lg')];
+      const cap = root.querySelector('[data-tx-cct-cap]');
+      if (cap) {
+        const status = r.unpub ? 'Circuit direction not published in the UK Aeronautical Information Publication (AIP): Check with airfield.'
+          : (r.var ? 'Direction is variable: Check with airfield for the hand in use.' : 'Published direction for this runway.');
+        cap.innerHTML = `<b>Runway ${esc(r.rwy)} · ${esc(HAND[r.hand] || r.hand)} · ${esc(r.heading)} true heading</b><span>Circuit height: ${esc(cctHeight(CC))}.</span><span>${esc(status)} Study pattern, not a published ground track. Not for navigation.</span>`;
+      }
+      if (cct) { ct = 0; cSay = -1; apply(); cDraw(); }
+    }
+    function cAt(time) {
+      const D = ctl.dist, P = ctl.pts, d = Math.min(ctl.L, time * ctl.speed);
+      let lo = 0, hi = D.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] <= d) lo = m; else hi = m; }
+      const u = D[hi] > D[lo] ? (d - D[lo]) / (D[hi] - D[lo]) : 0;
+      const a = P[lo], b = P[hi];
+      const j = Math.min(P.length - 1, lo + 2), i = Math.max(0, lo - 1);
+      return { p: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], h: Math.atan2(P[j][0] - P[i][0], P[j][1] - P[i][1]) * 180 / Math.PI, i: lo };
+    }
+    function cDraw() {
+      if (!ctl) return;
+      const s = cAt(ct), W = stage.clientWidth || 358, mpp = view.w / W;
+      svg.querySelector('.tx-cplane').setAttribute('transform', `translate(${f1(s.p[0])},${f1(-s.p[1])}) scale(${(mpp * 1.15).toFixed(4)})`);
+      svg.querySelector('.tx-cplane-r').setAttribute('transform', `rotate(${s.h.toFixed(1)})`);
+      let j = 0; ctl.at.forEach((ix, k) => { if (s.i >= ix) j = k; });
+      if (j !== cSay) { cSay = j; const r = CC.routes[cIx]; sayEl.textContent = r.pts[j].say || ''; }
+    }
+    function cFrame(now) {
+      const dt = Math.min(0.1, (now - clast) / 1000); clast = now;
+      ct += dt; if (ct >= ctl.total) { ct = 0; cSay = -1; }
+      cDraw();
+      if (cct && cplay) craf = requestAnimationFrame(cFrame);
+    }
+    function cStart() { cancelAnimationFrame(craf); clast = performance.now(); craf = requestAnimationFrame(cFrame); }
+    function cBtn() { if (playBtn) playBtn.textContent = cplay ? '❚❚ Pause' : '▶ Play'; }
+    function setCct(on) {
+      if (!CC) return;
+      cct = !!on;
+      root.classList.toggle('tx-cct-on', cct);
+      root.querySelectorAll('[data-tx-cct-on]').forEach((b) => b.setAttribute('aria-pressed', String(cct)));
+      root.querySelectorAll('[data-tx-cct-off]').forEach((b) => b.setAttribute('aria-pressed', String(!cct)));
+      const show = (sel, v) => root.querySelectorAll(sel).forEach((el) => { el.hidden = !v; });
+      show('.tx-cct-pick', cct); show('.tx-cct-cap', cct); show('.tx-cct-info', cct); show('.tx-cct-intro', cct);
+      const fitB = root.querySelector('[data-tx-fit]');
+      if (cct) {
+        stop(); follow = false; const fb = root.querySelector('[data-tx-follow]'); if (fb) fb.setAttribute('aria-pressed', 'false');
+        cctLayers();
+        const satOn = root.classList.contains('tx-sat-on');
+        if (satOn) loadCctSat();
+        svg.querySelector('.tx-sat-cct').hidden = !satOn;
+        svg.querySelector('.tx-cct-g').hidden = false;
+        if (fitB) fitB.textContent = 'Whole circuit';
+        setCircuit(cIx);
+        cplay = true; cBtn(); cStart();
+      } else {
+        cancelAnimationFrame(craf);
+        const cg = svg.querySelector('.tx-cct-g'); if (cg) cg.hidden = true;
+        const cs = svg.querySelector('.tx-sat-cct'); if (cs) cs.hidden = true;
+        if (fitB) fitB.textContent = 'Whole airfield';
+        sayEl.textContent = '';
+        setFrame(G.frame); size(); view = { cx: fc[0], cy: fc[1], w: fitW() };
+        if (G.routes && G.routes.length) setRoute(routeIx, false); else apply();
+      }
+    }
+
     /* satellite underlay (Esri World Imagery, zoom 18), loaded only on request */
     let satLoaded = false;
     function loadSat() {
@@ -405,7 +617,8 @@ const TaxiUI = (() => {
       const toLL = (e, nn) => [A[0] + nn / 111195, A[1] + e / (cosl * 111320)];
       const tx = (lon) => (lon + 180) / 360 * n;
       const ty = (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n;
-      const ll0 = toLL(fx0 - 150, fy1 + 150), ll1 = toLL(fx1 + 150, fy0 - 150);
+      const [gx0, gy0, gx1, gy1] = G.frame;
+      const ll0 = toLL(gx0 - 150, gy1 + 150), ll1 = toLL(gx1 + 150, gy0 - 150);
       const X0 = Math.floor(tx(ll0[1])), X1 = Math.floor(tx(ll1[1])), Y0 = Math.floor(ty(ll0[0])), Y1 = Math.floor(ty(ll1[0]));
       const lon = (x) => x / n * 360 - 180, lat = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI;
       const loc = (la, lo) => [(lo - A[1]) * cosl * 111320, (la - A[0]) * 111195];
@@ -458,6 +671,11 @@ const TaxiUI = (() => {
 
     root.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b || !root.contains(b)) return;
+      if (b.hasAttribute('data-tx-cct-on')) { setCct(true); return; }
+      if (b.hasAttribute('data-tx-cct-off')) { setCct(false); return; }
+      if (cct && b.hasAttribute('data-tx-play')) { cplay = !cplay; if (cplay) cStart(); else cancelAnimationFrame(craf); cBtn(); return; }
+      if (cct && b.hasAttribute('data-tx-fit')) { view = { cx: fc[0], cy: fc[1], w: fitW() }; apply(); return; }
+      if (cct && b.hasAttribute('data-tx-full')) { openFull(G, routeIx, cIx); return; }
       if (b.dataset.txRoute) setRoute(G.routes.findIndex((r) => r.id === b.dataset.txRoute), true);
       else if (b.hasAttribute('data-tx-play')) { if (playing) stop(); else play(); }
       else if (b.dataset.txZoom) zoomBy(b.dataset.txZoom === 'in' ? 1.6 : 1 / 1.6);
@@ -471,12 +689,17 @@ const TaxiUI = (() => {
         const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on));
         if (on) loadSat();
         svg.querySelector('.tx-sat').hidden = !on; root.classList.toggle('tx-sat-on', on);
+        if (cct) { if (on) loadCctSat(); const cs = svg.querySelector('.tx-sat-cct'); if (cs) cs.hidden = !on; }
       } else if (b.hasAttribute('data-tx-full')) openFull(G, routeIx);
       else if (b.hasAttribute('data-tx-close')) closeFull();
     });
 
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { const fw0 = fitW(); size(); if (Math.abs(view.w - fw0) < 1) view.w = fitW(); apply(); }) : null;
     if (ro) ro.observe(stage);
+    if (CC) {
+      const sel = root.querySelector('[data-tx-cct-sel]');
+      if (sel) sel.addEventListener('change', () => setCircuit(+sel.value));
+    }
     size(); view.w = fitW(); if (G.routes && G.routes.length) setRoute(opts.route || 0, !!opts.autoplay); else apply();
     // Satellite photo is the default view so the pilot can match the real airfield.
     const satBtn = root.querySelector('[data-tx-sat]');
@@ -487,22 +710,23 @@ const TaxiUI = (() => {
       if (sat) sat.hidden = false;
       root.classList.add('tx-sat-on');
     }
-    return { destroy() { stop(); if (ro) ro.disconnect(); }, setRoute };
+    if (CC && opts.cct != null && opts.cct >= 0) { setCct(true); setCircuit(opts.cct); }
+    return { destroy() { stop(); cancelAnimationFrame(craf); if (ro) ro.disconnect(); }, setRoute };
   }
 
   /* ---------- full screen ---------- */
   let full = null;
-  function openFull(G, ix) {
+  function openFull(G, ix, cctIx) {
     closeFull();
     const wrap = document.createElement('div');
     wrap.className = 'tx-full'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', 'Ground diagram, full screen');
     const tmp = document.createElement('div'); tmp.innerHTML = section(G.icao, G.kind === 'circuit' ? 'circuit' : 'taxi');
     const inner = tmp.firstElementChild; inner.classList.add('tx-is-full');
-    wrap.innerHTML = `<div class="tx-full-head"><b>${esc(G.icao)} · ground and taxi</b><button type="button" class="tx-cbtn" data-tx-close>Close</button></div>`;
+    wrap.innerHTML = `<div class="tx-full-head"><b>${esc(G.icao)} · ground and taxi${hasCircuit(G.icao) ? " and circuits" : ""}</b><button type="button" class="tx-cbtn" data-tx-close>Close</button></div>`;
     wrap.appendChild(inner);
     document.body.appendChild(wrap);
     document.documentElement.classList.add('tx-noscroll');
-    const c = Controller(inner, G, { full: true, route: ix, autoplay: false });
+    const c = Controller(inner, G, { full: true, route: ix, autoplay: false, cct: cctIx == null ? -1 : cctIx });
     wrap.addEventListener('click', (e) => { if (e.target.closest('[data-tx-close]')) closeFull(); });
     full = { wrap, c };
   }

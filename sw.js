@@ -6,7 +6,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v16-20261113-all-taxi-circuits';
+const CACHE_VERSION = CACHE_PREFIX + 'v17-20261119-circuits-on-map';
 const SHELL = [
   './',
   './index.html',

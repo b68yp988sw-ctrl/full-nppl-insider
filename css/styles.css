@@ -2377,3 +2377,32 @@ body[data-route] .main { padding-top: 8px; }
 .tx-is-full .tx-routes { grid-template-columns: 1fr 1fr; }
 .tx-is-full .tx-rbtn span { display: none; }
 html.tx-noscroll, html.tx-noscroll body { overflow: hidden; }
+
+/* ---- Circuits drawn on the same airport map (v17) ---- */
+.tx-cct-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.tx-cct-tabs { display: inline-flex; border: 1px solid rgba(148,163,184,0.45); border-radius: 12px; overflow: hidden; }
+.tx-cct-tab { min-height: 44px; padding: 6px 14px; border: none; background: rgba(255,255,255,0.04); color: #c9ced8; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.tx-cct-tab + .tx-cct-tab { border-left: 1px solid rgba(148,163,184,0.45); }
+.tx-cct-tab[aria-pressed="true"] { background: #22d3ee; color: #062a33; }
+.tx-cct-pick { display: flex; flex-direction: column; gap: 2px; flex: 1 1 100%; font-size: 12px; font-weight: 700; color: #a6acbb; }
+.tx-cct-pick[hidden] { display: none; }
+.tx-cct-sel { min-height: 44px; width: 100%; padding: 6px 10px; border-radius: 12px; border: 1px solid #22d3ee; background: #0d1b24; color: #f1f5f9; font: inherit; font-size: 15px; font-weight: 700; }
+.tx-cct-cap { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(34,211,238,0.08); border-left: 3px solid #22d3ee; font-size: 12px; line-height: 17px; color: #c9ced8; }
+.tx-cct-cap[hidden] { display: none; }
+.tx-cct-cap b { display: block; color: #fff; font-size: 14px; line-height: 19px; }
+.tx-cct-cap span { display: block; }
+.tx-cct-on .tx-intro, .tx-cct-on .tx-routes, .tx-cct-on > p.af-line:not(.tx-cct-intro), .tx-cct-on .tx-steps, .tx-cct-on .tx-legend,
+.tx-cct-on > .tx-facts, .tx-cct-on > .tx-cwc, .tx-cct-on .tx-taxi-src, .tx-cct-on [data-tx-follow] { display: none; }
+/* Taxi layers fade away while circuits are on (signposts, taxiways, taxi route, taxi aircraft). */
+.tx-cct-on .tx-base, .tx-cct-on .tx-labels, .tx-cct-on .tx-route-g, .tx-cct-on .tx-plane, .tx-cct-on .tx-sat { display: none; }
+.tx-cct-rwy { stroke: #f8fafc; stroke-width: 5; stroke-linecap: butt; vector-effect: non-scaling-stroke; opacity: 0.55; }
+.tx-cct-rwy.grass { stroke: #86efac; }
+.tx-cct-rwy.on { stroke-width: 8; opacity: 1; }
+.tx-cct-under { fill: none; stroke: rgba(3,12,20,0.75); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tx-cct-line { fill: none; stroke: #22d3ee; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tx-carrow { fill: #67e8f9; stroke: #042f2e; stroke-width: 1; stroke-linejoin: round; }
+.tx-cct-leg rect { fill: rgba(6,16,26,0.86); stroke: #22d3ee; stroke-width: 1; }
+.tx-cct-leg text { fill: #fff; font-family: -apple-system, system-ui, "Segoe UI", Roboto, Arial, sans-serif; font-size: 12px; font-weight: 800; text-anchor: middle; }
+.tx-cct-rno rect { fill: #fff; stroke: #111; stroke-width: 1; }
+.tx-cct-rno text { fill: #111; font-family: -apple-system, system-ui, "Segoe UI", Roboto, Arial, sans-serif; font-size: 12.5px; font-weight: 900; text-anchor: middle; }
+.tx-cplane-b { fill: #fde047; stroke: #111; stroke-width: 1.2px; }
