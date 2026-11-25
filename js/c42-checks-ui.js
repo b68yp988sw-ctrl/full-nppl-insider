@@ -129,7 +129,7 @@ const C42UI = (() => {
   }
 
   function view(ctx) {
-    ctx.setNav('skills');
+    ctx.setNav('plan');
     const prefC42 = (typeof AircraftPref === 'undefined') || AircraftPref.isC42();
     ctx.titleEl.textContent = prefC42 ? _t('c42.title', 'C42 Checks') : _t('aircraft.checks', 'Aircraft checks');
     ctx.btnBack.hidden = false;

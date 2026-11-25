@@ -818,95 +818,94 @@ Thank you.
         <tr><td><strong>${esc(r.d)}</strong><div class="af-small af-nw">${String(Math.round(r.brg) % 360 || 360).padStart(3, '0')}° true heading</div></td><td>${esc(r.surf)}<div class="meta af-small">${esc(r.dim)}</div></td><td>${esc(r.thrElev)} ft${r.disp ? `<div class="meta af-small">${esc(r.disp)}</div>` : ''}</td><td class="${/check/i.test(r.cct) ? 'af-cwc' : 'af-cct'}">${esc(r.cct)}</td></tr>`).join('');
     const nearby = (d.ats || []).filter(x => x.svc === 'Nearby');
     const open = openBadge(d);
-    return `
-      <header class="af-hero">
-        <div class="af-hero-top">
-          <div class="af-icao">${esc(icao)}</div>
-          <div class="af-hero-pills">
-            <span class="af-pill af-pill-${sk.k}">${ic('radio')}${esc(sk.l)}</span>
-            <span class="af-pill ${ppr ? 'af-pill-amber' : 'af-pill-green'}">${ic('ppr')}${ppr ? 'Prior permission required (PPR)' : 'Prior permission not required (PPR)'}</span>
-            ${open}
-          </div>
-        </div>
-        <h2 class="af-name">${esc(d.name || a.name)}</h2>
-        <div class="af-sub">${ic('pin')}<span>${esc(a.area || '')}</span><span class="af-dot"></span><span>Elevation ${esc(d.elev)} ft</span></div>
-        <div class="af-chips">${rs.map(rwyChip).join('')}</div>
-      </header>
-
-      ${d.notice ? `<div class="card af-notice">${ic('warn')}<div><b>${esc(d.notice.t)}</b><div class="meta af-small">Source: ${srcLink(d.notice.src)} · checked 3 Nov 2026</div></div></div>` : ''}
-
-      ${jumpBar(icao)}
-
-      ${sec('glance', 'sat', 'At a glance · views', `
-        <div class="af-tiles af-tiles-glance">
-          ${tile('radio', 'Talk to', `${esc(main.cs)}`, `<span class="af-mono">${esc(main.f)}</span> megahertz (MHz)`, 'af-tile-wide')}
-          ${tile('rwy', 'Runways', pairs.map(p => esc(p.d)).join(' · '), pairs.map(p => `${p.len} m ${esc(p.surf.toLowerCase().replace('grooved ', ''))}`).filter((v, i, ar) => ar.indexOf(v) === i).join(' · '))}
-          ${tile('cct', 'Circuit', esc(cc.v), esc(cc.sub), cc.cwc ? 'af-cwc-t' : '')}
-          ${tile('fuel', 'Fuel', fu.raw ? fu.v : esc(fu.v), esc(fu.sub || ''))}
-        </div>
-        <h4 class="af-subh">Satellite view</h4>
-        ${satView(d)}
-        <h4 class="af-subh">Ground diagram</h4>
-        ${(typeof TaxiUI !== 'undefined' && TaxiUI.has(icao)) ? `<p class="af-line af-small">The detailed ground diagram, with every holding point and animated taxi routes, is in the <button type="button" class="af-linkbtn" data-af-jump="taxi">Ground diagram and taxi routes</button> section below.</p>` : diagram(icao, d)}
-        <h4 class="af-subh">Photo &amp; webcam</h4>
-        ${mediaBlock(icao, d)}
-      `, 'af-sec-glance', '#3b82f6')}
-
-      ${(typeof TaxiUI !== 'undefined' && TaxiUI.has(icao)) ? sec('taxi', 'rwy', TaxiUI.hasCircuit(icao) ? 'Ground diagram, taxi routes and circuits' : 'Ground diagram and taxi routes', TaxiUI.section(icao), 'af-txsec', '#d4af37') : ''}
-
-
-      ${sec('cando', 'ppr', 'Can I go?', `
-        ${pprGuide(d, icao)}
-        <div class="af-tile af-hours" id="af-hours">${hoursTile(d)}</div>
-        ${tile('fee', 'Landing fee', esc(fee.v), esc(fee.sub), d.landing && d.landing.pub ? 'af-tile-wide' : 'af-tile-wide af-cwc-t')}
-        <ul class="af-check af-check-tight">${goList.map(t => `<li><span class="af-box" aria-hidden="true"></span><span>${nb(t)}</span></li>`).join('')}</ul>
-      `, 'af-sec-cando', '#f59e0b')}
-
-      ${typeof AirfieldWeather !== 'undefined' ? sec('weather', 'wx', 'Weather now', AirfieldWeather.shell(icao, d.lat, d.lon), 'af-wxsec af-sec-weather', '#38bdf8') : ''}
-
-      ${sec('getthere', 'radio', 'Getting there', `
+    const pprPhones = extractPhones([d.ppr && d.ppr.how, d.phone].filter(Boolean).join(' · '));
+    const pprHow = String((d.ppr && d.ppr.how) || '');
+    let pprDd;
+    if (ppr) {
+      if (pprPhones.length) {
+        pprDd = `Required. <a href="${esc(telHref(pprPhones[0]))}">Call ${esc(pprPhones[0])}</a>`;
+      } else if (pprHow && !/^check with/i.test(pprHow)) {
+        pprDd = 'Required. ' + esc(pprHow);
+      } else {
+        pprDd = 'Required. Check with airfield';
+      }
+    } else {
+      pprDd = 'Not required';
+    }
+    const rwyDd = pairs.length
+      ? pairs.map(p => `${esc(p.d)}${p.len ? ' · ' + p.len + ' m' : ''} ${esc((p.surf || '').toLowerCase().replace('grooved ', ''))}`).join('<br>')
+      : val('');
+    const fold = (id, title, body, extraCls) => `
+      <details class="card af-fold ${extraCls || ''}" id="af-sec-${id}" data-af-sec="${id}">
+        <summary><span class="af-fold-t">${title}</span></summary>
+        <div class="af-fold-body">${body}</div>
+      </details>`;
+    const arrivalBody = `
         <p class="af-svcplain"><span class="af-pill af-pill-${sk.k} sm">${esc(sk.l)}</span> ${esc(SVC_PLAIN[sk.k])}</p>
         <h4 class="af-subh">Radio call order</h4>
-        <ol class="af-calls">${st.calls.map(t => `<li>${nb(t)}</li>`).join('')}</ol>
+        <ol class="af-calls">${st.calls.map(x => `<li>${nb(x)}</li>`).join('')}</ol>
         <table class="af-table af-rtable"><tr><th>Type</th><th>Callsign</th><th>Frequency, megahertz (MHz)</th></tr>${atsShort}</table>
         ${d.squawk ? `<p class="af-line af-small"><b>Squawk:</b> ${esc(d.squawk)}</p>` : ''}
         <h4 class="af-subh">Joining</h4>
         <p class="af-line">${val(d.joining)}</p>
         ${nearby.map(x => `<p class="af-line"><b>Nearby:</b> ${esc(x.cs)} ${esc(x.f)}. ${esc(x.note || '')}</p>`).join('')}
-      `, 'af-sec-get', '#a78bfa')}
-
-      ${sec('arrival', 'cct', 'On arrival', `
+        <h4 class="af-subh">Circuit and runways</h4>
         <p class="af-line"><b>Circuit height:</b> ${val(d.circuitHeight)}</p>
         <p class="af-line">${esc(d.cctNote || '')}</p>
         <p class="af-line"><b>Noise / avoid:</b> ${val(d.noise === CWC ? '' : d.noise)}</p>
-        <h4 class="af-subh">Runways</h4>
         <table class="af-table af-rwy"><tr><th>Runway</th><th>Surface</th><th>Threshold elevation</th><th>Circuit</th></tr>${rw}</table>
-        <ul class="af-bul">${st.know.map(t => `<li>${nb(t)}</li>`).join('')}</ul>
-      `, 'af-sec-arrival', '#34d399')}
+        <ul class="af-bul">${st.know.map(x => `<li>${nb(x)}</li>`).join('')}</ul>`;
+    const notesBody = `
+        ${pprGuide(d, icao)}
+        <div class="af-tile af-hours" id="af-hours">${hoursTile(d)}</div>
+        ${tile('fee', 'Landing fee', esc(fee.v), esc(fee.sub), d.landing && d.landing.pub ? 'af-tile-wide' : 'af-tile-wide af-cwc-t')}
+        <ul class="af-check af-check-tight">${goList.map(x => `<li><span class="af-box" aria-hidden="true"></span><span>${nb(x)}</span></li>`).join('')}</ul>
+        <h4 class="af-subh">Facilities</h4>
+        ${facSection(d, src) + feeBlock(d) + (cafe ? `<p class="af-line af-small"><b>Café:</b> ${esc((cafe.short || 'On site').split('|')[0])} · ${esc((cafe.short || '|Hours not published').split('|')[1] || 'Hours not published')}</p>` : '')}
+        <h4 class="af-subh">Photo and webcam</h4>
+        ${mediaBlock(icao, d)}
+        <details class="af-details af-details-inner" id="af-sec-details">
+          <summary>${ic('doc')}<span>Full details from the Aeronautical Information Publication (AIP)</span></summary>
+          <div class="af-dsec"><h4>Radio and air traffic services (ATS)</h4><p class="af-line">${esc(d.atsType)}</p><table class="af-table"><tr><th>Type</th><th>Callsign</th><th>Frequency, megahertz (MHz)</th></tr>${atsFull}</table>
+            ${d.squawk ? `<p class="af-line"><b>Squawk:</b> ${esc(d.squawk)}</p>` : ''}
+            <p class="af-line"><b>Aerodrome traffic zone (ATZ):</b> ${val(d.atz)}</p></div>
+          <div class="af-dsec"><h4>Prior permission (PPR) and fees</h4><p class="af-line"><b>Prior permission:</b> ${esc(d.ppr.req)}</p><p class="af-line">${esc(d.ppr.how)}</p>
+            ${d.ppr.link ? `<p class="af-line"><b>Link:</b> ${link(d.ppr.link)}</p>` : ''}
+            <p class="af-line"><b>Landing fees (AIP):</b> ${d.fees ? esc(d.fees) + (d.feesLink ? ' ' + link(d.feesLink) : '') : 'Not published in the AIP. See Facilities above.'}</p></div>
+          <div class="af-dsec"><h4>Runways and circuits</h4><table class="af-table af-rwy"><tr><th>Runway</th><th>Surface</th><th>Threshold elevation</th><th>Circuit</th></tr>${rw}</table>
+            <p class="af-line"><b>Circuit height:</b> ${val(d.circuitHeight)}</p>
+            <p class="af-line">${esc(d.cctNote || '')}</p>
+            <p class="af-line"><b>Noise / avoid:</b> ${val(d.noise === CWC ? '' : d.noise)}</p></div>
+          <div class="af-dsec"><h4>Joining and local notes</h4><p class="af-line"><b>Join:</b> ${val(d.joining)}</p>
+            <ul class="af-list">${(d.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+            ${nearby.map(x => `<p class="af-line"><b>Nearby:</b> ${esc(x.cs)} ${esc(x.f)}. ${esc(x.note || '')}</p>`).join('')}</div>
+          <div class="af-dsec"><h4>Hours, fuel and contact</h4><p class="af-line"><b>Hours:</b> ${val(d.hours)} <span class="meta af-small">Coordinated Universal Time (UTC); summer times in brackets</span></p>
+            <p class="af-line"><b>Fuel:</b> ${val(d.fuel)}</p>
+            <p class="af-line"><b>Phone:</b> ${val(d.phone)}</p>
+            <p class="af-line"><b>Website:</b> ${link(d.website === CWC ? '' : d.website)}</p></div>
+        </details>`;
+    const lm = 'A';
+    const taxiTitle = (typeof TaxiUI !== 'undefined' && TaxiUI.hasCircuit(icao)) ? 'Taxi and circuits map' : 'Taxi map';
+    const taxiBody = (typeof TaxiUI !== 'undefined' && TaxiUI.has(icao)) ? TaxiUI.section(icao) : '';
+    const rwyPlain = pairs.length
+      ? pairs.map(p => `${esc(p.d)} · ${p.len ? p.len + ' metres (m) ' : ''}${esc((p.surf || '').toLowerCase().replace('grooved ', ''))}`).join('<br>')
+      : val('');
+    const cctPlain = d.circuitHeight
+      ? esc(d.circuitHeight)
+          .replace(/\bft\b/, 'feet (ft)')
+          .replace(/\bQFE\b/, 'airfield pressure setting (QFE)')
+          .replace(/\bAMSL\b/, 'above mean sea level (AMSL)')
+          .replace(/\bQNH\b/, 'sea-level pressure setting (QNH)')
+      : val('');
+    const cctSub = cc.v ? (cc.v === 'Variable' ? 'Direction variable. Check with airfield' : esc(cc.v).replace(/\bRH\b/, 'right-hand (RH)').replace(/\bLH\b/, 'left-hand (LH)')) : '';
 
-      ${sec('facilities', 'hangar', 'Facilities &amp; fees', facSection(d, src) + feeBlock(d) + (cafe ? `<p class="af-line af-small"><b>Café:</b> ${esc((cafe.short || 'On site').split('|')[0])} · ${esc((cafe.short || '|Hours not published').split('|')[1] || 'Hours not published')}</p>` : ''), 'af-sec-fac', '#f472b6')}
+    const foldsHtml = `
+      ${(typeof TaxiUI !== 'undefined' && TaxiUI.has(icao)) ? fold('taxi', taxiTitle, taxiBody, 'af-txsec') : ''}
+      ${fold('arrival', 'Arrival and departure', arrivalBody, '')}
+      ${typeof AirfieldWeather !== 'undefined' ? fold('weather', 'Weather', AirfieldWeather.shell(icao, d.lat, d.lon), 'af-wxsec af-sec-weather') : ''}
+      ${fold('notes', 'Notes', notesBody, '')}`;
 
-      <details class="card af-details" id="af-sec-details">
-        <summary>${ic('doc')}<span>Full details from the AIP</span></summary>
-        <div class="af-dsec"><h4>Radio &amp; air traffic services (ATS)</h4><p class="af-line">${esc(d.atsType)}</p><table class="af-table"><tr><th>Type</th><th>Callsign</th><th>Frequency, megahertz (MHz)</th></tr>${atsFull}</table>
-          ${d.squawk ? `<p class="af-line"><b>Squawk:</b> ${esc(d.squawk)}</p>` : ''}
-          <p class="af-line"><b>Aerodrome traffic zone (ATZ):</b> ${val(d.atz)}</p></div>
-        <div class="af-dsec"><h4>Prior permission (PPR) &amp; fees</h4><p class="af-line"><b>Prior permission:</b> ${esc(d.ppr.req)}</p><p class="af-line">${esc(d.ppr.how)}</p>
-          ${d.ppr.link ? `<p class="af-line"><b>Link:</b> ${link(d.ppr.link)}</p>` : ''}
-          <p class="af-line"><b>Landing fees (AIP):</b> ${d.fees ? esc(d.fees) + (d.feesLink ? ' ' + link(d.feesLink) : '') : 'Not published in the AIP. See Facilities &amp; fees above.'}</p></div>
-        <div class="af-dsec"><h4>Runways &amp; circuits</h4><table class="af-table af-rwy"><tr><th>Runway</th><th>Surface</th><th>Threshold elevation</th><th>Circuit</th></tr>${rw}</table>
-          <p class="af-line"><b>Circuit height:</b> ${val(d.circuitHeight)}</p>
-          <p class="af-line">${esc(d.cctNote || '')}</p>
-          <p class="af-line"><b>Noise / avoid:</b> ${val(d.noise === CWC ? '' : d.noise)}</p></div>
-        <div class="af-dsec"><h4>Joining &amp; local notes</h4><p class="af-line"><b>Join:</b> ${val(d.joining)}</p>
-          <ul class="af-list">${(d.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>
-          ${nearby.map(x => `<p class="af-line"><b>Nearby:</b> ${esc(x.cs)} ${esc(x.f)}. ${esc(x.note || '')}</p>`).join('')}</div>
-        <div class="af-dsec"><h4>Hours, fuel &amp; contact</h4><p class="af-line"><b>Hours:</b> ${val(d.hours)} <span class="meta af-small">Coordinated Universal Time (UTC); summer times in brackets</span></p>
-          <p class="af-line"><b>Fuel:</b> ${val(d.fuel)}</p>
-          <p class="af-line"><b>Phone:</b> ${val(d.phone)}</p>
-          <p class="af-line"><b>Website:</b> ${link(d.website === CWC ? '' : d.website)}</p></div>
-      </details>
-
+    const footerHtml = `
       <div class="af-actions">
         <button type="button" class="btn btn-secondary" id="af-d-speak">${ic('speak')}Speak</button>
         <button type="button" class="btn btn-secondary" id="af-d-edit">${ic('edit')}Edit my card</button>
@@ -914,12 +913,37 @@ Thank you.
       </div>
       <footer class="af-foot" id="af-sec-sources">
         <p>Study aid only. Not for navigation. ${esc(M.check || '')}</p>
-        <p>Source: <a href="${esc(src)}" target="_blank" rel="noopener">UK AIP AD 2 ${esc(icao)}</a> · AIRAC ${esc(M.airac || '')}. Anything not in the AIP shows “${CWC}”.</p>
+        <p>Source: <a href="${esc(src)}" target="_blank" rel="noopener">UK Aeronautical Information Publication (AIP) AD 2 ${esc(icao)}</a> · AIRAC ${esc(M.airac || '')}. Anything not in the AIP shows “${CWC}”.</p>
         <p class="meta af-small">Photos: Wikimedia Commons only (see credit under each photo). Webcams link out; feeds are not embedded.</p>
-      </footer>
+      </footer>`;
+
+    let topCard;
+    {
+      // Layout A: SkyDemon / Google Maps flight strip + 2x2 data grid
+      topCard = `
+        <section class="card af-glance-card la-af-card" id="af-sec-glance" data-af-sec="glance">
+          <div class="af-glance-head">
+            <div class="af-icao">${esc(icao)}</div>
+            ${open}
+          </div>
+          <h2 class="af-name">${esc(d.name || a.name)}</h2>
+          <div class="af-sub">${ic('pin')}<span>${esc(a.area || '')}</span><span class="af-dot"></span><span>Elevation ${esc(d.elev)} feet (ft)</span></div>
+          <dl class="af-glance-dl">
+            <div><dt>Runways</dt><dd>${rwyPlain}</dd></div>
+            <div><dt>Frequency</dt><dd>${esc(main.cs)} <span class="af-mono">${esc(main.f)}</span> megahertz (MHz)</dd></div>
+            <div><dt>Circuit height</dt><dd>${cctPlain}${cctSub ? `<div class="af-tile-s">${cctSub}</div>` : ''}</dd></div>
+            <div><dt>Prior permission (PPR)</dt><dd>${pprDd}</dd></div>
+          </dl>
+        </section>
+        ${foldsHtml}`;
+    }
+
+    return `
+      ${d.notice ? `<div class="card af-notice">${ic('warn')}<div><b>${esc(d.notice.t)}</b><div class="meta af-small">Source: ${srcLink(d.notice.src)} · checked 3 Nov 2026</div></div></div>` : ''}
+      ${topCard}
+      ${footerHtml}
     `;
   }
-
 
   function blank() {
     return {
@@ -970,25 +994,23 @@ Thank you.
           <div class="af-lc-pills"><span class="af-pill af-pill-mine sm">My card</span></div>`;
     const main = mainSvc(d) || { cs: '', f: '' };
     const sk = svcKind(d), ppr = pprNeeded(d);
-    return `<div class="af-lc-line">${ic('radio')}<span>${esc(main.cs)} <span class="af-mono">${esc(main.f)}</span></span></div>
-          <div class="af-lc-pills"><span class="af-pill af-pill-${sk.k} sm">${esc(sk.s || sk.l)}</span><span class="af-pill sm ${ppr ? 'af-pill-amber' : 'af-pill-green'}">${ppr ? 'PPR required' : 'PPR not required'}</span><span class="af-lc-more">Full sheet · satellite · diagram</span></div>`;
+    return `<div class="af-lc-line">${ic('radio')}<span>${esc(main.cs)} <span class="af-mono">${esc(main.f)}</span> megahertz (MHz)</span></div>
+            <div class="af-lc-status ${ppr ? 'warn' : 'ok'}">${ppr ? 'Prior permission required (PPR)' : 'No prior permission (PPR)'}</div>`;
   }
 
   function viewList(ctx) {
-    const confirmLbl = 'Confirm with PPR / instructor before flight — study aid only.';
+    const lm = 'A';
     const list = search(filter);
     const disc = (typeof AIRFIELDS_META !== 'undefined' && AIRFIELDS_META.disclaimer) || '';
-    return `
-      <div class="disclaimer-inline">${esc(disc)}</div>
-      <p class="meta" style="margin:10px 0 12px">${all().length} quick cards · runway, frequency, PPR · editable offline</p>
+    const searchBar = `
       <div class="af-tools">
-        <input type="search" id="af-q" placeholder="Search ICAO, name, area…" aria-label="Search airfields" value="${esc(filter)}" />
-        <button type="button" class="btn btn-primary" id="af-new" aria-label="Add airfield card">＋ Add</button>
-      </div>
-      <div class="chip-row" style="margin-bottom:10px">
-        <button type="button" class="chip" data-go="trip">Plan a trip</button>
-        <button type="button" class="chip" data-go="flight-prep">Flight prep</button>
-      </div>
+        <input type="search" id="af-q" placeholder="Search airfield name or code" aria-label="Search airfields" value="${esc(filter)}" />
+        <button type="button" class="btn btn-secondary af-add-btn" id="af-new" aria-label="Add airfield card">＋</button>
+      </div>`;
+
+    return `
+      ${searchBar}
+      ${lm === 'A' ? `<div class="la-list-head"><span>${list.length} airfields</span><span>Tap any field for frequencies &amp; maps</span></div>` : ''}
       ${list.map(a => `
         <div class="card card-tap af-lc" data-af-open="${esc(a.id)}">
           <div class="af-lc-icao">${esc(a.icao || '—')}</div>
@@ -997,8 +1019,10 @@ Thank you.
             <div class="af-lc-area">${esc(a.area || '')}</div>
             ${listMeta(a)}
           </div>
+          <span class="af-lc-chev" aria-hidden="true">›</span>
         </div>`).join('') || '<div class="empty-state">No airfields match. Add one.</div>'}
-      <button type="button" class="btn btn-secondary" id="af-reseed" style="width:100%;margin-top:8px">Restore seed cards (keeps your extras)</button>
+      <div class="disclaimer-inline">${esc(disc)}</div>
+      <button type="button" class="btn btn-ghost" id="af-reseed" style="width:100%;margin-top:8px">Restore seed cards (keeps your extras)</button>
     `;
   }
 
@@ -1047,10 +1071,17 @@ Thank you.
           const d = detailFor(get(editId)); if (d) { hrs.innerHTML = hoursTile(d); if (typeof Gloss !== 'undefined') Gloss.expand(hrs); }
         }, 60000);
       }
-      if (typeof Gloss !== 'undefined') document.querySelectorAll('.af-hero, .af-notice, .af-block, .af-sec:not(.af-wxsec):not(.af-txsec), .af-details, .af-foot, .af-ppr-guide').forEach(el => Gloss.expand(el));
-      if (typeof TaxiUI !== 'undefined') TaxiUI.mount(document.getElementById('main'));
-      const wxEl = document.getElementById('af-wx');
-      if (wxEl && typeof AirfieldWeather !== 'undefined') AirfieldWeather.mount(wxEl);
+      if (typeof Gloss !== 'undefined') document.querySelectorAll('.af-hero, .af-notice, .af-block, .af-sec:not(.af-wxsec):not(.af-txsec), .af-details, .af-foot, .af-ppr-guide, .af-fold:not(.af-wxsec):not(.af-txsec)').forEach(el => Gloss.expand(el));
+      document.querySelectorAll('details.af-fold').forEach(foldEl => {
+        foldEl.addEventListener('toggle', () => {
+          if (!foldEl.open) return;
+          if (foldEl.id === 'af-sec-taxi' && typeof TaxiUI !== 'undefined') TaxiUI.mount(document.getElementById('main'));
+          if (foldEl.id === 'af-sec-weather') {
+            const wxEl = document.getElementById('af-wx');
+            if (wxEl && typeof AirfieldWeather !== 'undefined') AirfieldWeather.mount(wxEl);
+          }
+        });
+      });
       const jump = document.getElementById('af-jump');
       if (jump) {
         const chips = [...jump.querySelectorAll('[data-af-jump]')];

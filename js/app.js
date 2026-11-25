@@ -1,6 +1,10 @@
 /* FULL NPPL INSIDER — UK NPPL / C42 / FRTOL study SPA */
 (() => {
   const t = (k, v) => (typeof I18n !== 'undefined' ? I18n.t(k, v) : k);
+  /* Layout A (search and airfields first), chosen 25 Nov 2026. */
+  const LAYOUT_MODE = 'A';
+  if (typeof document !== 'undefined' && document.body) document.body.dataset.layout = LAYOUT_MODE;
+  if (typeof globalThis !== 'undefined') globalThis.NPPL_LAYOUT = LAYOUT_MODE;
 
   function localizedLesson(l) {
     if (!l) return l;
@@ -51,7 +55,7 @@
     };
   }
 
-  const ROOT_TABS = new Set(['home', 'study', 'exams', 'skills', 'plan']);
+  const ROOT_TABS = new Set(['home', 'airfields', 'study', 'exams', 'plan']);
   /* Which bottom tab each route belongs to (preview layout). */
   const TAB_FOR = {
     home: 'home', log: 'home', settings: 'home',
@@ -60,9 +64,11 @@
     'met-daily': 'study', 'law-currency': 'study', signs: 'study', chart: 'study', 'half-million': 'study',
     exams: 'exams', 'exam-setup': 'exams', 'exam-play': 'exams', 'exam-result': 'exams',
     weak: 'exams', 'weak-detail': 'exams', 'weak-retest': 'exams',
-    skills: 'skills', circuits: 'skills', landing: 'skills', emergencies: 'skills', emergency: 'skills',
-    c42: 'skills', microlights: 'skills', microlight: 'skills',
-    plan: 'plan', 'flight-prep': 'plan', trip: 'plan', airfields: 'plan'
+    /* Flying skills section removed 25 Nov 2026: circuits live under Air Law (Study);
+       checks, aircraft, take-off and landing, and emergencies live under Plan a flight. */
+    skills: 'plan', circuits: 'study', landing: 'plan', emergencies: 'plan', emergency: 'plan',
+    c42: 'plan', microlights: 'plan', microlight: 'plan',
+    plan: 'plan', 'flight-prep': 'plan', trip: 'plan', airfields: 'airfields'
   };
   /* Routes worth offering in "Continue where you left off". */
   const RESUMABLE = new Set(['subject', 'lesson', 'flash-play', 'exam-setup', 'exam-play', 'exam-result', 'computer',
@@ -114,6 +120,8 @@
     if (n === 'exam-setup' || n === 'exam-play' || n === 'exam-result') return { name: 'exams' };
     if (n === 'emergency') return { name: 'emergencies' };
     if (n === 'microlight') return { name: 'microlights' };
+    if (n === 'circuits') return { name: 'subject', id: 'law' };
+    if (n === 'c42' || n === 'microlights' || n === 'landing' || n === 'emergencies' || n === 'skills') return { name: 'plan' };
     if (n === 'chart' && (route.mode === 'quiz' || route.mode === 'tour')) return { name: 'chart' };
     if (n === 'trip' && route.id) return { name: 'trip' };
     if (n === 'airfields' && route.id) return { name: 'airfields' };
@@ -371,93 +379,93 @@
     setNav('home');
     titleEl.textContent = 'NPPL INSIDER';
     btnBack.hidden = true;
-    const st = Store.load();
     const prog = Store.progressOverview(subjects(), lessons());
     const isNew = !prog.doneLessons && !lastActivity() && !prog.known && !prog.exams;
     const hello = isNew ? tr('home.welcome', 'Welcome') : tr('home.welcome_back', 'Welcome back');
     const sub = isNew
-      ? tr('home.welcome_new_sub', '{total} theory lessons across {subjects} subjects').replace('{total}', prog.totalLessons).replace('{subjects}', subjects().length)
-      : tr('home.welcome_sub', '{pct}% through the NPPL theory · {done}/{total} lessons').replace('{pct}', prog.pct).replace('{done}', prog.doneLessons).replace('{total}', prog.totalLessons);
+      ? `${prog.totalLessons} National Private Pilot Licence (NPPL) lessons across ${subjects().length} subjects`
+      : `${prog.pct}% through National Private Pilot Licence (NPPL) theory · ${prog.doneLessons}/${prog.totalLessons} lessons`;
 
-    // Card 1: Continue / Start here
     const nl = nextLessonInfo();
-    let c1;
-    if (!nl.lesson) {
-      c1 = `<button type="button" class="hd-card hd-c1" data-go="theory">
-        <span class="hd-k">${esc(tr('home.all_done', 'All lessons studied'))}</span>
-        <span class="hd-t">${esc(tr('home.all_done_t', 'Review any subject'))}</span>
-        <span class="hd-s">${esc(prog.doneLessons + '/' + prog.totalLessons)}</span>
-        <span class="hd-cta">${esc(tr('home.theory', 'Theory'))}${hsvg('chev')}</span></button>`;
-    } else {
-      const L = localizedLesson(nl.lesson);
-      const k = isNew ? tr('home.start_here', 'Start here') : tr('common.continue', 'Continue');
-      const cta = isNew ? tr('home.start', 'Start') : (nl.resume ? tr('home.resume', 'Resume') : tr('home.next_lesson', 'Next lesson'));
-      const meta = subjectName(nl.lesson.subject) + ' · ' + tr('home.lesson_n_of', 'Lesson {n} of {of}').replace('{n}', nl.index).replace('{of}', nl.of);
-      c1 = `<button type="button" class="hd-card hd-c1" data-lesson="${esc(nl.lesson.id)}">
-        <span class="hd-k">${esc(k)}</span>
-        <span class="hd-t">${esc(L.title)}</span>
-        <span class="hd-s">${esc(meta)}</span>
-        <span class="hd-cta">${esc(cta)}${hsvg('chev')}</span></button>`;
-    }
-    // Card 2: Today's exam
+    const firstL = nl.lesson ? localizedLesson(nl.lesson) : null;
+    const firstMeta = nl.lesson
+      ? subjectName(nl.lesson.subject) + ' · Lesson ' + nl.index + ' of ' + nl.of
+      : `${prog.doneLessons}/${prog.totalLessons} studied`;
     const te = todaysExam();
     const teName = te.id === 'mixed' ? tr('exams.mixed', 'Mixed mock') : subjectName(te.id);
-    const teMeta = te.weak
-      ? tr('home.exam_weak', '{n} questions to revise in this subject').replace('{n}', te.weak)
-      : tr('home.exam_meta', 'Practice paper · {n} questions in the bank').replace('{n}', te.count);
-    const c2 = `<button type="button" class="hd-card hd-c2" data-exam="${esc(te.id)}">
-        <span class="hd-k">${esc(tr('home.todays_exam', "Today's exam"))}</span>
-        <span class="hd-t">${esc(teName)}</span>
-        <span class="hd-s">${esc(teMeta)}</span>
-        <span class="hd-cta">${esc(tr('home.start', 'Start'))}${hsvg('chev')}</span></button>`;
-    // Card 3: Circuit video
-    const c3 = `<button type="button" class="hd-card hd-c3" id="home-circuit-video">
-        <img src="assets/video/circuit-poster.jpg" alt="" loading="lazy" decoding="async" />
-        <span class="hd-ov">
-          <span class="hd-k">${esc(tr('home.circuit_video', 'Circuit video'))}</span>
-          <span class="hd-t">${esc(tr('home.circuit_video_t', 'A standard UK left-hand circuit'))}</span>
-          <span class="hd-s">${esc(tr('home.circuit_video_m', '4 min 13 s · narrated'))}</span>
-          <span class="hd-cta">${hsvg('play')}${esc(tr('home.watch', 'Watch'))}</span>
-        </span></button>`;
-
-    const acP = (typeof AircraftPref !== 'undefined') ? AircraftPref.resolve() : null;
-    const checks = acP ? (acP.id === 'c42' ? t('aircraft.checks_c42') : t('aircraft.checks')) : t('home.c42');
     const weak = Store.weakList ? Store.weakList(50) : [];
-    const groups = [
-      { key: 'study', title: tr('nav.study', 'Study'), icon: 'theory', go: 'study', allLabel: tr('home.see_all', 'See all') + ' — ' + tr('nav.study', 'Study'), items: [
-        { go: 'theory', icon: 'theory', title: tr('home.theory', 'Theory') },
-        { go: 'flashcards', icon: 'cards', title: tr('home.flashcards', 'Flashcards') },
-        { go: 'crp-drills', icon: 'calc', title: tr('home.crp_drills', 'CRP drills') },
-        { go: 'frtol-drills', icon: 'radio', title: tr('home.frtol_drills', 'FRTOL drills') } ] },
-      { key: 'fly', title: tr('home.fly', 'Fly'), icon: 'circuit', go: 'skills', allLabel: tr('home.see_all', 'See all') + ' — ' + tr('home.sec_skills', 'Flying skills'), items: [
-        { go: 'c42', icon: 'check', title: checks },
-        { go: 'circuits', icon: 'circuit', title: tr('home.circuits', 'Circuits') },
-        { go: 'landing', icon: 'land', title: tr('home.landing', 'T/O & landing') },
-        { go: 'emergencies', icon: 'alert', title: tr('home.emergencies', 'Emergencies') } ] },
-      { key: 'plan', title: tr('nav.plan', 'Plan'), icon: 'map', go: 'plan', allLabel: tr('home.see_all', 'See all') + ' — ' + tr('home.sec_plan', 'Plan a flight'), items: [
-        { go: 'flight-prep', icon: 'clip', title: tr('home.flight_prep', 'Flight preparation') },
-        { go: 'trip', icon: 'map', title: tr('home.trip', 'Plan a trip') },
-        { go: 'airfields', icon: 'runway', title: tr('home.airfields', 'Airfields') },
-        { go: 'log', icon: 'log', title: tr('home.sec_log', 'My log') } ] }
-    ];
-    return `
-      <div class="gold-rule" aria-hidden="true"><svg viewBox="0 0 24 24">${HICO.star}</svg></div>
-      <div class="hd-wel"><h2>${esc(hello)}</h2><p>${esc(sub)}</p></div>
-      <div class="hd-car" id="home-carousel" role="region" aria-roledescription="carousel" aria-label="${esc(tr('home.highlights', 'Highlights'))}" tabindex="0">
-        ${c1}${c2}${c3}
-      </div>
-      <div class="hd-dots" id="home-dots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
-      ${weak.length ? `<button type="button" class="hd-row hd-row-warn" data-go="weak">
-          <span class="hd-ico">${hsvg('target')}</span>
-          <span class="hd-row-t"><b>${esc(tr('weak.title', 'Weak areas'))}</b><span>${esc(tr('home.weak_count', '{n} questions to revise').replace('{n}', weak.length))}</span></span>
-          ${hsvg('chev', 'hd-chev')}</button>` : ''}
-      ${groups.map(homeGroup).join('')}
-      <button type="button" class="hd-row" data-go="settings">
-        <span class="hd-ico">${hsvg('gear')}</span>
-        <span class="hd-row-t"><b>${esc(tr('common.settings', 'Settings'))}</b><span>${esc(tr('home.sec_settings_meta', 'Language, aircraft, backup'))}</span></span>
-        ${hsvg('chev', 'hd-chev')}</button>
-      <div class="disclaimer-inline">${esc(t('home.disclaimer'))}</div>
-    `;
+
+    {
+      // Layout A: SkyDemon / Google Maps — search-first + quick map/airfield access
+      const coreIds = ['egtb', 'egld', 'egtr', 'eglm'];
+      const afList = (typeof AirfieldsUI !== 'undefined' && AirfieldsUI.all) ? AirfieldsUI.all() : [];
+      const core = coreIds.map(id => afList.find(a => a.id === id)).filter(Boolean);
+      const rows = core.map(a => {
+        const d = (typeof AirfieldsUI !== 'undefined' && AirfieldsUI.detailFor) ? AirfieldsUI.detailFor(a) : null;
+        const main = (d && d.ats) ? (d.ats.find(x => x.svc === 'TWR' || x.svc === 'AFIS' || x.svc === 'A/G') || d.ats[0]) : null;
+        const freq = main ? `${main.cs} ${main.f} megahertz (MHz)` : (a.freqs && a.freqs.afis) || '';
+        const pprReq = d && d.ppr && /^yes/i.test(String(d.ppr.req || ''));
+        return `<button type="button" class="la-af-row" data-go-af="${esc(a.id)}">
+          <span class="la-icao">${esc(a.icao)}</span>
+          <span class="la-af-info">
+            <span class="la-af-name">${esc(a.name)}</span>
+            <span class="la-af-sub">${esc(freq)}</span>
+            <span class="la-af-ppr ${pprReq ? 'warn' : 'ok'}">${pprReq ? 'Prior permission required (PPR)' : 'No prior permission (PPR)'}</span>
+          </span>
+          <span class="la-chev" aria-hidden="true">›</span>
+        </button>`;
+      }).join('');
+      return `
+        <div class="la-search-box" role="search">
+          <button type="button" class="la-search-btn" data-go="search">
+            <span class="la-search-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+            <span>Search airfields, radio or lessons</span>
+          </button>
+        </div>
+        <div class="la-quick3">
+          <button type="button" class="la-qbtn la-qbtn-pri" data-go="airfields">
+            <span class="la-qico">${hsvg('runway')}</span>
+            <span class="la-qt">Airfields</span>
+            <span class="la-qs">${afList.length || 32} UK fields</span>
+          </button>
+          <button type="button" class="la-qbtn" data-go="chart">
+            <span class="la-qico">${hsvg('map')}</span>
+            <span class="la-qt">1:500,000 Chart</span>
+            <span class="la-qs">Symbols &amp; airspace</span>
+          </button>
+          <button type="button" class="la-qbtn" data-go="flight-prep">
+            <span class="la-qico">${hsvg('clip')}</span>
+            <span class="la-qt">Flight prep</span>
+            <span class="la-qs">Briefing checklist</span>
+          </button>
+        </div>
+        <section class="la-panel">
+          <div class="la-panel-h">
+            <h2>Core airfields</h2>
+            <button type="button" class="la-link" data-go="airfields">All ${afList.length || 32} ›</button>
+          </div>
+          <div class="la-af-list">${rows}</div>
+        </section>
+        <section class="la-panel">
+          <div class="la-panel-h"><h2>Study and checks</h2></div>
+          <div class="la-links">
+            <button type="button" class="la-row" ${nl.lesson ? `data-lesson="${esc(nl.lesson.id)}"` : 'data-go="theory"'}>
+              <span><b>${firstL ? esc(firstL.title) : 'Review theory'}</b><span>${esc(firstMeta)}</span></span>
+              <span class="la-chev">›</span>
+            </button>
+            <button type="button" class="la-row" data-go="plan">
+              <span><b>Aircraft checks</b><span>Walk-round, cockpit and shutdown checks</span></span>
+              <span class="la-chev">›</span>
+            </button>
+            <button type="button" class="la-row" data-go="settings">
+              <span><b>Settings</b><span>Language, aircraft, backup</span></span>
+              <span class="la-chev">›</span>
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
   }
 
   function bindHomeCarousel() {
@@ -520,48 +528,33 @@
       ])}
       ${hubSection(tr('hub.lookup', 'Look up'), [
         { go: 'chart', icon: '🧭', title: tr('home.chart', '1:500k Chart'), meta: tr('hub.chart_meta', 'Chart legend & quiz') },
-        { go: 'glossary', icon: '🔤', title: tr('home.glossary', 'A–Z Abbreviations'), meta: 'ATZ · MATZ · FREDA…' },
-        { go: 'search', icon: '🔍', title: tr('home.search', 'Search'), meta: tr('hub.search_meta', 'Search the whole app') }
+        { go: 'glossary', icon: '🔤', title: tr('home.glossary', 'A–Z Abbreviations'), meta: 'ATZ · MATZ · FREDA…' }
       ])}`;
-  }
-
-  function viewSkills() {
-    setNav('skills');
-    titleEl.textContent = tr('home.sec_skills', 'Flying skills');
-    btnBack.hidden = true;
-    const acProf = (typeof AircraftPref !== 'undefined') ? AircraftPref.resolve() : null;
-    const checksLabel = acProf
-      ? (acProf.id === 'c42' ? t('aircraft.checks_c42') : t('aircraft.checks'))
-      : t('home.c42');
-    return `
-      ${hubSection(tr('hub.on_ground', 'Before and after flight'), [
-        { go: 'c42', icon: '✅', title: checksLabel, meta: tr('hub.checks_meta', 'Walk-round, CHIFFTAPWE, FREDA') },
-        { id: 'home-microlights-btn', icon: '✈', title: tr('home.microlights', 'Microlights'), meta: tr('hub.ml_meta', 'Parts, specs, fuel & weight') }
-      ])}
-      ${hubSection(tr('hub.in_air', 'In the air'), [
-        { go: 'circuits', icon: '↺', title: tr('home.circuits', 'Circuits'), meta: tr('hub.circuits_meta', 'Joining, lookout, go-around') },
-        { go: 'landing', icon: '🛬', title: tr('home.landing', 'T/O & landing'), meta: tr('hub.landing_meta', 'Crosswind, speed, controls') },
-        { go: 'emergencies', icon: '🚨', title: tr('home.emergencies', 'Emergencies'), meta: tr('hub.emerg_meta', 'Forced landing, EFATO, fire') }
-      ])}
-      <div class="disclaimer-inline">${esc(tr('hub.skills_disc', 'Not a substitute for instructor dual, the POH or current UK regulations.'))}</div>`;
   }
 
   function viewPlan() {
     setNav('plan');
     titleEl.textContent = tr('home.sec_plan', 'Plan a flight');
     btnBack.hidden = true;
+    const acProf = (typeof AircraftPref !== 'undefined') ? AircraftPref.resolve() : null;
+    const checksLabel = acProf ? (acProf.id === 'c42' ? t('aircraft.checks_c42') : t('aircraft.checks')) : t('home.c42');
     return `
       ${hubSection(tr('hub.before', 'Before you go'), [
         { go: 'flight-prep', icon: '📋', title: tr('home.flight_prep', 'Flight preparation'), meta: tr('hub.fp_meta', 'Aircraft & destination brief') },
-        { go: 'trip', icon: '🗺️', title: tr('home.trip', 'Plan a trip'), meta: tr('hub.trip_meta', 'Weather, NOTAMs, PPR, fuel') },
+        { go: 'trip', icon: '🗺️', title: tr('home.trip', 'Plan a trip'), meta: 'Weather, notices to airmen (NOTAMs), permission, fuel' },
         { go: 'airfields', icon: '🛬', title: tr('home.airfields', 'Airfields'), meta: tr('hub.af_meta', 'Quick cards for UK airfields') }
       ])}
-      ${hubSection(tr('hub.tools', 'Tools'), [
-        { go: 'chart', icon: '🧭', title: tr('home.chart', '1:500k Chart'), meta: tr('hub.chart_meta', 'Chart legend & quiz') },
-        { go: 'computer', icon: '⚙', title: tr('home.computer', 'Flight computer'), meta: 'CRP-1' },
-        { go: 'met-daily', icon: '🌤', title: tr('met.daily_title', 'Daily METAR'), meta: tr('hub.met_meta', 'Decode practice') }
+      ${hubSection('Aircraft and checks', [
+        { go: 'c42', icon: '✅', title: checksLabel, meta: 'Walk-round, cockpit, start-up, departure, en-route, landing and shutdown' },
+        { id: 'home-microlights-btn', icon: '✈', title: tr('home.microlights', 'Microlights'), meta: 'Aircraft types and their details' },
+        { go: 'landing', icon: '🛬', title: 'Take-off and landing', meta: 'Controls, approach speed, nil-wind and crosswind landings' },
+        { go: 'emergencies', icon: '🚨', title: tr('home.emergencies', 'Emergencies'), meta: 'Forced landing, engine failure after take-off (EFATO), fire, radio failure' }
       ])}
-      <div class="disclaimer-inline">${esc(tr('hub.plan_disc', 'Always check the current AIP, NOTAMs and weather, and get PPR before you fly.'))}</div>`;
+      ${hubSection(tr('hub.tools', 'Tools'), [
+        { go: 'chart', icon: '🧭', title: '1:500,000 Chart', meta: tr('hub.chart_meta', 'Chart legend & quiz') },
+        { go: 'log', icon: '📒', title: tr('home.sec_log', 'My log'), meta: tr('hub.log_meta', 'Hours and flights') }
+      ])}
+      <div class="disclaimer-inline">${esc(tr('hub.plan_disc', 'Always check the current AIP, NOTAMs and weather, and get prior permission required (PPR) before you fly.'))}</div>`;
   }
 
   /* ---------- THEORY ---------- */
@@ -620,6 +613,23 @@
       </div>
       ${doneBanner}
       ${navChart}
+      ${sid === 'law' ? `
+      <section class="cid-group" aria-labelledby="cid-h">
+        <h2 class="cid-h" id="cid-h">Circuits in depth</h2>
+        <p class="cid-sub">Everything about flying the circuit in one place: the rules, the radio calls and the practical guide.</p>
+        <div class="card card-tap cid-card" data-go="circuits">
+          <div class="meta">Practical guide</div>
+          <h3>Circuits guide</h3>
+          <div class="meta">Joining, lookout, runway closed, conflict on final, go-around, hard and grass runways</div>
+        </div>
+        ${lessons().filter(l => l.id === 'law-aerodrome' || l.id === 'radio-03').map(l => { const ll = localizedLesson(l); return `
+        <div class="card card-tap cid-card${st.lessonsDone[ll.id] ? ' is-studied' : ''}" data-lesson="${ll.id}">
+          <div class="meta">${esc(subjectName(l.subject))} lesson</div>
+          <h3>${esc(ll.title)}</h3>
+          <div class="meta">${st.lessonsDone[ll.id] ? esc(t('theory.studied')) : esc(t('theory.not_done'))}</div>
+        </div>`; }).join('')}
+      </section>
+      <h2 class="cid-h cid-h-all">All ${esc(subjectName(sid))} lessons</h2>` : ''}
       ${ls.map(l => { const ll = localizedLesson(l); return `
         <div class="card card-tap${st.lessonsDone[ll.id] ? ' is-studied' : ''}" data-lesson="${ll.id}">
           <div class="meta">${esc(ll.chapter)}</div>
@@ -729,7 +739,7 @@
     btnBack.hidden = true;
     const hist = Store.load().examHistory.slice(-5).reverse();
     return `
-      <p style="color:var(--muted);font-size:0.85rem;margin-bottom:12px">Original UK NPPL / FRTOL-style questions. Timed or untimed. Study pass bar ~75%.</p>
+      <p class="meta" style="margin-bottom:12px">Timed or untimed. Study pass bar about 75%.</p>
       <div class="card card-tap" data-exam="mixed"><h3>Mixed mock</h3><div class="meta">Questions from all subjects</div></div>
       ${subjects().map(s => {
         const n = questions().filter(q => q.subject === s.id).length;
@@ -1072,7 +1082,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v17-20261119-circuits-on-map</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v18-20261125-layout-a</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>
@@ -1121,7 +1131,7 @@
     switch (route.name) {
       case 'home': html = viewHome(); break;
       case 'study': html = viewStudy(); break;
-      case 'skills': html = viewSkills(); break;
+      case 'skills': html = viewPlan(); break; /* old Flying skills link */
       case 'plan': html = viewPlan(); break;
       case 'theory': html = viewTheory(); break;
       case 'subject': html = viewSubject(route.id); break;
@@ -1176,6 +1186,7 @@
   function bind() {
     if (typeof PWA !== 'undefined' && PWA.showBuild) PWA.showBuild();
     main.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => go(el.dataset.go)));
+    main.querySelectorAll('[data-go-af]').forEach(el => el.addEventListener('click', () => go('airfields', { id: el.dataset.goAf })));
     if (route.name === 'home') bindHomeCarousel();
     const cont = document.getElementById('home-continue');
     if (cont) cont.addEventListener('click', () => {

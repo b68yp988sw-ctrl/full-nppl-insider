@@ -217,7 +217,7 @@ const I18N_STRINGS = {
     "chart.title": "1:500k Chart",
     "log.title": "Pilot Log",
     "search.title": "Search",
-    "search.placeholder": "Search lessons, skills, glossary…",
+    "search.placeholder": "Search lessons, checks, airfields…",
     "search.no_results": "No matches",
     "pwa.install_title": "Install / Add to Home Screen",
     "pwa.ios_how": "On iPhone/iPad: tap Share then “Add to Home Screen”. Core study works offline after first visit. Live METAR/NOTAM need a connection.",
