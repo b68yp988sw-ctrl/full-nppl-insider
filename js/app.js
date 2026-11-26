@@ -317,7 +317,8 @@
     log: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18"/><path d="M12 8h4M12 12h4"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-    star: '<path d="M12 1 13.7 10.3 23 12 13.7 13.7 12 23 10.3 13.7 1 12 10.3 10.3z"/>'
+    star: '<path d="M12 1 13.7 10.3 23 12 13.7 13.7 12 23 10.3 13.7 1 12 10.3 10.3z"/>',
+    compass: '<circle cx="12" cy="12" r="9"/><path d="M12 7.2 15.4 16l-3.4-1.6L8.6 16z" fill="currentColor"/>'
   };
   function hsvg(name, cls) {
     return `<svg class="i ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${HICO[name] || ''}</svg>`;
@@ -379,93 +380,34 @@
     setNav('home');
     titleEl.textContent = 'NPPL INSIDER';
     btnBack.hidden = true;
-    const prog = Store.progressOverview(subjects(), lessons());
-    const isNew = !prog.doneLessons && !lastActivity() && !prog.known && !prog.exams;
-    const hello = isNew ? tr('home.welcome', 'Welcome') : tr('home.welcome_back', 'Welcome back');
-    const sub = isNew
-      ? `${prog.totalLessons} National Private Pilot Licence (NPPL) lessons across ${subjects().length} subjects`
-      : `${prog.pct}% through National Private Pilot Licence (NPPL) theory · ${prog.doneLessons}/${prog.totalLessons} lessons`;
-
-    const nl = nextLessonInfo();
-    const firstL = nl.lesson ? localizedLesson(nl.lesson) : null;
-    const firstMeta = nl.lesson
-      ? subjectName(nl.lesson.subject) + ' · Lesson ' + nl.index + ' of ' + nl.of
-      : `${prog.doneLessons}/${prog.totalLessons} studied`;
-    const te = todaysExam();
-    const teName = te.id === 'mixed' ? tr('exams.mixed', 'Mixed mock') : subjectName(te.id);
-    const weak = Store.weakList ? Store.weakList(50) : [];
-
-    {
-      // Layout A: SkyDemon / Google Maps — search-first + quick map/airfield access
-      const coreIds = ['egtb', 'egld', 'egtr', 'eglm'];
-      const afList = (typeof AirfieldsUI !== 'undefined' && AirfieldsUI.all) ? AirfieldsUI.all() : [];
-      const core = coreIds.map(id => afList.find(a => a.id === id)).filter(Boolean);
-      const rows = core.map(a => {
-        const d = (typeof AirfieldsUI !== 'undefined' && AirfieldsUI.detailFor) ? AirfieldsUI.detailFor(a) : null;
-        const main = (d && d.ats) ? (d.ats.find(x => x.svc === 'TWR' || x.svc === 'AFIS' || x.svc === 'A/G') || d.ats[0]) : null;
-        const freq = main ? `${main.cs} ${main.f} megahertz (MHz)` : (a.freqs && a.freqs.afis) || '';
-        const pprReq = d && d.ppr && /^yes/i.test(String(d.ppr.req || ''));
-        return `<button type="button" class="la-af-row" data-go-af="${esc(a.id)}">
-          <span class="la-icao">${esc(a.icao)}</span>
-          <span class="la-af-info">
-            <span class="la-af-name">${esc(a.name)}</span>
-            <span class="la-af-sub">${esc(freq)}</span>
-            <span class="la-af-ppr ${pprReq ? 'warn' : 'ok'}">${pprReq ? 'Prior permission required (PPR)' : 'No prior permission (PPR)'}</span>
-          </span>
-          <span class="la-chev" aria-hidden="true">›</span>
-        </button>`;
-      }).join('');
-      return `
-        <div class="la-search-box" role="search">
-          <button type="button" class="la-search-btn" data-go="search">
-            <span class="la-search-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-            <span>Search airfields, radio or lessons</span>
-          </button>
-        </div>
-        <div class="la-quick3">
-          <button type="button" class="la-qbtn la-qbtn-pri" data-go="airfields">
-            <span class="la-qico">${hsvg('runway')}</span>
-            <span class="la-qt">Airfields</span>
-            <span class="la-qs">${afList.length || 32} UK fields</span>
-          </button>
-          <button type="button" class="la-qbtn" data-go="chart">
-            <span class="la-qico">${hsvg('map')}</span>
-            <span class="la-qt">1:500,000 Chart</span>
-            <span class="la-qs">Symbols &amp; airspace</span>
-          </button>
-          <button type="button" class="la-qbtn" data-go="flight-prep">
-            <span class="la-qico">${hsvg('clip')}</span>
-            <span class="la-qt">Flight prep</span>
-            <span class="la-qs">Briefing checklist</span>
-          </button>
-        </div>
-        <section class="la-panel">
-          <div class="la-panel-h">
-            <h2>Core airfields</h2>
-            <button type="button" class="la-link" data-go="airfields">All ${afList.length || 32} ›</button>
-          </div>
-          <div class="la-af-list">${rows}</div>
-        </section>
-        <section class="la-panel">
-          <div class="la-panel-h"><h2>Study and checks</h2></div>
-          <div class="la-links">
-            <button type="button" class="la-row" ${nl.lesson ? `data-lesson="${esc(nl.lesson.id)}"` : 'data-go="theory"'}>
-              <span><b>${firstL ? esc(firstL.title) : 'Review theory'}</b><span>${esc(firstMeta)}</span></span>
-              <span class="la-chev">›</span>
-            </button>
-            <button type="button" class="la-row" data-go="plan">
-              <span><b>Aircraft checks</b><span>Walk-round, cockpit and shutdown checks</span></span>
-              <span class="la-chev">›</span>
-            </button>
-            <button type="button" class="la-row" data-go="settings">
-              <span><b>Settings</b><span>Language, aircraft, backup</span></span>
-              <span class="la-chev">›</span>
-            </button>
-          </div>
-        </section>
-      `;
-    }
-
+    const resume = lastActivity();
+    const item = (o) => `<button type="button" class="hm-item" data-go="${o.go}">
+      <span class="hm-ico" aria-hidden="true">${hsvg(o.icon)}</span>
+      <span class="hm-text"><span class="hm-title">${esc(o.title)}</span><span class="hm-meta">${esc(o.meta)}</span></span>
+      <span class="hm-chev" aria-hidden="true">›</span>
+    </button>`;
+    return `
+      <div class="la-search-box" role="search">
+        <button type="button" class="la-search-btn" data-go="search">
+          <span class="la-search-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+          <span>Search airfields, radio or lessons</span>
+        </button>
+      </div>
+      ${resume ? `<button type="button" class="hm-continue" id="home-continue">
+        <span class="hm-cont-k">Continue where you left off</span>
+        <span class="hm-cont-t">${esc(resume.title || '')}</span>
+        <span class="hm-cont-go" aria-hidden="true">›</span>
+      </button>` : ''}
+      <nav class="hm-menu" aria-label="Choose what to open">
+        ${item({ go: 'study', icon: 'theory', title: 'Study', meta: 'Theory lessons in six subjects' })}
+        ${item({ go: 'exams', icon: 'clip', title: 'Exams', meta: 'Practice tests and mixed mocks' })}
+        ${item({ go: 'airfields', icon: 'runway', title: 'Airfields', meta: 'Frequencies, maps and prior permission (PPR)' })}
+        ${item({ go: 'plan', icon: 'map', title: 'Plan a flight', meta: 'Flight preparation, C42 checks and trip planning' })}
+        ${item({ go: 'chart', icon: 'compass', title: '1:500,000 Chart', meta: 'Chart legend, airspace and symbols' })}
+        ${item({ go: 'log', icon: 'log', title: 'My log', meta: 'Hours and flights' })}
+        ${item({ go: 'settings', icon: 'gear', title: 'Settings', meta: 'Language, aircraft and backup' })}
+      </nav>
+    `;
   }
 
   function bindHomeCarousel() {
@@ -1082,7 +1024,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v18-20261125-layout-a</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v19-20261126-home-menu</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>

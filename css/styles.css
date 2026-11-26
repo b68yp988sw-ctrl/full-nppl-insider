@@ -2784,3 +2784,76 @@ body[data-layout="C"] .lc-kv { padding: 9px 14px; }
 .cid-h-all { margin: 8px 0 10px; color: #e2e8f0; font-size: 1.05rem; }
 .cid-sub { margin: 0 0 10px; font-size: 15.5px; color: #cbd5e1; line-height: 1.4; }
 .cid-card { margin-bottom: 8px; background: #111a2b; }
+
+/* Home main menu (26 Nov 2026): large, one-per-area buttons */
+.hm-continue {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid #2b3c5b;
+  background: #122033;
+  color: #f1f5f9;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hm-cont-k {
+  grid-column: 1;
+  font-size: 13px;
+  font-weight: 700;
+  color: #7dd3fc;
+  letter-spacing: .02em;
+}
+.hm-cont-t {
+  grid-column: 1;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #f8fafc;
+}
+.hm-cont-go {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-size: 1.6rem;
+  color: #64748b;
+  line-height: 1;
+}
+.hm-menu { display: flex; flex-direction: column; gap: 10px; margin: 0 0 18px; }
+.hm-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid #22304a;
+  background: #111a2b;
+  color: #f8fafc;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hm-item:active { transform: scale(0.985); background: #162238; }
+.hm-ico {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #16304f;
+  color: #7dd3fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hm-ico .i { width: 24px; height: 24px; }
+.hm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hm-title { font-size: 18px; font-weight: 800; line-height: 1.25; color: #f8fafc; }
+.hm-meta { font-size: 17px; color: #cbd5e1; line-height: 1.35; }
+.hm-chev { flex: 0 0 auto; font-size: 1.6rem; color: #64748b; line-height: 1; }
