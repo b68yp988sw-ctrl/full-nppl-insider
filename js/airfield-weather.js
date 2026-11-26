@@ -351,5 +351,5 @@
     </div>`;
   }
 
-  window.AirfieldWeather = { mount, shell, _t: { parseMetar, parseTaf, comps, distBrg, runways, category } };
+  window.AirfieldWeather = { mount, shell, station, metarCard, _t: { parseMetar, parseTaf, comps, distBrg, runways, category } };
 })();

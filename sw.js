@@ -1,12 +1,13 @@
 /* FULL NPPL INSIDER — service worker
    Network-first for pages/CSS/JS/data (cache fallback offline); cache-first for images;
-   network-first for live weather/NOTAM APIs. */
+   network-first for live weather/NOTAM APIs. Cross-origin requests (rain radar, map and satellite tiles,
+   Open-Meteo, MET Norway, Windy) are not handled here at all, so they always come live from the network. */
 /* LIVE build. Live and preview share the same github.io origin, so this worker only
    deletes its own caches: older live caches ('nppl-live-*') and the pre-2026-10-30 live
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v19-20261126-home-menu';
+const CACHE_VERSION = CACHE_PREFIX + 'v19-20261126-v3-weather';
 const SHELL = [
   './',
   './index.html',
@@ -61,6 +62,9 @@ const SHELL = [
   './js/airfield-hours.js',
   './js/glossary.js',
   './js/airfield-weather.js',
+  './js/live-weather-ui.js',
+  './js/vendor/leaflet/leaflet.js',
+  './js/vendor/leaflet/leaflet.css',
   './js/airfields-ui.js',
   './js/crp-drills-ui.js',
   './js/frtol-drills-ui.js',

@@ -58,7 +58,7 @@
   const ROOT_TABS = new Set(['home', 'airfields', 'study', 'exams', 'plan']);
   /* Which bottom tab each route belongs to (preview layout). */
   const TAB_FOR = {
-    home: 'home', log: 'home', settings: 'home',
+    home: 'home', log: 'home', settings: 'home', weather: 'home',
     study: 'study', theory: 'study', subject: 'study', lesson: 'study', flashcards: 'study', 'flash-play': 'study',
     computer: 'study', 'crp-drills': 'study', 'frtol-drills': 'study', glossary: 'study', search: 'study',
     'met-daily': 'study', 'law-currency': 'study', signs: 'study', chart: 'study', 'half-million': 'study',
@@ -318,6 +318,7 @@
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     star: '<path d="M12 1 13.7 10.3 23 12 13.7 13.7 12 23 10.3 13.7 1 12 10.3 10.3z"/>',
+    cloud: '<path d="M7 18h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"/><path d="M9 21l1-2M13 21l1-2"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M12 7.2 15.4 16l-3.4-1.6L8.6 16z" fill="currentColor"/>'
   };
   function hsvg(name, cls) {
@@ -376,63 +377,39 @@
     </section>`;
   }
 
-  /* Home: big colour-coded tiles. Three variants for review via ?home=V1|V2|V3 (default V1). */
-  const HOME_VARIANT = (() => {
-    try { const v = (new URLSearchParams(location.search).get('home') || '').toUpperCase(); return ['V1', 'V2', 'V3'].includes(v) ? v : 'V1'; } catch (_) { return 'V1'; }
-  })();
+  /* Home: one simple menu of big NPPL INSIDER-styled tiles (V3, chosen 26 Nov 2026). */
   function viewHome() {
     setNav('home');
     titleEl.textContent = 'NPPL INSIDER';
     btnBack.hidden = true;
-    document.body.dataset.homeVariant = HOME_VARIANT;
-    const prog = Store.progressOverview(subjects(), lessons());
-    const isNew = !prog.doneLessons && !lastActivity() && !prog.known && !prog.exams;
-    const nl = nextLessonInfo();
-    const firstL = nl.lesson ? localizedLesson(nl.lesson) : null;
-    const T = {
-      study: { go: 'study', icon: 'theory', c: 'violet', t: 'Study', s: 'Theory lessons' },
-      exams: { go: 'exams', icon: 'clip', c: 'rose', t: 'Exams', s: 'Practice tests' },
-      airfields: { go: 'airfields', icon: 'runway', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
-      plan: { go: 'plan', icon: 'map', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
-      chart: { go: 'chart', icon: 'compass', c: 'teal', t: 'Chart', s: '1:500,000 map' },
-      log: { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' },
-      settings: { go: 'settings', icon: 'gear', c: 'slate', t: 'Settings', s: 'Language and aircraft' }
-    };
+    const T = [
+      { go: 'study', icon: 'theory', c: 'violet', t: 'Study', s: 'Theory lessons' },
+      { go: 'exams', icon: 'clip', c: 'rose', t: 'Exams', s: 'Practice tests' },
+      { go: 'airfields', icon: 'runway', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
+      { go: 'plan', icon: 'map', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
+      { go: 'chart', icon: 'compass', c: 'teal', t: 'Chart', s: '1:500,000 map' },
+      { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' }
+    ];
     const tile = (o) => `<button type="button" class="th-tile th-${o.c}" data-go="${o.go}">
       <span class="th-ico" aria-hidden="true">${hsvg(o.icon)}</span>
       <span class="th-t">${esc(o.t)}</span><span class="th-s">${esc(o.s)}</span>
     </button>`;
-    const mini = (o) => `<button type="button" class="th-mini th-${o.c}" data-go="${o.go}">
-      <span class="th-mini-ico" aria-hidden="true">${hsvg(o.icon)}</span><span class="th-mini-t">${esc(o.mini || o.t)}</span>
-    </button>`;
-    const search_unused = `<button type="button" class="th-search" data-go="search">
-      <span class="la-search-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span><span>Search airfields, radio or lessons</span></button>`;
-    const hero = (compact) => {
-      const title = firstL ? firstL.title : 'Review theory';
-      const meta = nl.lesson ? `${subjectName(nl.lesson.subject)} · Lesson ${nl.index} of ${nl.of}` : `${prog.doneLessons}/${prog.totalLessons} studied`;
-      const cta = isNew ? 'Start first lesson' : (nl.resume ? 'Continue lesson' : 'Next lesson');
-      return `<section class="th-hero${compact ? ' th-hero-c' : ''}" aria-label="Your progress">
-        <div class="th-hero-top"><span class="th-k">${isNew ? 'Welcome' : 'Welcome back'}</span><span class="th-count">${prog.doneLessons} / ${prog.totalLessons} lessons</span></div>
-        <div class="th-pct">${prog.pct}% complete</div>
-        <div class="th-bar"><i style="width:${Math.max(2, prog.pct)}%"></i></div>
-        ${compact ? '' : `<div class="th-next-k">${isNew ? 'Start here' : 'Next up'}</div><div class="th-next-t">${esc(title)}</div><div class="th-next-m">${esc(meta)}</div>`}
-        <button type="button" class="th-cta" ${nl.lesson ? `data-lesson="${esc(nl.lesson.id)}"` : 'data-go="theory"'}>${esc(cta)} <span aria-hidden="true">›</span></button>
-      </section>`;
-    };
-    if (HOME_VARIANT === 'V1') {
-      return `${hero(false)}
-        <nav class="th-grid th-grid-2" aria-label="Choose what to open">${[T.study, T.exams, T.airfields, T.plan].map(tile).join('')}</nav>
-        <div class="th-minirow">${[T.chart, T.log, T.settings].map(o => mini(o)).join('')}</div>`;
-    }
-    if (HOME_VARIANT === 'V2') {
-      return `${hero(true)}
-        <nav class="th-grid th-grid-2 th-grid-3rows" aria-label="Choose what to open">${[T.study, T.exams, T.airfields, T.plan, T.chart, T.log].map(tile).join('')}</nav>
-        <div class="th-minirow th-minirow-1">${mini(T.settings)}</div>`;
-    }
-    // V3: simplest first-time layout
-    return `<h2 class="th-welcome">What would you like to do?</h2>
-      <nav class="th-grid th-grid-2 th-grid-big" aria-label="Choose what to open">${[T.study, T.exams, T.airfields, T.plan, T.chart, T.log].map(tile).join('')}</nav>
-      <div class="th-minirow th-minirow-2">${mini({ ...T.settings, c: 'slate' })}<button type="button" class="th-mini th-slate" data-go="search"><span class="th-mini-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span><span class="th-mini-t">Search</span></button></div>`;
+    return `<div class="th-home">
+      <h2 class="th-welcome">What would you like to do?</h2>
+      <div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>
+      <nav class="th-grid th-grid-2 th-grid-big" aria-label="Choose what to open">
+        ${T.map(tile).join('')}
+        <button type="button" class="th-tile th-wide th-sky" data-go="weather">
+          <span class="th-ico" aria-hidden="true">${hsvg('cloud')}</span>
+          <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Rain radar, satellite and wind</span></span>
+          <span class="th-wide-chev" aria-hidden="true">›</span>
+        </button>
+      </nav>
+      <div class="th-minirow th-minirow-2">
+        <button type="button" class="th-mini th-slate" data-go="settings"><span class="th-mini-ico" aria-hidden="true">${hsvg('gear')}</span><span class="th-mini-t">Settings</span></button>
+        <button type="button" class="th-mini th-slate" data-go="search"><span class="th-mini-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span><span class="th-mini-t">Search</span></button>
+      </div>
+    </div>`;
   }
 
   function bindHomeCarousel() {
@@ -509,6 +486,7 @@
       ${hubSection(tr('hub.before', 'Before you go'), [
         { go: 'flight-prep', icon: '📋', title: tr('home.flight_prep', 'Flight preparation'), meta: tr('hub.fp_meta', 'Aircraft & destination brief') },
         { go: 'trip', icon: '🗺️', title: tr('home.trip', 'Plan a trip'), meta: 'Weather, notices to airmen (NOTAMs), permission, fuel' },
+        { go: 'weather', icon: '🌦️', title: 'Live weather', meta: 'Rain radar, satellite and wind map' },
         { go: 'airfields', icon: '🛬', title: tr('home.airfields', 'Airfields'), meta: tr('hub.af_meta', 'Quick cards for UK airfields') }
       ])}
       ${hubSection('Aircraft and checks', [
@@ -1049,7 +1027,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v19-20261126-home-menu</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v19-20261126-v3-weather</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>
@@ -1135,15 +1113,18 @@
       case 'half-million': html = ChartUI.view(skillsCtx()); break;
       case 'flight-prep': html = FlightPrepUI.view(skillsCtx()); break;
       case 'search': html = SearchUI.view(skillsCtx()); break;
+      case 'weather': html = (typeof LiveWeatherUI !== 'undefined') ? LiveWeatherUI.view(skillsCtx()) : '<p>Live weather is unavailable.</p>'; break;
       case 'settings': html = viewSettings(); break;
       default: html = viewHome();
     }
     if (typeof TaxiUI !== 'undefined') TaxiUI.closeFull();
+    if (typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.unmount();
     main.innerHTML = html;
     bind();
     syncBackButton();
     setNav();
     document.body.dataset.route = route.name;
+    if (route.name === 'weather' && typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.mount();
     recordActivity();
     if (Store.load().audioMode && route.name === 'lesson') {
       // gentle hint only — user taps Speak
