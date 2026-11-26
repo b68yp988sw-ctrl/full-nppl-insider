@@ -376,38 +376,63 @@
     </section>`;
   }
 
+  /* Home: big colour-coded tiles. Three variants for review via ?home=V1|V2|V3 (default V1). */
+  const HOME_VARIANT = (() => {
+    try { const v = (new URLSearchParams(location.search).get('home') || '').toUpperCase(); return ['V1', 'V2', 'V3'].includes(v) ? v : 'V1'; } catch (_) { return 'V1'; }
+  })();
   function viewHome() {
     setNav('home');
     titleEl.textContent = 'NPPL INSIDER';
     btnBack.hidden = true;
-    const resume = lastActivity();
-    const item = (o) => `<button type="button" class="hm-item" data-go="${o.go}">
-      <span class="hm-ico" aria-hidden="true">${hsvg(o.icon)}</span>
-      <span class="hm-text"><span class="hm-title">${esc(o.title)}</span><span class="hm-meta">${esc(o.meta)}</span></span>
-      <span class="hm-chev" aria-hidden="true">›</span>
+    document.body.dataset.homeVariant = HOME_VARIANT;
+    const prog = Store.progressOverview(subjects(), lessons());
+    const isNew = !prog.doneLessons && !lastActivity() && !prog.known && !prog.exams;
+    const nl = nextLessonInfo();
+    const firstL = nl.lesson ? localizedLesson(nl.lesson) : null;
+    const T = {
+      study: { go: 'study', icon: 'theory', c: 'violet', t: 'Study', s: 'Theory lessons' },
+      exams: { go: 'exams', icon: 'clip', c: 'rose', t: 'Exams', s: 'Practice tests' },
+      airfields: { go: 'airfields', icon: 'runway', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
+      plan: { go: 'plan', icon: 'map', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
+      chart: { go: 'chart', icon: 'compass', c: 'teal', t: 'Chart', s: '1:500,000 map' },
+      log: { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' },
+      settings: { go: 'settings', icon: 'gear', c: 'slate', t: 'Settings', s: 'Language and aircraft' }
+    };
+    const tile = (o) => `<button type="button" class="th-tile th-${o.c}" data-go="${o.go}">
+      <span class="th-ico" aria-hidden="true">${hsvg(o.icon)}</span>
+      <span class="th-t">${esc(o.t)}</span><span class="th-s">${esc(o.s)}</span>
     </button>`;
-    return `
-      <div class="la-search-box" role="search">
-        <button type="button" class="la-search-btn" data-go="search">
-          <span class="la-search-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-          <span>Search airfields, radio or lessons</span>
-        </button>
-      </div>
-      ${resume ? `<button type="button" class="hm-continue" id="home-continue">
-        <span class="hm-cont-k">Continue where you left off</span>
-        <span class="hm-cont-t">${esc(resume.title || '')}</span>
-        <span class="hm-cont-go" aria-hidden="true">›</span>
-      </button>` : ''}
-      <nav class="hm-menu" aria-label="Choose what to open">
-        ${item({ go: 'study', icon: 'theory', title: 'Study', meta: 'Theory lessons in six subjects' })}
-        ${item({ go: 'exams', icon: 'clip', title: 'Exams', meta: 'Practice tests and mixed mocks' })}
-        ${item({ go: 'airfields', icon: 'runway', title: 'Airfields', meta: 'Frequencies, maps and prior permission (PPR)' })}
-        ${item({ go: 'plan', icon: 'map', title: 'Plan a flight', meta: 'Flight preparation, C42 checks and trip planning' })}
-        ${item({ go: 'chart', icon: 'compass', title: '1:500,000 Chart', meta: 'Chart legend, airspace and symbols' })}
-        ${item({ go: 'log', icon: 'log', title: 'My log', meta: 'Hours and flights' })}
-        ${item({ go: 'settings', icon: 'gear', title: 'Settings', meta: 'Language, aircraft and backup' })}
-      </nav>
-    `;
+    const mini = (o) => `<button type="button" class="th-mini th-${o.c}" data-go="${o.go}">
+      <span class="th-mini-ico" aria-hidden="true">${hsvg(o.icon)}</span><span class="th-mini-t">${esc(o.mini || o.t)}</span>
+    </button>`;
+    const search_unused = `<button type="button" class="th-search" data-go="search">
+      <span class="la-search-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span><span>Search airfields, radio or lessons</span></button>`;
+    const hero = (compact) => {
+      const title = firstL ? firstL.title : 'Review theory';
+      const meta = nl.lesson ? `${subjectName(nl.lesson.subject)} · Lesson ${nl.index} of ${nl.of}` : `${prog.doneLessons}/${prog.totalLessons} studied`;
+      const cta = isNew ? 'Start first lesson' : (nl.resume ? 'Continue lesson' : 'Next lesson');
+      return `<section class="th-hero${compact ? ' th-hero-c' : ''}" aria-label="Your progress">
+        <div class="th-hero-top"><span class="th-k">${isNew ? 'Welcome' : 'Welcome back'}</span><span class="th-count">${prog.doneLessons} / ${prog.totalLessons} lessons</span></div>
+        <div class="th-pct">${prog.pct}% complete</div>
+        <div class="th-bar"><i style="width:${Math.max(2, prog.pct)}%"></i></div>
+        ${compact ? '' : `<div class="th-next-k">${isNew ? 'Start here' : 'Next up'}</div><div class="th-next-t">${esc(title)}</div><div class="th-next-m">${esc(meta)}</div>`}
+        <button type="button" class="th-cta" ${nl.lesson ? `data-lesson="${esc(nl.lesson.id)}"` : 'data-go="theory"'}>${esc(cta)} <span aria-hidden="true">›</span></button>
+      </section>`;
+    };
+    if (HOME_VARIANT === 'V1') {
+      return `${hero(false)}
+        <nav class="th-grid th-grid-2" aria-label="Choose what to open">${[T.study, T.exams, T.airfields, T.plan].map(tile).join('')}</nav>
+        <div class="th-minirow">${[T.chart, T.log, T.settings].map(o => mini(o)).join('')}</div>`;
+    }
+    if (HOME_VARIANT === 'V2') {
+      return `${hero(true)}
+        <nav class="th-grid th-grid-2 th-grid-3rows" aria-label="Choose what to open">${[T.study, T.exams, T.airfields, T.plan, T.chart, T.log].map(tile).join('')}</nav>
+        <div class="th-minirow th-minirow-1">${mini(T.settings)}</div>`;
+    }
+    // V3: simplest first-time layout
+    return `<h2 class="th-welcome">What would you like to do?</h2>
+      <nav class="th-grid th-grid-2 th-grid-big" aria-label="Choose what to open">${[T.study, T.exams, T.airfields, T.plan, T.chart, T.log].map(tile).join('')}</nav>
+      <div class="th-minirow th-minirow-2">${mini({ ...T.settings, c: 'slate' })}<button type="button" class="th-mini th-slate" data-go="search"><span class="th-mini-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span><span class="th-mini-t">Search</span></button></div>`;
   }
 
   function bindHomeCarousel() {
