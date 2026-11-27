@@ -3,8 +3,8 @@
  * Rain radar: RainViewer public API (api.rainviewer.com/public/weather-maps.json), keyless. Free tiles go to zoom 7,
  *   so Leaflet scales them up beyond that.
  * Satellite: Esri World Imagery + Esri reference labels; optional NASA GIBS VIIRS (NOAA-20) true-colour cloud image of today.
- * Wind (v2): Open-Meteo (keyless), Met Office seamless model, whole-UK 13 x 12 grid, 5 days in 3-hour steps, drawn as a
- *   colour layer for speed plus sparse arrows; tap for the value at a spot.
+ * Wind (v3): Open-Meteo (keyless), Met Office seamless model, whole-UK 14 x 13 grid, 5 days in 3-hour steps, drawn as a
+ *   colour layer for speed, flowing white lines (the way the wind is blowing) and sparse knot labels; tap for the value at a spot.
  * 5-day forecast (v2): Open-Meteo, Met Office seamless for Booker; chance of rain from Open-Meteo best match.
  * Conditions: Open-Meteo current values for Wycombe Air Park (EGTB) + latest METAR from MET Norway via AirfieldWeather.
  * Freshness: everything here is cross-origin, and the service worker only handles same-origin requests, so radar,
@@ -34,6 +34,7 @@
       </div>
       <div class="lw-mapwrap" id="lw-mapwrap">
         <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
+        <canvas id="lw-wind" class="lw-wind" aria-hidden="true"></canvas>
         <div id="lw-wbadge" class="lw-wbadge" hidden></div>
         <div id="lw-msg" class="lw-msg" hidden></div>
       </div>
@@ -59,7 +60,7 @@
           <input type="range" id="lw-wslider" class="lw-slider" min="0" max="0" value="0" step="1" aria-label="Forecast time">
         </div>
         <div class="lw-time" id="lw-wind-time">Loading wind forecast…</div>
-        <p class="lw-note">White arrows point the way the wind is blowing. Tap anywhere on the map for the wind at that spot.</p>
+        <p class="lw-note">White lines show the way the wind is blowing. Numbers are knots (kt). Tap anywhere on the map for the wind at that spot.</p>
       </div>
       <section class="lw-card lw-fc" id="lw-fc" hidden aria-labelledby="lw-fc-h">
         <div class="lw-card-h"><h2 id="lw-fc-h">5-day forecast for Booker (EGTB)</h2><button type="button" class="lw-refresh" id="lw-fc-refresh">Refresh</button></div>
@@ -145,6 +146,7 @@
       L.marker([EGTB.lat, EGTB.lon], { icon: pin, keyboard: false, interactive: false, zIndexOffset: 1000 }).addTo(map);
       const pin2 = L.divIcon({ className: 'lw-pin lw-pin-sm', html: '<span class="lw-pin-dot"></span><span class="lw-pin-t">Amersham</span>', iconSize: [8, 8], iconAnchor: [4, 4] });
       L.marker([AMERSHAM.lat, AMERSHAM.lon], { icon: pin2, keyboard: false, interactive: false, zIndexOffset: 900 }).addTo(map);
+      map.getContainer().lwMap = map;
       S.base.light.addTo(map); S.lab.light.addTo(map);
       loadRadar();
       document.getElementById('lw-sat-radar').addEventListener('change', applySatOverlays);
@@ -153,7 +155,8 @@
       document.getElementById('lw-slider').addEventListener('input', e => { stopPlay(); showFrame(+e.target.value); });
       document.getElementById('lw-wplay').addEventListener('click', toggleWindPlay);
       document.getElementById('lw-wslider').addEventListener('input', e => { stopWindPlay(); showWindStep(+e.target.value); });
-      map.on('moveend zoomend', () => { if (S.tab === 'wind') drawArrows(); });
+      map.on('movestart zoomstart', () => { if (S.tab === 'wind') pauseLines(); });
+      map.on('moveend zoomend', () => { if (S.tab === 'wind') { startLines(); drawKtLabels(); } });
       map.on('click', e => { if (S.tab === 'wind') windPopup(e.latlng); });
     }).catch(() => msg('The map could not load. Check your connection and open this page again.'));
   }
@@ -163,6 +166,7 @@
     state.alive = false;
     stopPlay();
     if (state.wtimer) clearInterval(state.wtimer);
+    if (state.raf) cancelAnimationFrame(state.raf);
     try { if (state.map) state.map.remove(); } catch (_) {}
     state = null;
   }
@@ -190,10 +194,10 @@
     if (id === 'wind') {
       S.base.dark.addTo(map); S.lab.dark.addTo(map);
       if (!S.preWind) S.preWind = { c: map.getCenter(), z: map.getZoom() };
-      map.fitBounds(UK_VIEW, { padding: [4, 4], animate: false });
+      map.fitBounds(UK_VIEW, { paddingTopLeft: [8, 22], paddingBottomRight: [8, 52], animate: false });
       startWind();
     } else if (S.preWind) { map.setView(S.preWind.c, S.preWind.z, { animate: false }); S.preWind = null; }
-    setTimeout(() => { if (state && state.map) { state.map.invalidateSize(); if (state.tab === 'wind') drawArrows(); } }, 60);
+    setTimeout(() => { if (state && state.map) { state.map.invalidateSize(); if (state.tab === 'wind') { startLines(); drawKtLabels(); } } }, 60);
   }
 
   function applySatOverlays() {
@@ -255,12 +259,12 @@
     const b = document.getElementById('lw-play'); if (b) { b.textContent = '▶'; b.setAttribute('aria-label', 'Play radar'); }
   }
 
-  /* ---------- wind (v2, 27 Nov 2026) ----------
+  /* ---------- wind (v3, 27 Nov 2026) ----------
    * Whole-UK grid: 14 rows (48.5°N–61.5°N, 1° apart) x 13 columns (11°W–4°E, 1.25° apart) = 182 points,
    * Open-Meteo, Met Office seamless (UK 2 km model for about the first 2 days, then Met Office global 10 km),
-   * 3-hourly steps for 5 days. Drawn as a smooth colour layer (speed) plus sparse, evenly spaced arrows. */
+   * 3-hourly steps for 5 days. Drawn as a smooth colour layer (speed), flowing white lines and sparse knot labels. */
   const WG = { LA0: 48.5, LA1: 61.5, LO0: -11, LO1: 4, NR: 14, NC: 13 };
-  const UK_VIEW = [[49.35, -8.3], [60.9, 1.9]]; // Shetland to the Channel Islands, Northern Ireland included
+  const UK_VIEW = [[49.08, -8.4], [61.15, 2.05]]; // Shetland to the Channel Islands, Northern Ireland included
   const WSTOPS = [[0, [191, 227, 255]], [5, [125, 198, 255]], [10, [74, 222, 128]], [15, [250, 204, 21]], [20, [251, 146, 60]], [25, [239, 68, 68]], [35, [190, 24, 93]]];
   function spdRGB(s) {
     if (s <= WSTOPS[0][0]) return WSTOPS[0][1];
@@ -334,21 +338,79 @@
     ctx.putImageData(img, 0, 0);
     return cv.toDataURL('image/png');
   }
-  const ARROW_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 19 13h-4.5v9h-5v-9H5z" fill="#fff" stroke="#0b1020" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-  function drawArrows() {
+  function drawKtLabels() {
     const S = state; if (!S || !S.map || !S.grid || S.tab !== 'wind') return;
     const L = window.L, map = S.map, g = S.grid, k = S.wk;
-    if (S.arrows) map.removeLayer(S.arrows);
-    const sz = map.getSize(), GAP = 58, ms = [];
-    for (let y = GAP / 2 + 6; y < sz.y - 8; y += GAP) for (let x = GAP / 2; x < sz.x; x += GAP) {
+    if (S.kt) { map.removeLayer(S.kt); S.kt = null; }
+    const sz = map.getSize(), GAP = 76, ms = [];
+    // Keep numbers clear of the zoom buttons, the time badge and the map credit.
+    const left = 8, right = sz.x - 8, top = 8, bot = sz.y - 28;
+    const pins = [map.latLngToContainerPoint([EGTB.lat, EGTB.lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
+    const mr = map.getContainer().getBoundingClientRect();
+    const br = document.getElementById('lw-wbadge');
+    const zb = document.querySelector('#lw-map .leaflet-control-zoom');
+    const boxes = [br && !br.hidden ? br.getBoundingClientRect() : null, zb ? zb.getBoundingClientRect() : null, ...[...document.querySelectorAll('#lw-map .lw-pin-t, #lw-map .leaflet-control-attribution')].map(el => el.getBoundingClientRect())].filter(Boolean);
+    const blocked = (x, y) => pins.some(p => Math.hypot(p.x - x, p.y - y) < 48) || boxes.some(bb => !(x + mr.left > bb.right + 6 || x + mr.left + 28 < bb.left - 2 || y + mr.top > bb.bottom + 4 || y + mr.top + 16 < bb.top - 2));
+    for (let y = top + GAP / 2; y < bot; y += GAP) for (let x = left + GAP / 2; x < right; x += GAP) {
+      if (blocked(x, y)) continue;
       const ll = map.containerPointToLatLng([x, y]); const w = windAt(g, k, ll.lat, ll.lng);
       if (!w || w.spd < 0.5) continue;
-      // The arrow is drawn pointing up (north); rotate it to point where the wind is blowing TO (from + 180).
-      ms.push(L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lw-arrow2', iconSize: [22, 22], iconAnchor: [11, 11],
-        html: `<span style="transform:rotate(${Math.round((w.from + 180) % 360)}deg)">${ARROW_SVG}</span>` }) }));
+      const n = Math.round(w.spd);
+      ms.push(L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({
+        className: 'lw-kt', iconSize: [28, 16], iconAnchor: [14, 8],
+        html: `<span data-kt="${n}" data-lat="${ll.lat.toFixed(3)}" data-lon="${ll.lng.toFixed(3)}">${n}</span>`
+      }) }));
     }
-    S.arrows = L.layerGroup(ms).addTo(map);
+    S.kt = L.layerGroup(ms).addTo(map);
   }
+  function pauseLines() {
+    const S = state; if (!S) return;
+    if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; }
+    const cv = document.getElementById('lw-wind');
+    if (cv) { const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); }
+  }
+  function startLines() {
+    const S = state; if (!S || !S.map || S.tab !== 'wind') return;
+    const cv = document.getElementById('lw-wind'); if (!cv) return;
+    const wrap = cv.parentElement;
+    const W = wrap.clientWidth, H = wrap.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
+    cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.style.display = 'block';
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const nPart = Math.max(150, Math.min(260, Math.round(W * H / 850)));
+    const rand = () => [Math.random() * W, Math.random() * H, 25 + Math.floor(Math.random() * 55)];
+    if (!S.parts || S.parts.length !== nPart) S.parts = Array.from({ length: nPart }, rand);
+    const step = () => {
+      if (!state || S.tab !== 'wind' || !S.grid) return;
+      const map = S.map, g = S.grid, k = S.wk;
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.fillStyle = 'rgba(0,0,0,0.91)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+      const px = 0.15 * Math.pow(2, map.getZoom() - 5); // pixels per knot, each frame
+      ctx.lineWidth = 1.25;
+      for (const p of S.parts) {
+        const ll = map.containerPointToLatLng([p[0], p[1]]);
+        const w = windAt(g, k, ll.lat, ll.lng);
+        if (!w || w.spd < 0.4 || p[2]-- <= 0) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; continue; }
+        const a = w.from * Math.PI / 180;
+        const u = -w.spd * Math.sin(a), v = -w.spd * Math.cos(a); // where the air is going, east and north
+        const cap = 2.6, step = Math.min(cap, Math.hypot(u, v) * px) || 0;
+        const len = Math.hypot(u, v) || 1;
+        const nx = p[0] + u / len * step, ny = p[1] - v / len * step;
+        ctx.strokeStyle = 'rgba(255,255,255,' + (0.38 + Math.min(0.4, w.spd / 45)) + ')';
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
+        p[0] = nx; p[1] = ny;
+        if (nx < -12 || ny < -12 || nx > W + 12 || ny > H + 12) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; }
+      }
+      S.raf = requestAnimationFrame(step);
+    };
+    if (S.raf) cancelAnimationFrame(S.raf);
+    S.raf = requestAnimationFrame(step);
+  }
+
   function windStepLabel(g, k) {
     const t = new Date(g.times[k]);
     const model = S_UKV_END && g.times[k] <= S_UKV_END ? 'Met Office UK 2 km model' : 'Met Office global 10 km model';
@@ -372,10 +434,11 @@
     if (!S.heat) S.heat = L.imageOverlay(url, b, { opacity: 0.72, className: 'lw-heat', interactive: false, zIndex: 300 });
     else S.heat.setUrl(url);
     if (S.tab === 'wind' && !S.map.hasLayer(S.heat)) S.heat.addTo(S.map);
-    drawArrows();
+    drawKtLabels();
+    if (!S.raf) startLines();
     const sl = document.getElementById('lw-wslider'); if (sl) sl.value = String(k);
     const t = document.getElementById('lw-wind-time'); if (t) t.innerHTML = windStepLabel(g, k);
-    const bd = document.getElementById('lw-wbadge'); if (bd) { const tt = new Date(g.times[k]); bd.hidden = S.tab !== 'wind'; bd.innerHTML = `<b>${esc(ukDay(tt))}</b> ${esc(ukTime(tt))} UK time<small>Forecast wind</small>`; }
+    const bd = document.getElementById('lw-wbadge'); if (bd) { const tt = new Date(g.times[k]); bd.hidden = S.tab !== 'wind'; bd.innerHTML = `<b>${esc(ukDay(tt))}</b><small>${esc(ukTime(tt))} UK time</small>`; }
     const day = ukDayKey(g.times[k]);
     document.querySelectorAll('[data-lw-wday]').forEach(bt => { const on = bt.dataset.lwWday === day; bt.classList.toggle('on', on); bt.setAttribute('aria-pressed', on); });
     if (S.pop && S.pop.isOpen && S.pop.isOpen()) windPopup(S.pop.getLatLng());
@@ -393,8 +456,11 @@
   function clearWind() {
     const S = state; if (!S || !S.map) return;
     stopWindPlay();
+    pauseLines();
+    const cv = document.getElementById('lw-wind'); if (cv) cv.style.display = 'none';
     if (S.heat && S.map.hasLayer(S.heat)) S.map.removeLayer(S.heat);
-    if (S.arrows) { S.map.removeLayer(S.arrows); S.arrows = null; }
+    if (S.kt) { S.map.removeLayer(S.kt); S.kt = null; }
+    S.parts = null;
     if (S.pop) S.map.closePopup(S.pop);
     showCoast(false);
     const bd = document.getElementById('lw-wbadge'); if (bd) bd.hidden = true;
