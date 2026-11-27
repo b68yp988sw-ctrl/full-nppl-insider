@@ -388,15 +388,15 @@
     titleEl.textContent = 'NPPL INSIDER';
     btnBack.hidden = true;
     const T = [
-      { go: 'study', icon: 'book', c: 'violet', t: 'Study', s: 'Theory lessons' },
-      { go: 'exams', icon: 'clip', c: 'rose', t: 'Exams', s: 'Practice tests' },
-      { go: 'airfields', icon: 'tower', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
-      { go: 'plan', icon: 'plane', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
-      { go: 'chart', icon: 'map', c: 'teal', t: 'Chart', s: '1:500,000 map' },
+      { go: 'study', icon: 'study', c: 'violet', t: 'Study', s: 'Theory lessons' },
+      { go: 'exams', icon: 'exams', c: 'rose', t: 'Exams', s: 'Practice tests' },
+      { go: 'airfields', icon: 'airfields', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
+      { go: 'plan', icon: 'plan', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
+      { go: 'chart', icon: 'chart', c: 'teal', t: 'Chart', s: '1:500,000 map' },
       { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' }
     ];
     const tile = (o) => `<button type="button" class="th-tile th-${o.c}" data-go="${o.go}">
-      <span class="th-ico" aria-hidden="true">${hsvg(o.icon)}</span>
+      <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/${o.icon}.webp" alt="" width="256" height="256" decoding="async"></span>
       <span class="th-t">${esc(o.t)}</span><span class="th-s">${esc(o.s)}</span>
     </button>`;
     return `<div class="th-home">
@@ -405,7 +405,7 @@
       <nav class="th-grid th-grid-2 th-grid-big" aria-label="Choose what to open">
         ${T.map(tile).join('')}
         <button type="button" class="th-tile th-wide th-sky" data-go="weather">
-          <span class="th-ico" aria-hidden="true">${hsvg('weather')}</span>
+          <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/weather.webp" alt="" width="256" height="256" decoding="async"></span>
           <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Rain radar, satellite and wind</span></span>
           <span class="th-wide-chev" aria-hidden="true">›</span>
         </button>
@@ -1032,7 +1032,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v20-20261127-tile-icons</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v21-20261127-tile-pictures</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>

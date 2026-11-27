@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v20-20261127-tile-icons';
+const CACHE_VERSION = CACHE_PREFIX + 'v21-20261127-tile-pictures';
 const SHELL = [
   './',
   './index.html',
@@ -95,7 +95,14 @@ const SHELL = [
   './assets/video/c42-circuit-poster.jpg',
   './js/lesson-widgets.js',
   './js/vfrchart-data.js',
-  './img/chart-relief.jpg'
+  './img/chart-relief.jpg',
+  './assets/img/tiles/study.webp',
+  './assets/img/tiles/exams.webp',
+  './assets/img/tiles/airfields.webp',
+  './assets/img/tiles/plan.webp',
+  './assets/img/tiles/chart.webp',
+  './assets/img/tiles/log.webp',
+  './assets/img/tiles/weather.webp'
 ];
 
 const LANG_FILES = ['cy', 'pl', 'fr', 'de', 'es', 'pt', 'ro'].map(
