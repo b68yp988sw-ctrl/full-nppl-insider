@@ -3037,3 +3037,63 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 .th-grid-big .th-wide .th-ico { width: 46px; height: 46px; border-radius: 14px; margin: 0; }
 .th-home .th-mini { min-height: 44px; padding-top: 6px; padding-bottom: 6px; }
 .th-grid-big .th-wide { gap: 14px; }
+
+/* ===== Live weather v2 (27 Nov 2026): 5-day forecast, whole-UK wind map ===== */
+.lw-tabs { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.lw-tab { font-size: 16px; padding: 0 2px; }
+.lw-mapwrap[hidden] { display: none; }
+.lw-mapwrap.lw-tall { height: 500px; }
+.lw-heat { image-rendering: auto; filter: blur(2px); }
+.lw-arrow2 span { display: block; width: 22px; height: 22px; filter: drop-shadow(0 0 2px rgba(0,0,0,.7)); }
+.lw-arrow2 svg { display: block; }
+.lw-wlegend { padding: 10px 12px; border-radius: 14px; background: #0d0c1e; border: 1px solid rgba(147,197,253,.35); }
+.lw-wlegend-h { font-size: 16px; color: #e2e8f0; margin-bottom: 6px; }
+.lw-wind-scale { display: block; height: 14px; border-radius: 99px; background: linear-gradient(90deg, rgb(191,227,255) 0%, rgb(125,198,255) 14.3%, rgb(74,222,128) 28.6%, rgb(250,204,21) 42.9%, rgb(251,146,60) 57.1%, rgb(239,68,68) 71.4%, rgb(190,24,93) 100%); }
+.lw-wticks, .lw-wwords { display: flex; justify-content: space-between; font-size: 14px; color: #e2e8f0; margin-top: 3px; }
+.lw-wticks { position: relative; height: 18px; display: block; }
+.lw-wticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.lw-wticks span:first-child { transform: none; } .lw-wticks span:last-child { transform: translateX(-100%); }
+.lw-wwords { color: #a5b4fc; font-size: 13px; }
+.lw-wdays { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.lw-wday { min-height: 50px; border-radius: 12px; border: 1.5px solid rgba(147,197,253,.45); background: #0d0c1e; color: #e2e8f0; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.lw-wday small { font-size: 12px; font-weight: 600; color: #cbd5e1; }
+.lw-wday.on { background: linear-gradient(135deg, #2563eb, #7c3aed); border-color: #c4b5fd; color: #fff; }
+.lw-wday.on small { color: #e0e7ff; }
+.lw-wrow { display: flex; align-items: center; gap: 10px; }
+.lw-popwrap .leaflet-popup-content { margin: 10px 12px; }
+.lw-pop { font: 15px/1.4 system-ui, sans-serif; color: #0f172a; }
+.lw-pop span { font-size: 12px; color: #475569; }
+.lw-fc-intro { margin: 0 0 8px; }
+.lw-day { margin: 10px 0 0; padding: 12px; border-radius: 16px; background: linear-gradient(135deg, #13234a, #1e1147); border: 1px solid rgba(147,197,253,.35); }
+.lw-day-h { width: 100%; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.lw-day-ic { flex: 0 0 auto; display: flex; }
+.lw-day-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.lw-day-name { font-size: 20px; font-weight: 900; }
+.lw-day-name small { font-size: 15px; font-weight: 600; color: #cbd5e1; margin-left: 4px; }
+.lw-day-wx { font-size: 16px; color: #e2e8f0; }
+.lw-day-temp { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.lw-day-temp b { font-size: 24px; font-weight: 900; color: #fde68a; }
+.lw-day-temp small { font-size: 17px; color: #93c5fd; font-weight: 700; }
+.lw-day-facts { margin-top: 8px; }
+.lw-fact { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.1); font-size: 16px; }
+.lw-fk { color: #cbd5e1; flex: 0 0 auto; }
+.lw-fv { color: #fff; font-weight: 700; text-align: right; }
+.lw-fact-wind { flex-direction: column; gap: 2px; }
+.lw-fact-wind .lw-fv { text-align: left; }
+.lw-day-ar, .lw-hr-ar { display: inline-block; color: #7dd3fc; font-weight: 900; margin-right: 6px; }
+.lw-day-more { width: 100%; min-height: 44px; margin-top: 8px; border-radius: 12px; border: 1.5px solid rgba(147,197,253,.5); background: rgba(13,12,30,.6); color: #fff; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+.lw-day-src { margin: 6px 0 0; font-size: 13px; color: #a3a9bb; }
+.lw-day-x[hidden] { display: none; }
+.lw-hr-h { margin: 8px 0 4px; font-size: 14px; }
+.lw-hr { display: grid; grid-template-columns: 48px 34px 1fr 1fr; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.1); }
+.lw-hr-t { font-size: 16px; font-weight: 800; color: #fff; }
+.lw-hr-w, .lw-hr-c { display: flex; flex-direction: column; font-size: 15px; color: #fff; line-height: 1.25; }
+.lw-hr-w { display: block; }
+.lw-hr-w small, .lw-hr-c small { display: block; font-size: 13px; color: #cbd5e1; }
+.lw-wx { display: block; }
+.lw { padding-bottom: 24px; }
+.lw-wbadge { position: absolute; top: 10px; right: 10px; z-index: 650; padding: 6px 10px; border-radius: 12px; background: rgba(13,12,30,.88); border: 1px solid rgba(196,181,253,.6); color: #fff; font-size: 15px; line-height: 1.25; text-align: right; pointer-events: none; }
+.lw-wbadge small { display: block; font-size: 12px; color: #c7d2fe; }
+.lw-wbadge[hidden] { display: none; }
+.lw-day-ar { font-size: 20px; line-height: 1; vertical-align: -2px; }
+.lw-hr-ar { font-size: 18px; line-height: 1; vertical-align: -2px; }
