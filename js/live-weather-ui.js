@@ -29,9 +29,11 @@
     ctx.titleEl.textContent = 'Live weather';
     ctx.btnBack.hidden = false;
     const tab = (id, label) => `<button type="button" class="lw-tab${id === 'radar' ? ' on' : ''}" data-lw-tab="${id}" role="tab" aria-selected="${id === 'radar'}">${label}</button>`;
+    const hasWarn = typeof WxWarnings !== 'undefined', hasGo = typeof FlyCheck !== 'undefined';
     return `<div class="lw">
-      <div class="lw-tabs" role="tablist" aria-label="Weather map">
-        ${tab('radar', 'Radar')}${tab('sat', 'Satellite')}${tab('wind', 'Maps')}${tab('fc', '5 days')}
+      ${hasWarn ? '<div id="wxw-banner" class="wxw-banner" hidden></div>' : ''}
+      <div class="lw-tabs${hasWarn || hasGo ? ' lw-tabs6' : ''}" role="tablist" aria-label="Weather map">
+        ${tab('radar', 'Radar')}${tab('sat', 'Satellite')}${tab('wind', 'Maps')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
       </div>
       <div class="lw-mapwrap" id="lw-mapwrap">
         <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
@@ -72,6 +74,8 @@
           <div id="lw-spot-body"></div>
         </section>
       </div>
+      ${hasWarn ? `<div id="lw-ctl-warn" class="lw-ctl lw-ctl-col" hidden>${WxWarnings.panelHtml()}</div>` : ''}
+      ${hasGo ? FlyCheck.panelHtml() : ''}
       <section class="lw-card lw-fc" id="lw-fc" hidden aria-labelledby="lw-fc-h">
         <div class="lw-card-h"><h2 id="lw-fc-h">5-day forecast for Booker (EGTB)</h2><button type="button" class="lw-refresh" id="lw-fc-refresh">Refresh</button></div>
         <p class="lw-note lw-fc-intro">Tap a day to see it hour by hour.</p>
@@ -89,8 +93,8 @@
       </section>
       <section class="lw-card" id="lw-metar"><div id="lw-metar-body"><p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p></div></section>
 
-      <div class="lw-disc">For awareness only. Always get an official briefing (Met Office / NATS) before flight.</div>
-      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Rain radar: RainViewer. Satellite imagery: Esri, Maxar, Earthstar Geographics and the GIS user community; cloud picture: NASA Global Imagery Browse Services (GIBS), VIIRS NOAA-20. Wind, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).</p>
+      <div class="lw-disc">${hasGo ? esc(FlyCheck.DISCLAIMER) + ' ' : ''}For awareness only. Always get an official briefing (Met Office / NATS) before flight.</div>
+      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Rain radar: RainViewer. Satellite imagery: Esri, Maxar, Earthstar Geographics and the GIS user community; cloud picture: NASA Global Imagery Browse Services (GIBS), VIIRS NOAA-20. Wind, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
     </div>`;
   }
 
@@ -140,6 +144,8 @@
     // The popup button sits inside Leaflet, which stops clicks bubbling, so listen in the capture phase.
     document.getElementById('lw-mapwrap').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-lw-goto]'); if (b) { const el = document.getElementById(b.dataset.lwGoto); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, true);
     loadNow(false);
+    if (typeof WxWarnings !== 'undefined') WxWarnings.init();
+    if (typeof FlyCheck !== 'undefined') FlyCheck.mount();
     if (!navigator.onLine) msg('You are offline. The live maps and weather need a connection.');
     loadLeaflet().then(L => {
       if (!S.alive) return;
@@ -168,6 +174,7 @@
       const pin2 = L.divIcon({ className: 'lw-pin lw-pin-sm', html: '<span class="lw-pin-dot"></span><span class="lw-pin-t">Amersham</span>', iconSize: [8, 8], iconAnchor: [4, 4] });
       L.marker([AMERSHAM.lat, AMERSHAM.lon], { icon: pin2, keyboard: false, interactive: false, zIndexOffset: 900 }).addTo(map);
       map.getContainer().lwMap = map;
+      if (typeof WxWarnings !== 'undefined') WxWarnings.setMap(map);
       S.base.light.addTo(map); S.lab.light.addTo(map);
       loadRadar();
       document.getElementById('lw-sat-radar').addEventListener('change', applySatOverlays);
@@ -186,6 +193,7 @@
     if (!state) return;
     state.alive = false;
     stopPlay();
+    if (typeof WxWarnings !== 'undefined') WxWarnings.stop();
     if (state.wtimer) clearInterval(state.wtimer);
     clearTimeout(state.fineT);
     if (state.raf) cancelAnimationFrame(state.raf);
@@ -198,11 +206,15 @@
     const S = state; if (!S) return;
     S.tab = id;
     document.querySelectorAll('[data-lw-tab]').forEach(b => { const on = b.dataset.lwTab === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    ['radar', 'sat', 'wind'].forEach(k => { const el = document.getElementById('lw-ctl-' + k); if (el) el.hidden = k !== id; });
+    ['radar', 'sat', 'wind', 'warn'].forEach(k => { const el = document.getElementById('lw-ctl-' + k); if (el) el.hidden = k !== id; });
     document.getElementById('lw-leg-radar').hidden = !(id === 'radar' || (id === 'sat' && document.getElementById('lw-sat-radar').checked));
     const wrap = document.getElementById('lw-mapwrap');
-    wrap.hidden = id === 'fc'; wrap.classList.toggle('lw-tall', id === 'wind');
+    wrap.hidden = id === 'fc' || id === 'go'; wrap.classList.toggle('lw-tall', id === 'wind');
     document.getElementById('lw-fc').hidden = id !== 'fc'; document.getElementById('lw-aloft').hidden = id !== 'fc';
+    const goEl = document.getElementById('lw-go'); if (goEl) goEl.hidden = id !== 'go';
+    ['lw-now', 'lw-metar'].forEach(k => { const el = document.getElementById(k); if (el) el.hidden = id === 'go'; });
+    if (typeof WxWarnings !== 'undefined' && id !== 'warn') WxWarnings.hide();
+    if (id === 'go') { stopPlay(); if (S.map) clearWind(); FlyCheck.show(false); return; }
     if (id === 'fc') { stopPlay(); if (S.map) clearWind(); loadForecast(false); if (!S.bAloft) loadBookerAloft(false); return; }
     if (!S.map) return;
     const L = window.L, map = S.map;
@@ -218,6 +230,11 @@
       if (!S.preWind) S.preWind = { c: map.getCenter(), z: map.getZoom() };
       map.fitBounds(UK_VIEW, { paddingTopLeft: [8, 22], paddingBottomRight: [8, 52], animate: false });
       startWind();
+    } else if (id === 'warn') {
+      S.base.light.addTo(map); S.lab.light.addTo(map);
+      if (!S.preWind) S.preWind = { c: map.getCenter(), z: map.getZoom() };
+      WxWarnings.fitWhole(UK_VIEW, 7);
+      WxWarnings.show();
     } else if (S.preWind) { map.setView(S.preWind.c, S.preWind.z, { animate: false }); S.preWind = null; }
     setTimeout(() => { if (state && state.map) { state.map.invalidateSize(); if (state.tab === 'wind') { if (state.mode === 'wind') startLines(); drawLabels(); } } }, 60);
   }

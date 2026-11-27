@@ -1032,7 +1032,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v26-20261127-units-pressure</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v27-20261127-weather-gonogo</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>
@@ -1041,6 +1041,7 @@
         <button type="button" class="btn btn-secondary" style="margin-top:12px" id="btn-change-lang">${esc(t('settings.change_lang'))}</button>
       </div>
       ${acBlock}
+      ${typeof FlyCheck !== 'undefined' ? FlyCheck.settingsHtml() : ''}
       <div class="card">
         <label class="toggle-row"><span>${esc(t('settings.audio'))}</span>
           <input type="checkbox" class="toggle" id="set-audio" ${st.audioMode ? 'checked' : ''}/>
@@ -1279,6 +1280,7 @@
     if (chLang) chLang.addEventListener('click', () => showLangPicker({ fromSettings: true }));
     const chAc = document.getElementById('btn-change-aircraft');
     if (chAc) chAc.addEventListener('click', () => showAircraftPicker({ fromSettings: true }));
+    if (typeof FlyCheck !== 'undefined') FlyCheck.bindSettings();
 
     // Progress backup export / import
     function showBackupMsg(el, msg, ok) {

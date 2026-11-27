@@ -1,0 +1,31 @@
+# NPPL INSIDER server (Cloudflare Worker, free plan). Not deployed yet.
+name = "nppl-insider-ai"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Only these web addresses may call the server (comma-separated). Add http://localhost:8782 only for testing.
+ALLOWED_ORIGINS = "https://b68yp988sw-ctrl.github.io"
+# Cheapest current Grok text model on docs.x.ai (27 Nov 2026): $1.25 / 1M input tokens, $2.50 / 1M output tokens.
+XAI_MODEL = "grok-4.20-0309-non-reasoning"
+# Hard stop: at most this many Grok calls per day (UTC), counted only if the USAGE KV namespace below is set up.
+DAILY_AI_CAP = "100"
+
+# Grok is used only for Met Office warning summaries. 10 Grok requests per minute per phone (IP address) per
+# Cloudflare location. Cached replies (one per warning version, shared by everyone) do not count.
+[[ratelimits]]
+name = "AI_LIMIT"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Optional daily cap counter. Create it with:  npx wrangler kv namespace create USAGE
+# then paste the id it prints here and remove the leading # from the three lines.
+# [[kv_namespaces]]
+# binding = "USAGE"
+# id = "PASTE_ID_HERE"
+
+# Secrets are NOT stored in this file. Set them with:
+#   npx wrangler secret put XAI_API_KEY
+#   npx wrangler secret put METOFFICE_API_KEY

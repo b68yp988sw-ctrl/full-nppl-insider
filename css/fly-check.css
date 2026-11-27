@@ -1,0 +1,102 @@
+/* Go / no-go check, Met Office Weather Warnings and their Settings cards (27 Nov 2026) */
+.lw-tabs.lw-tabs6 { grid-template-columns: repeat(3, 1fr); }
+.lw-tabs6 .lw-tab { min-height: 44px; font-size: 16px; }
+
+/* warnings banner */
+.wxw-banner { margin: 0 0 10px; }
+.wxw-banner[hidden] { display: none; }
+.wxw-banner-b { width: 100%; display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 12px 14px; border-radius: 16px; border: 2px solid var(--lv, #facc15); background: linear-gradient(135deg, rgba(250, 204, 21, .2), rgba(13, 12, 30, .95)); color: #fff; font: inherit; cursor: pointer; }
+.wxw-banner-ic { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--lv, #facc15); color: #111; font-size: 20px; font-weight: 900; }
+.wxw-banner-t { display: flex; flex-direction: column; gap: 2px; font-size: 16px; line-height: 1.35; }
+.wxw-banner-t b { font-size: 17px; }
+.wxw-banner-t small { color: #fde68a; font-size: 15px; font-weight: 700; }
+.wxw-banner-ex { align-self: flex-start; background: #f8fafc; color: #111827; border-radius: 6px; padding: 1px 7px; font-size: 13px !important; letter-spacing: .03em; }
+
+/* warnings legend and list */
+.wxw-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 12px; border-radius: 14px; background: #0d0c1e; border: 1px solid rgba(147,197,253,.35); font-size: 16px; color: #e2e8f0; }
+.wxw-legend span { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
+.wxw-legend i { width: 22px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,.5); }
+.wxw-legend small { flex-basis: 100%; font-size: 15px; color: #cbd5e1; }
+.wxw-list { display: flex; flex-direction: column; gap: 10px; }
+.wxw-none { margin: 4px 0; font-size: 17px; font-weight: 700; color: #bbf7d0; }
+.wxw-exbtn { align-self: flex-start; margin-top: 4px; }
+.wxw-disc { margin: 4px 0 0; font-size: 14px; color: #a3a9bb; line-height: 1.4; }
+.wxw-disc a, .wxw-list a, .wxw-src a { color: #93c5fd; }
+.wxw-det { padding: 12px; border-radius: 14px; background: #0d0c1e; border: 1px solid rgba(250, 204, 21, .45); font-size: 16px; color: #e2e8f0; line-height: 1.4; }
+.wxw-exbadge { display: inline-block; margin-bottom: 8px; padding: 3px 8px; border-radius: 6px; background: #f8fafc; color: #111827; font-size: 13px; font-weight: 900; letter-spacing: .02em; }
+.wxw-lv { display: flex; align-items: center; gap: 8px; font-size: 18px; color: #fff; }
+.wxw-lv i { width: 18px; height: 18px; border-radius: 4px; background: var(--lv); flex: 0 0 auto; }
+.wxw-line { margin: 6px 0 8px; font-weight: 700; color: #fde68a; }
+.wxw-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.1); }
+.wxw-row span { color: #cbd5e1; flex: 0 0 auto; }
+.wxw-row b { text-align: right; color: #fff; }
+.wxw-sub { font-weight: 500; color: #cbd5e1; }
+.wxw-h { margin: 10px 0 2px; font-size: 14px; font-weight: 800; color: #a5b4fc; text-transform: uppercase; letter-spacing: .04em; }
+.wxw-q { margin: 0; font-style: italic; }
+.wxw-more summary { margin-top: 8px; color: #93c5fd; font-weight: 800; cursor: pointer; min-height: 32px; }
+.wxw-more ul { margin: 4px 0 0 18px; padding: 0; }
+.wxw-ai { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(124, 58, 237, .18); border: 1px solid rgba(167, 139, 250, .45); }
+.wxw-ai p { margin: 2px 0; }
+.wxw-tag, .fcx-tag { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 99px; background: #312e81; color: #e0e7ff; font-size: 12px; font-weight: 800; text-transform: none; letter-spacing: 0; vertical-align: middle; }
+.wxw-aisub, .fcx-aisub { font-size: 14px; color: #c4b5fd; }
+.wxw-src { margin: 8px 0 0; font-size: 13px; color: #a3a9bb; }
+.wxw-pop .leaflet-popup-content { margin: 8px 10px; width: 270px !important; max-height: 320px; overflow: auto; }
+.wxw-pop .wxw-det { background: #fff; color: #0f172a; border-color: #e5e7eb; padding: 4px; font-size: 14px; }
+.wxw-pop .wxw-lv, .wxw-pop .wxw-row b { color: #0f172a; font-size: 15px; }
+.wxw-pop .wxw-line { color: #92400e; }
+.wxw-pop .wxw-row span, .wxw-pop .wxw-sub, .wxw-pop .wxw-src { color: #475569; }
+.wxw-pop .wxw-h { color: #4338ca; }
+.wxw-pop .wxw-src a, .wxw-pop .wxw-more summary { color: #1d4ed8; }
+
+/* go / no-go panel */
+.fcx[hidden] { display: none; }
+.fcx-intro { margin: 0 0 8px; }
+.fcx-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.fcx-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.fcx-pick label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #cbd5e1; font-weight: 700; }
+.fcx-pick select { min-height: 46px; border-radius: 12px; border: 1.5px solid rgba(147,197,253,.55); background: #13234a; color: #fff; font: inherit; font-size: 17px; font-weight: 800; padding: 0 10px; }
+.fcx .lw-check { font-size: 16px; line-height: 1.3; }
+.fcx-badge { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 10px 0 6px; padding: 14px 12px; border-radius: 18px; text-align: center; color: #fff; }
+.fcx-badge b { font-size: 34px; font-weight: 900; letter-spacing: .04em; line-height: 1.05; }
+.fcx-badge span { font-size: 16px; font-weight: 700; }
+.fcx-b-go { background: linear-gradient(135deg, #15803d, #166534); border: 2px solid #86efac; }
+.fcx-b-caution { background: linear-gradient(135deg, #b45309, #92400e); border: 2px solid #fcd34d; }
+.fcx-b-nogo { background: linear-gradient(135deg, #b91c1c, #7f1d1d); border: 2px solid #fca5a5; }
+.fcx-when { margin: 0 0 8px; font-size: 16px; color: #e2e8f0; text-align: center; line-height: 1.35; }
+.fcx-why { padding: 10px 12px; border-radius: 14px; background: rgba(124, 58, 237, .16); border: 1px solid rgba(167, 139, 250, .45); font-size: 16px; color: #f1f5f9; line-height: 1.45; }
+.fcx-why ul { margin: 4px 0 0 18px; padding: 0; }
+.fcx-why li { margin: 3px 0; }
+.fcx-why-h { margin: 0 0 4px; font-weight: 900; font-size: 17px; color: #fff; }
+.fcx-ai { margin: 0; }
+.fcx-aisub { margin: 6px 0 0; }
+.fcx-h3 { margin: 14px 0 4px; font-size: 17px; font-weight: 900; color: #fff; }
+.fcx-f { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.1); font-size: 16px; color: #e2e8f0; line-height: 1.35; }
+.fcx-f > i { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 4px; border-radius: 50%; background: #64748b; }
+.fcx-f p { margin: 2px 0 0; }
+.fcx-f b { color: #fff; }
+.fcx-st { font-size: 13px; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: #334155; color: #e2e8f0; margin-left: 4px; }
+.fcx-ok > i { background: #22c55e; } .fcx-ok .fcx-st { background: #14532d; color: #bbf7d0; }
+.fcx-caution > i { background: #f59e0b; } .fcx-caution .fcx-st { background: #78350f; color: #fde68a; }
+.fcx-nogo > i { background: #ef4444; } .fcx-nogo .fcx-st { background: #7f1d1d; color: #fecaca; }
+.fcx-unknown > i { background: #a855f7; } .fcx-unknown .fcx-st { background: #4c1d95; color: #e9d5ff; }
+.fcx-unchecked > i { background: #94a3b8; }
+.fcx-src { font-size: 14px; color: #a3a9bb; }
+.fcx-disc { margin-top: 12px; }
+.fcx-lim { margin-top: 4px; }
+
+/* Settings cards */
+.fc-set-hint { font-size: 0.85rem; color: var(--muted); margin-top: 8px; line-height: 1.45; }
+.fc-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 0.95rem; }
+.fc-set-row span { display: flex; flex-direction: column; }
+.fc-set-row small { color: var(--muted); font-size: 0.78rem; }
+.fc-set-row input { width: 96px; min-height: 44px; border-radius: 10px; border: 1.5px solid rgba(147,197,253,.5); background: #13234a; color: #fff; font: inherit; font-size: 1.05rem; font-weight: 800; text-align: center; }
+.fc-set-wide { flex-direction: column; align-items: stretch; }
+.fc-set-wide input { width: 100%; text-align: left; padding: 0 10px; font-size: 0.95rem; font-weight: 600; }
+.fcx-rw { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 14px; }
+.fcx-rw th { text-align: left; font-weight: 700; color: #a5b4fc; padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.15); }
+.fcx-rw td { padding: 4px; border-bottom: 1px solid rgba(255,255,255,.08); color: #f1f5f9; }
+.fcx-info > i { background: #38bdf8; } .fcx-info .fcx-st { background: #0c4a6e; color: #bae6fd; }
+.fcx-lead { margin: 6px 0 2px; font-weight: 800; color: #fff; }
+.fcx-why ul + .fcx-lead { margin-top: 10px; }
+/* keep the Leaflet map below the sticky app header when scrolling (Leaflet panes use z-index 400+) */
+.lw-mapwrap { isolation: isolate; z-index: 0; }
