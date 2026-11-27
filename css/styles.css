@@ -3029,6 +3029,7 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 .lw .wx-card { margin-top: 8px; }
 .lw-legend-note { flex-basis: 100%; margin: 0; }
 .lw-pin-sm .lw-pin-t { top: -24px; left: 10px; font-size: 12px; }
+.lw-pins-compact .lw-pin-t, .lw-pins-compact .lw-pin-dot { display: none; }
 
 /* ===== Home tile pictures (v21) ===== */
 .th-grid-big .th-ico { width: 56px; height: 56px; border-radius: 16px; overflow: hidden; padding: 0; margin-bottom: 2px; background: #07061a; }
@@ -3130,6 +3131,8 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 .lw-aloft-sel { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 16px; color: #e2e8f0; }
 .lw-aloft-sel select { flex: 1; min-height: 44px; border-radius: 12px; border: 1.5px solid #93c5fd; background: #13234a; color: #fff; font: inherit; font-size: 16px; padding: 0 10px; }
 .lw-kt span { letter-spacing: -0.01em; }
+.lw-kt-sm span { font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 7px; }
+
 .lw-pres-scale { display: block; height: 14px; border-radius: 99px; background: linear-gradient(90deg, rgb(190,24,93) 0%, rgb(239,68,68) 20%, rgb(251,146,60) 33.3%, rgb(250,204,21) 46.7%, rgb(74,222,128) 60%, rgb(56,189,248) 73.3%, rgb(59,130,246) 86.7%, rgb(67,56,202) 100%); }
 .lw-iso-lab { pointer-events: none; }
 .lw-iso-lab span { display: block; text-align: center; font: 800 11px/14px system-ui, sans-serif; color: #0f172a; background: rgba(255,255,255,.82); padding: 0 3px; border-radius: 4px; white-space: nowrap; }

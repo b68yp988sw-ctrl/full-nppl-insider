@@ -187,6 +187,9 @@
       document.getElementById('lw-wplay').addEventListener('click', toggleWindPlay);
       document.getElementById('lw-wslider').addEventListener('input', e => { stopWindPlay(); showWindStep(+e.target.value); });
       map.on('movestart zoomstart', () => { if (S.tab === 'wind') pauseLines(); });
+      const updatePinLabels = () => map.getContainer().classList.toggle('lw-pins-compact', map.getZoom() < 6.5);
+      updatePinLabels();
+      map.on('zoomend', updatePinLabels);
       map.on('moveend zoomend popupopen popupclose', () => { if (S.tab === 'wind') { applyHeatOp(); if (S.mode === 'wind') startLines(); drawLabels(); if (S.mode === 'pres') drawIso(); scheduleFine(); } });
       map.on('click', e => { if (S.tab === 'wind') spotTap(e.latlng); });
     }).catch(() => msg('The map could not load. Check your connection and open this page again.'));
@@ -472,7 +475,8 @@
 
 
   /* Colour wash is more see-through when you zoom in, so towns and roads stay visible. */
-  const heatOp = z => Math.max(0.34, Math.min(0.52, 0.52 - (z - 4.75) * 0.045));
+  // Whole-UK (zoom ~4.75): keep the wash light so the country stays visible. Zoomed in: a little stronger, still see-through.
+  const heatOp = z => z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
   function applyHeatOp() {
     const S = state; if (!S || !S.map) return;
     const op = heatOp(S.map.getZoom());
@@ -482,9 +486,9 @@
   /* Towns likely labelled on the street map. minZ is the zoom at which the name typically appears.
    * Numbers are shifted or dropped so they do not sit on these names, or on the Booker and Amersham pins. */
   const PLACES = [
-    ['London',51.5074,-0.1278,5],['Birmingham',52.4862,-1.8904,5],['Manchester',53.4808,-2.2426,5],['Glasgow',55.8642,-4.2518,5],
-    ['Edinburgh',55.9533,-3.1883,5],['Leeds',53.8008,-1.5491,5],['Dublin',53.3498,-6.2603,5],['Belfast',54.5973,-5.9301,5],
-    ['Cardiff',51.4816,-3.1791,5],['Liverpool',53.4084,-2.9916,6],['Newcastle',54.9783,-1.6178,6],['Bristol',51.4545,-2.5879,6],
+    ['London',51.5074,-0.1278,4],['Birmingham',52.4862,-1.8904,4],['Manchester',53.4808,-2.2426,4],['Glasgow',55.8642,-4.2518,4],
+    ['Edinburgh',55.9533,-3.1883,4],['Leeds',53.8008,-1.5491,4],['Dublin',53.3498,-6.2603,4],['Belfast',54.5973,-5.9301,4],
+    ['Cardiff',51.4816,-3.1791,4],['North Sea',56.2,2.2,4],['Irish Sea',53.7,-5.3,4],['English Channel',50.3,-0.8,4],['Celtic Sea',50.7,-6.8,4],['Liverpool',53.4084,-2.9916,6],['Newcastle',54.9783,-1.6178,6],['Bristol',51.4545,-2.5879,6],
     ['Sheffield',53.3811,-1.4701,6],['Nottingham',52.9548,-1.1581,6],['Leicester',52.6369,-1.1398,6],['Southampton',50.9097,-1.4044,6],
     ['Plymouth',50.3755,-4.1427,6],['Aberdeen',57.1497,-2.0943,6],['Dundee',56.4620,-2.9707,6],['Paris',48.8566,2.3522,5],
     ['Amsterdam',52.3676,4.9041,6],['Brussels',50.8503,4.3517,6],['Hull',53.7676,-0.3274,6],['Coventry',52.4068,-1.5197,6],
@@ -653,10 +657,11 @@
     const add = (lat, lon, p) => {
       if (S.mode === 'pres' && p.msl == null) return;
       if (S.mode !== 'pres' && p.spd == null) return;
+      const uk = z < 6;
       let txt, raw, iw;
-      if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = 46; }
-      else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = 64; }
-      else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = 46; }
+      if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = uk ? 36 : 46; }
+      else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = uk ? 50 : 64; }
+      else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = uk ? 36 : 46; }
       const hw = iw / 2, origin = map.latLngToContainerPoint([lat, lon]);
       const offs = [[0,0],[0,-16],[0,16],[20,0],[-20,0],[18,-14],[-18,-14],[18,14],[-18,14],
                     [0,-28],[0,28],[32,0],[-32,0],[26,-22],[-26,-22],[26,22],[-26,22]];
@@ -670,11 +675,11 @@
       taken.push({ x: at[0], y: at[1], hw });
       const ll = map.containerPointToLatLng(at);
       ms.push(L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({
-        className: 'lw-kt', iconSize: [iw, 20], iconAnchor: [iw / 2, 10],
+        className: 'lw-kt' + (uk ? ' lw-kt-sm' : ''), iconSize: [iw, uk ? 16 : 20], iconAnchor: [iw / 2, uk ? 8 : 10],
         html: `<span data-v="${raw}" data-dir="${p.from || ''}" data-lat="${lat}" data-lon="${lon}" data-src="${S.fine ? 'fine' : 'coarse'}">${txt}</span>`
       }) }));
     };
-    const gap = S.mode === 'pres' ? 92 : 80;
+    const gap = z < 6 ? (S.mode === 'pres' ? 140 : 130) : (S.mode === 'pres' ? 92 : 80);
     if (S.fine) {
       const f = S.fine, sp = f.spec, st = Math.max(1, Math.round(gap / (sp.dlon * ppd)));
       for (let j = sp.j0; j <= sp.j1; j++) for (let i = sp.i0; i <= sp.i1; i++) {
@@ -712,20 +717,22 @@
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const nPart = Math.max(260, Math.min(400, Math.round(W * H / 430)));
+    const z0 = map.getZoom();
+    const nPart = z0 < 6 ? Math.max(80, Math.round(W * H / 1400)) : z0 < 7.5 ? Math.max(160, Math.round(W * H / 750)) : Math.max(260, Math.min(400, Math.round(W * H / 430)));
     const rand = () => [Math.random() * W, Math.random() * H, 45 + Math.floor(Math.random() * 75)];
     if (!S.parts || S.parts.length !== nPart) S.parts = Array.from({ length: nPart }, rand);
     const step = () => {
       if (!state || S.tab !== 'wind' || S.mode !== 'wind' || !S.grid) { S.raf = 0; return; } // free the slot so the lines restart when data arrives
       const k = S.wk;
+      const z = map.getZoom();
+      const faint = z < 6;
       ctx.globalCompositeOperation = 'destination-in';
-      ctx.fillStyle = 'rgba(0,0,0,0.96)'; // slow fade so trails stay long enough to read as lines
+      ctx.fillStyle = faint ? 'rgba(0,0,0,0.88)' : 'rgba(0,0,0,0.96)'; // faster fade at whole-UK so trails do not bury the land
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-      const z = map.getZoom();
       const px = 0.22 * Math.pow(2, z - 5); // pixels per knot, each frame
-      const cap = z < 6 ? 3.6 : z < 7.5 ? 2.8 : 2.3;
-      const minStep = z < 6 ? 1.5 : 0.9;
+      const cap = z < 6 ? 2.6 : z < 7.5 ? 2.8 : 2.3;
+      const minStep = z < 6 ? 1.2 : 0.9;
       if (!S.parts || S.parts.length !== nPart) S.parts = Array.from({ length: nPart }, rand);
       for (const p of S.parts) {
         const ll = map.containerPointToLatLng([p[0], p[1]]);
@@ -736,9 +743,15 @@
         const stepLen = Math.max(minStep, Math.min(cap, Math.hypot(u, v) * px)) || 0;
         const len = Math.hypot(u, v) || 1;
         const nx = p[0] + u / len * stepLen, ny = p[1] - v / len * stepLen;
-        ctx.strokeStyle = 'rgba(8,10,24,0.42)'; ctx.lineWidth = 3.2;
-        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,' + (0.8 + Math.min(0.16, w.spd / 50)) + ')'; ctx.lineWidth = 1.95;
+        if (faint) {
+          ctx.strokeStyle = 'rgba(8,10,24,0.28)'; ctx.lineWidth = 2.1;
+          ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,' + (0.42 + Math.min(0.12, w.spd / 60)) + ')'; ctx.lineWidth = 1.15;
+        } else {
+          ctx.strokeStyle = 'rgba(8,10,24,0.42)'; ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,' + (0.8 + Math.min(0.16, w.spd / 50)) + ')'; ctx.lineWidth = 1.95;
+        }
         ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
         p[0] = nx; p[1] = ny;
         if (nx < -12 || ny < -12 || nx > W + 12 || ny > H + 12) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; }
@@ -1114,17 +1127,22 @@
   }
   function showCoast(on) {
     const S = state; if (!S || !S.map) return;
+    const L = window.L, map = S.map;
     if (on && !S.coast && window.LW_COAST) {
-      S.coast = window.L.polyline(window.LW_COAST.map(l => l.map(([x, y]) => [y, x])), { color: '#ffffff', weight: 1.3, opacity: 0.9, interactive: false, renderer: window.L.svg({ pane: 'lw-labels' }) });
+      if (!map.getPane('lw-coast')) { map.createPane('lw-coast'); map.getPane('lw-coast').style.zIndex = 445; map.getPane('lw-coast').style.pointerEvents = 'none'; }
+      const rings = window.LW_COAST.map(l => l.map(([x, y]) => [y, x]));
+      const halo = L.polyline(rings, { color: '#f8fafc', weight: 3.4, opacity: 0.95, interactive: false, pane: 'lw-coast' });
+      const line = L.polyline(rings, { color: '#0f172a', weight: 1.7, opacity: 1, interactive: false, pane: 'lw-coast' });
+      S.coast = L.layerGroup([halo, line]);
     }
     if (!S.coast) return;
-    if (on && !S.map.hasLayer(S.coast)) S.coast.addTo(S.map);
-    if (!on && S.map.hasLayer(S.coast)) S.map.removeLayer(S.coast);
+    if (on && !map.hasLayer(S.coast)) S.coast.addTo(map);
+    if (!on && map.hasLayer(S.coast)) map.removeLayer(S.coast);
   }
   async function startWind() {
     const S = state; if (!S || !S.map) return;
     S.mode = S.mode || 'wind'; S.lvl = S.lvl || 'sfc';
-    // The Maps tab uses a street map with a clear coastline, so the extra white coastline is not drawn.
+    loadCoast().then(() => { if (state && state.tab === 'wind') showCoast(true); });
     const t = document.getElementById('lw-wind-time');
     let g;
     try { [g] = await Promise.all([loadGrid(S.lvl), loadUkvEnd()]); }
