@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v25-20261127-precise-temp-aloft';
+const CACHE_VERSION = CACHE_PREFIX + 'v26-20261127-units-pressure';
 const SHELL = [
   './',
   './index.html',

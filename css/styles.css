@@ -3101,10 +3101,11 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 .lw-kt { pointer-events: none; }
 .lw-kt span { display: block; text-align: center; font: 800 12px/16px system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000, 1px 0 2px #000, -1px 0 2px #000; }
 
-/* ===== Live weather v4 (27 Nov 2026): temperature layer, heights, exact spot forecasts ===== */
-.lw-tab { font-size: 15px; line-height: 1.1; }
-.lw-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: #0d0c1e; border: 1px solid rgba(147,197,253,.35); }
-.lw-segb { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: #e2e8f0; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; }
+/* ===== Live weather v5 (27 Nov 2026): units on map numbers, air-pressure layer ===== */
+.lw-tab { font-size: 16px; line-height: 1.1; }
+.lw-seg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #0d0c1e; border: 1px solid rgba(147,197,253,.35); }
+.lw-segb { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: #e2e8f0; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; padding: 0 2px; }
+.lw-hts[hidden] { display: none !important; }
 .lw-segb.on { background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; }
 .lw-hts-h { font-size: 14px; color: #cbd5e1; margin-bottom: 6px; }
 .lw-hts-h b { color: #fff; font-size: 16px; }
@@ -3128,7 +3129,15 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 .lw-icenote { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(120,53,15,.35); border: 1px solid rgba(251,191,36,.55); color: #fde68a; font-size: 15px; line-height: 1.4; }
 .lw-aloft-sel { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 16px; color: #e2e8f0; }
 .lw-aloft-sel select { flex: 1; min-height: 44px; border-radius: 12px; border: 1.5px solid #93c5fd; background: #13234a; color: #fff; font: inherit; font-size: 16px; padding: 0 10px; }
-.lw-kt span { font-size: 13px; }
+.lw-kt span { font-size: 12px; white-space: nowrap; letter-spacing: -0.01em; }
+.lw-pres-scale { display: block; height: 14px; border-radius: 99px; background: linear-gradient(90deg, rgb(190,24,93) 0%, rgb(239,68,68) 20%, rgb(251,146,60) 33.3%, rgb(250,204,21) 46.7%, rgb(74,222,128) 60%, rgb(56,189,248) 73.3%, rgb(59,130,246) 86.7%, rgb(67,56,202) 100%); }
+.lw-iso-lab { pointer-events: none; }
+.lw-iso-lab span { display: block; text-align: center; font: 800 11px/14px system-ui, sans-serif; color: #0f172a; background: rgba(255,255,255,.82); padding: 0 3px; border-radius: 4px; white-space: nowrap; }
+.lw-hl { pointer-events: none; text-align: center; }
+.lw-hl b { display: block; font: 900 22px/1 system-ui, sans-serif; text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 1px 0 #fff; }
+.lw-hl-H b { color: #1e3a8a; }
+.lw-hl-L b { color: #9f1239; }
+.lw-hl small { display: block; margin-top: 1px; font: 800 11px/1 system-ui, sans-serif; color: #0f172a; text-shadow: 0 0 3px #fff, 0 0 5px #fff; }
 .lw-mapwrap { isolation: isolate; }
 .lw-aloft td b { white-space: nowrap; }
 .lw-aloft td:first-child { width: 28%; }

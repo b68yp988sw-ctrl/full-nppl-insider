@@ -3,9 +3,9 @@
  * Rain radar: RainViewer public API (api.rainviewer.com/public/weather-maps.json), keyless. Free tiles go to zoom 7,
  *   so Leaflet scales them up beyond that.
  * Satellite: Esri World Imagery + Esri reference labels; optional NASA GIBS VIIRS (NOAA-20) true-colour cloud image of today.
- * Wind and temperature (v4): Open-Meteo (keyless), Met Office seamless model, 5 days in 3-hour steps, at the surface or a
- *   pressure level. Whole-UK 14 x 13 grid; zoomed in, a fine lattice for the visible area, so each number is the model's
- *   own forecast for that point. Tap for that spot's forecast and its winds and temperatures at height (freezing level too).
+ * Wind, temperature and pressure (v5): Open-Meteo (keyless), Met Office seamless model, 5 days in 3-hour steps, at the
+ *   surface or a pressure level (wind and temperature). Whole-UK 14 x 13 grid; zoomed in, a fine lattice so each number is
+ *   the model's own forecast for that point. Mean sea level pressure with isobars. Tap for that spot's forecast.
  * 5-day forecast (v2): Open-Meteo, Met Office seamless for Booker; chance of rain from Open-Meteo best match.
  * Conditions: Open-Meteo current values for Wycombe Air Park (EGTB) + latest METAR from MET Norway via AirfieldWeather.
  * Freshness: everything here is cross-origin, and the service worker only handles same-origin requests, so radar,
@@ -31,7 +31,7 @@
     const tab = (id, label) => `<button type="button" class="lw-tab${id === 'radar' ? ' on' : ''}" data-lw-tab="${id}" role="tab" aria-selected="${id === 'radar'}">${label}</button>`;
     return `<div class="lw">
       <div class="lw-tabs" role="tablist" aria-label="Weather map">
-        ${tab('radar', 'Radar')}${tab('sat', 'Satellite')}${tab('wind', 'Wind &amp; temp')}${tab('fc', '5 days')}
+        ${tab('radar', 'Radar')}${tab('sat', 'Satellite')}${tab('wind', 'Maps')}${tab('fc', '5 days')}
       </div>
       <div class="lw-mapwrap" id="lw-mapwrap">
         <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
@@ -53,6 +53,7 @@
         <div class="lw-seg" role="group" aria-label="What the map shows">
           <button type="button" class="lw-segb on" data-lw-mode="wind" aria-pressed="true">Wind</button>
           <button type="button" class="lw-segb" data-lw-mode="tmp" aria-pressed="false">Temperature</button>
+          <button type="button" class="lw-segb" data-lw-mode="pres" aria-pressed="false">Pressure</button>
         </div>
         <div class="lw-hts" role="group" aria-label="Height">
           <div class="lw-hts-h"><b>Height</b> · feet (ft) above mean sea level (AMSL), approximate</div>
@@ -176,7 +177,7 @@
       document.getElementById('lw-wplay').addEventListener('click', toggleWindPlay);
       document.getElementById('lw-wslider').addEventListener('input', e => { stopWindPlay(); showWindStep(+e.target.value); });
       map.on('movestart zoomstart', () => { if (S.tab === 'wind') pauseLines(); });
-      map.on('moveend zoomend', () => { if (S.tab === 'wind') { if (S.mode === 'wind') startLines(); drawLabels(); scheduleFine(); } });
+      map.on('moveend zoomend popupopen popupclose', () => { if (S.tab === 'wind') { if (S.mode === 'wind') startLines(); drawLabels(); if (S.mode === 'pres') drawIso(); scheduleFine(); } });
       map.on('click', e => { if (S.tab === 'wind') spotTap(e.latlng); });
     }).catch(() => msg('The map could not load. Check your connection and open this page again.'));
   }
@@ -280,7 +281,7 @@
     const b = document.getElementById('lw-play'); if (b) { b.textContent = '▶'; b.setAttribute('aria-label', 'Play radar'); }
   }
 
-  /* ---------- wind and temperature maps (v4, 27 Nov 2026) ----------
+  /* ---------- wind, temperature and pressure maps (v5, 27 Nov 2026) ----------
    * Data: Open-Meteo, Met Office seamless model (UK 2 km model for about the first 2 days, then the Met Office
    * global 10 km model), 3-hourly steps for 5 days, cell_selection=nearest so each value is the model cell at that spot.
    * Whole-UK view: 14 x 13 coarse grid (1° x 1.25°). Zoomed in (zoom 6.5 or more): a fine lattice on fixed spacings
@@ -303,12 +304,15 @@
   const OM = 'https://api.open-meteo.com/v1/forecast';
   const OMQ = '&models=ukmo_seamless&wind_speed_unit=kn&timezone=Europe%2FLondon&forecast_days=5&temporal_resolution=hourly_3&cell_selection=nearest';
   const lvlOf = id => LEVELS.find(l => l.id === id) || LEVELS[0];
-  const lvlVars = id => { const l = lvlOf(id); return l.p ? [`wind_speed_${l.p}hPa`, `wind_direction_${l.p}hPa`, `temperature_${l.p}hPa`, `geopotential_height_${l.p}hPa`] : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m']; };
+  const lvlVars = id => { const l = lvlOf(id); return l.p
+    ? [`wind_speed_${l.p}hPa`, `wind_direction_${l.p}hPa`, `temperature_${l.p}hPa`, `geopotential_height_${l.p}hPa`]
+    : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', null, 'pressure_msl']; };
   const M2FT = 3.28084;
   const ft100 = m => (Math.round(m * M2FT / 100) * 100).toLocaleString('en-GB');
   const degC = t => { if (t == null) return '–'; const n = Math.round(t); return `${n < 0 ? '−' : n > 0 ? '+' : ''}${Math.abs(n)} °C`; };
   const WSTOPS = [[0, [191, 227, 255]], [5, [125, 198, 255]], [10, [74, 222, 128]], [15, [250, 204, 21]], [20, [251, 146, 60]], [25, [239, 68, 68]], [35, [190, 24, 93]]];
   const TSTOPS = [[-20, [124, 58, 237]], [-10, [59, 130, 246]], [0, [186, 230, 253]], [5, [74, 222, 128]], [10, [250, 204, 21]], [15, [251, 146, 60]], [20, [239, 68, 68]], [30, [159, 18, 57]]];
+  const PSTOPS = [[980, [190, 24, 93]], [992, [239, 68, 68]], [1000, [251, 146, 60]], [1008, [250, 204, 21]], [1016, [74, 222, 128]], [1024, [56, 189, 248]], [1032, [59, 130, 246]], [1040, [67, 56, 202]]];
   function rampRGB(st, s) {
     if (s <= st[0][0]) return st[0][1];
     for (let i = 1; i < st.length; i++) {
@@ -340,15 +344,17 @@
   function toRec(o, vars, ref) {
     const h = o.hourly, tt = timesOf(o), pos = new Map(tt.map((t, i) => [t, i]));
     const pick = v => v && h[v] ? ref.map(t => { const i = pos.get(t); return i == null ? null : h[v][i]; }) : null;
-    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), elev: o.elevation };
+    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), msl: pick(vars[4] || 'pressure_msl'), elev: o.elevation };
   }
   // The model values at one point and time, or null (no data, or this pressure level is below the ground there).
   function ptVal(r, k) {
     if (!r) return null;
-    const s = r.spd[k], d = r.dir[k], t = r.tmp[k];
-    if (s == null || d == null || t == null) return null;
-    if (r.gph && (r.gph[k] == null || (r.elev != null && r.gph[k] < r.elev))) return null;
-    return { spd: s, from: d, tmp: t };
+    const msl = r.msl ? r.msl[k] : null;
+    const below = !!(r.gph && (r.gph[k] == null || (r.elev != null && r.gph[k] < r.elev)));
+    const s = r.spd ? r.spd[k] : null, d = r.dir ? r.dir[k] : null, t = r.tmp ? r.tmp[k] : null;
+    if (below) return msl != null ? { msl, below: true } : null;
+    if (s == null || d == null || t == null) return msl != null ? { msl } : null;
+    return { spd: s, from: d, tmp: t, msl };
   }
   /* Smooth value between grid points (used only for the colour and the moving lines, never for the numbers).
    * Speed and temperature are blended directly; direction through the u/v wind components so that 350° and 010°
@@ -358,20 +364,26 @@
     const fy = (lat - g.LA0) / (g.LA1 - g.LA0) * (g.NR - 1), fx = (lon - g.LO0) / (g.LO1 - g.LO0) * (g.NC - 1);
     if (!(fx >= 0 && fy >= 0 && fx <= g.NC - 1 && fy <= g.NR - 1)) return null;
     const x0 = Math.min(g.NC - 2, Math.floor(fx)), y0 = Math.min(g.NR - 2, Math.floor(fy)), tx = fx - x0, ty = fy - y0;
-    let s = 0, u = 0, v = 0, t = 0;
+    let s = 0, u = 0, v = 0, t = 0, p = 0, nw = 0, np = 0;
     for (const [r, c, w] of [[y0, x0, (1 - tx) * (1 - ty)], [y0, x0 + 1, tx * (1 - ty)], [y0 + 1, x0, (1 - tx) * ty], [y0 + 1, x0 + 1, tx * ty]]) {
-      const p = ptVal(g.recs[r * g.NC + c], k); if (!p) return null;
-      const a = p.from * Math.PI / 180;
-      s += p.spd * w; u += -p.spd * Math.sin(a) * w; v += -p.spd * Math.cos(a) * w; t += p.tmp * w;
+      const q = ptVal(g.recs[r * g.NC + c], k); if (!q) return null;
+      if (q.spd != null) {
+        const a = q.from * Math.PI / 180;
+        s += q.spd * w; u += -q.spd * Math.sin(a) * w; v += -q.spd * Math.cos(a) * w; t += q.tmp * w; nw++;
+      }
+      if (q.msl != null) { p += q.msl * w; np++; }
     }
-    return { spd: s, from: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360, tmp: t };
+    const out = {};
+    if (nw === 4) { out.spd = s; out.from = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360; out.tmp = t; }
+    if (np === 4) out.msl = p;
+    return (out.spd != null || out.msl != null) ? out : null;
   }
   const fieldAny = (k, lat, lon) => { const S = state; return (S && S.fine && fieldAt(S.fine, k, lat, lon)) || (S && fieldAt(S.grid, k, lat, lon)); };
 
   async function loadGrid(id) {
     const S = state; S.grids = S.grids || {};
     if (S.grids[id]) return S.grids[id];
-    const key = 'nppl_lw_g4_' + id;
+    const key = 'nppl_lw_g5_' + id;
     try {
       const c = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (c && Date.now() - c.at < 30 * 60000) return (S.grids[id] = c.g);
@@ -409,7 +421,7 @@
     const spec = fineSpec(S.map);
     const tok = (S.fineTok = (S.fineTok || 0) + 1);
     if (!spec) { if (S.fine) { S.fine = null; redrawField(); } return; }
-    const id = S.lvl; S.fcache = S.fcache || {};
+    const id = S.mode === 'pres' ? 'sfc' : S.lvl; S.fcache = S.fcache || {};
     const cache = (S.fcache[id] = S.fcache[id] || new Map());
     const need = [];
     for (let j = spec.j0; j <= spec.j1; j++) for (let i = spec.i0; i <= spec.i1; i++) { const k = fineKey(spec, j, i); if (!cache.has(k)) need.push(k); }
@@ -447,7 +459,7 @@
     const H = Math.max(2, Math.round(W * (y0 - y1) / ((g.LO1 - g.LO0) * Math.PI / 180)));
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H);
-    const st = mode === 'tmp' ? TSTOPS : WSTOPS;
+    const st = mode === 'tmp' ? TSTOPS : mode === 'pres' ? PSTOPS : WSTOPS;
     for (let j = 0; j < H; j++) {
       const lat = latFromMercY(y0 - (y0 - y1) * (j + 0.5) / H);
       for (let i = 0; i < W; i++) {
@@ -455,7 +467,9 @@
         if (maskFine && S.fine && fieldAt(S.fine, k, lat, lon)) { img.data[p + 3] = 0; continue; }
         const w = fieldAt(g, k, lat, lon);
         if (!w) { img.data[p + 3] = 0; continue; }
-        const c = rampRGB(st, mode === 'tmp' ? w.tmp : w.spd); img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = 255;
+        const val = mode === 'tmp' ? w.tmp : mode === 'pres' ? w.msl : w.spd;
+        if (val == null) { img.data[p + 3] = 0; continue; }
+        const c = rampRGB(st, val); img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = 255;
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -476,6 +490,7 @@
       if (!map.hasLayer(S.heatF)) S.heatF.addTo(map);
     } else if (S.heatF && map.hasLayer(S.heatF)) map.removeLayer(S.heatF);
     drawLabels();
+    drawIso();
     if (S.mode === 'wind') { if (!S.raf) startLines(); } else { pauseLines(); const cv = document.getElementById('lw-wind'); if (cv) cv.style.display = 'none'; }
   }
   /* Numbers sit exactly on model grid points and show that point's own forecast. On the whole-UK view these are
@@ -487,27 +502,33 @@
     const sz = map.getSize(), ms = [], z = map.getZoom(), ppd = 256 * Math.pow(2, z) / 360;
     const mr = map.getContainer().getBoundingClientRect();
     const pins = [map.latLngToContainerPoint([EGTB.lat, EGTB.lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
-    const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution')].map(el => el.getBoundingClientRect());
-    const blocked = (x, y) => x < 10 || y < 9 || x > sz.x - 10 || y > sz.y - 10 || pins.some(p => Math.hypot(p.x - x, p.y - y) < 44) ||
-      boxes.some(bb => !(x + mr.left - 16 > bb.right + 3 || x + mr.left + 16 < bb.left - 3 || y + mr.top - 9 > bb.bottom + 3 || y + mr.top + 9 < bb.top - 3));
+    const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup')].map(el => el.getBoundingClientRect());
+    const half = S.mode === 'pres' ? 32 : 24;
+    const blocked = (x, y) => x < half + 2 || y < 12 || x > sz.x - half - 2 || y > sz.y - 14 || pins.some(p => Math.hypot(p.x - x, p.y - y) < 44) ||
+      boxes.some(bb => !(x + mr.left - half > bb.right + 3 || x + mr.left + half < bb.left - 3 || y + mr.top - 9 > bb.bottom + 3 || y + mr.top + 9 < bb.top - 3));
     const add = (lat, lon, p) => {
       const pt = map.latLngToContainerPoint([lat, lon]); if (blocked(pt.x, pt.y)) return;
-      const n = S.mode === 'tmp' ? Math.round(p.tmp) : Math.round(p.spd);
-      const txt = S.mode === 'tmp' ? `${n < 0 ? '−' + Math.abs(n) : n}°` : String(n);
+      if (S.mode === 'pres' && p.msl == null) return;
+      if (S.mode !== 'pres' && p.spd == null) return;
+      let txt, raw, iw;
+      if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = 44; }
+      else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = 62; }
+      else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = 44; }
       ms.push(L.marker([lat, lon], { interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({
-        className: 'lw-kt', iconSize: [34, 18], iconAnchor: [17, 9],
-        html: `<span data-v="${S.mode === 'tmp' ? p.tmp : p.spd}" data-dir="${p.from}" data-lat="${lat}" data-lon="${lon}" data-src="${S.fine ? 'fine' : 'coarse'}">${txt}</span>`
+        className: 'lw-kt', iconSize: [iw, 18], iconAnchor: [iw / 2, 9],
+        html: `<span data-v="${raw}" data-dir="${p.from || ''}" data-lat="${lat}" data-lon="${lon}" data-src="${S.fine ? 'fine' : 'coarse'}">${txt}</span>`
       }) }));
     };
+    const gap = S.mode === 'pres' ? 92 : 80;
     if (S.fine) {
-      const f = S.fine, sp = f.spec, st = Math.max(1, Math.round(66 / (sp.dlon * ppd)));
+      const f = S.fine, sp = f.spec, st = Math.max(1, Math.round(gap / (sp.dlon * ppd)));
       for (let j = sp.j0; j <= sp.j1; j++) for (let i = sp.i0; i <= sp.i1; i++) {
         if (((j % st) + st) % st || ((i % st) + st) % st) continue;
         const p = ptVal(f.recs[(j - sp.j0) * f.NC + (i - sp.i0)], k); if (p) add(+(j * sp.dlat).toFixed(5), +(i * sp.dlon).toFixed(3), p);
       }
     } else {
       const g = S.grid, dlo = (g.LO1 - g.LO0) / (g.NC - 1), dla = (g.LA1 - g.LA0) / (g.NR - 1);
-      const cs = Math.max(1, Math.round(70 / (dlo * ppd))), rs = Math.max(1, Math.round(62 / (dla * ppd / Math.cos(55 * Math.PI / 180))));
+      const cs = Math.max(1, Math.round(gap / (dlo * ppd))), rs = Math.max(1, Math.round((gap - 8) / (dla * ppd / Math.cos(55 * Math.PI / 180))));
       for (let r = 0; r < g.NR; r++) for (let c = 0; c < g.NC; c++) {
         if (r % rs || c % cs) continue;
         const p = ptVal(g.recs[r * g.NC + c], k); if (p) add(+g.lats[r * g.NC + c], +g.lons[r * g.NC + c], p);
@@ -573,6 +594,110 @@
     S.raf = requestAnimationFrame(step);
   }
 
+
+  /* Isobars every 4 hectopascals (hPa), from the same grid as the numbers, plus H/L only for clear highs and lows. */
+  function mslAt(g, k, r, c) {
+    const rec = g.recs[r * g.NC + c];
+    return rec && rec.msl && rec.msl[k] != null ? rec.msl[k] : null;
+  }
+  function gridLL(g, r, c) {
+    if (g.spec) return [(g.spec.j0 + r) * g.spec.dlat, (g.spec.i0 + c) * g.spec.dlon];
+    if (g.lats) return [+g.lats[r * g.NC + c], +g.lons[r * g.NC + c]];
+    return [g.LA0 + (g.LA1 - g.LA0) * r / (g.NR - 1), g.LO0 + (g.LO1 - g.LO0) * c / (g.NC - 1)];
+  }
+  function isoContours(g, k, step) {
+    const val = (r, c) => mslAt(g, k, r, c);
+    let mn = Infinity, mx = -Infinity;
+    for (let r = 0; r < g.NR; r++) for (let c = 0; c < g.NC; c++) {
+      const v = val(r, c); if (v != null) { if (v < mn) mn = v; if (v > mx) mx = v; }
+    }
+    if (!isFinite(mn)) return [];
+    const cross = (pa, va, pb, vb, level) => {
+      if ((va - level) * (vb - level) > 0 || va === vb) return null;
+      const t = (level - va) / (vb - va);
+      if (t < 0 || t > 1) return null;
+      return [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1])];
+    };
+    const out = [];
+    for (let level = Math.ceil(mn / step) * step; level <= mx + 1e-6; level += step) {
+      const segs = [];
+      for (let r = 0; r < g.NR - 1; r++) for (let c = 0; c < g.NC - 1; c++) {
+        const v00 = val(r, c), v10 = val(r, c + 1), v01 = val(r + 1, c), v11 = val(r + 1, c + 1);
+        if (v00 == null || v10 == null || v01 == null || v11 == null) continue;
+        const p00 = gridLL(g, r, c), p10 = gridLL(g, r, c + 1), p01 = gridLL(g, r + 1, c), p11 = gridLL(g, r + 1, c + 1);
+        const e = [cross(p00, v00, p10, v10, level), cross(p10, v10, p11, v11, level), cross(p01, v01, p11, v11, level), cross(p00, v00, p01, v01, level)].filter(Boolean);
+        if (e.length === 2) segs.push(e);
+        else if (e.length === 4) { segs.push([e[0], e[1]]); segs.push([e[2], e[3]]); }
+      }
+      if (segs.length) out.push({ level, segs });
+    }
+    return out;
+  }
+  function isoHighsLows(g, k) {
+    const marks = [];
+    for (let r = 1; r < g.NR - 1; r++) for (let c = 1; c < g.NC - 1; c++) {
+      const v = mslAt(g, k, r, c); if (v == null) continue;
+      let okH = true, okL = true, neigh = [], miss = false;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) if (dr || dc) {
+        const u = mslAt(g, k, r + dr, c + dc);
+        if (u == null) miss = true;
+        else { neigh.push(u); if (u >= v) okH = false; if (u <= v) okL = false; }
+      }
+      if (miss) continue;
+      const mean = neigh.reduce((a, b) => a + b, 0) / neigh.length;
+      const ll = gridLL(g, r, c);
+      if (okH && v - mean >= 1.5) marks.push({ type: 'H', v, lat: ll[0], lon: ll[1], d: v - mean });
+      if (okL && mean - v >= 1.5) marks.push({ type: 'L', v, lat: ll[0], lon: ll[1], d: mean - v });
+    }
+    marks.sort((a, b) => b.d - a.d);
+    const kept = [];
+    marks.forEach(m => {
+      if (kept.filter(x => x.type === m.type).length >= 2) return;
+      if (kept.some(x => Math.hypot(x.lat - m.lat, x.lon - m.lon) < 2.2)) return;
+      kept.push(m);
+    });
+    return kept;
+  }
+  function drawIso() {
+    const S = state; if (!S || !S.map) return;
+    if (S.iso) { S.map.removeLayer(S.iso); S.iso = null; }
+    if (S.mode !== 'pres' || !S.grid || S.tab !== 'wind') return;
+    const L = window.L, map = S.map, k = S.wk, layers = [];
+    if (!map.getPane('lw-iso')) { map.createPane('lw-iso'); map.getPane('lw-iso').style.zIndex = 435; }
+    const lines = isoContours(S.fine || S.grid, k, 4);
+    const taken = [];
+    const sz = map.getSize(), mr = map.getContainer().getBoundingClientRect();
+    const pins = [map.latLngToContainerPoint([EGTB.lat, EGTB.lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
+    const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup, #lw-map .lw-kt')].map(el => el.getBoundingClientRect());
+    const z = map.getZoom(), maxLab = z < 6 ? 1 : z < 7.5 ? 2 : 3, minGap = z < 6 ? 100 : 78;
+    const free = (x, y) => x > 34 && y > 16 && x < sz.x - 34 && y < sz.y - 16 &&
+      !pins.some(p => Math.hypot(p.x - x, p.y - y) < 48) &&
+      !taken.some(p => Math.hypot(p.x - x, p.y - y) < minGap) &&
+      !boxes.some(bb => !(x + mr.left - 30 > bb.right + 4 || x + mr.left + 30 < bb.left - 4 || y + mr.top - 9 > bb.bottom + 3 || y + mr.top + 9 < bb.top - 3));
+    lines.forEach(({ level, segs }) => {
+      segs.forEach(seg => layers.push(L.polyline(seg, { color: '#0f172a', weight: 1.55, opacity: 0.78, interactive: false, pane: 'lw-iso' })));
+      let placed = 0;
+      for (const seg of segs) {
+        if (placed >= maxLab) break;
+        const mid = [(seg[0][0] + seg[1][0]) / 2, (seg[0][1] + seg[1][1]) / 2];
+        const pt = map.latLngToContainerPoint(mid);
+        if (!free(pt.x, pt.y)) continue;
+        taken.push(pt); placed++;
+        layers.push(L.marker(mid, { interactive: false, keyboard: false, zIndexOffset: 550, icon: L.divIcon({
+          className: 'lw-iso-lab', iconSize: [56, 16], iconAnchor: [28, 8],
+          html: `<span>${Math.round(level)} hPa</span>`
+        }) }));
+      }
+    });
+    isoHighsLows(S.grid, k).forEach(m => {
+      if (!map.getBounds().pad(0.04).contains([m.lat, m.lon])) return;
+      layers.push(L.marker([m.lat, m.lon], { interactive: false, keyboard: false, zIndexOffset: 650, icon: L.divIcon({
+        className: 'lw-hl lw-hl-' + m.type, iconSize: [40, 36], iconAnchor: [20, 18],
+        html: `<b>${m.type}</b><small>${Math.round(m.v)}</small>`
+      }) }));
+    });
+    S.iso = L.layerGroup(layers).addTo(map);
+  }
   let S_UKV_END = null; // last time covered by the Met Office UK 2 km model (from loadUkvEnd)
   async function loadUkvEnd() {
     if (S_UKV_END) return S_UKV_END;
@@ -592,6 +717,7 @@
   }
   function heightText(k, short) {
     const S = state, l = lvlOf(S.lvl);
+    if (S.mode === 'pres') return short ? 'Mean sea level' : 'pressure at mean sea level, in hectopascals (hPa)';
     if (!l.p) return short ? 'Surface' : 'surface (wind at 10 metres (m), temperature at 2 m above the ground)';
     const m = levelFt(k);
     if (short) return m != null ? `≈${ft100(m)} ft AMSL` : l.btn;
@@ -606,15 +732,19 @@
   }
   function legendHTML() {
     const S = state, hl = lvlOf(S.lvl).p ? 'at the chosen height' : 'at 10 metres';
+    if (S.mode === 'pres') return `<div class="lw-wlegend-h"><b>Air pressure at mean sea level</b>, hectopascals (hPa)</div>
+      <i class="lw-pres-scale"></i>
+      <div class="lw-wticks"><span style="left:0%">980</span><span style="left:20%">992</span><span style="left:40%">1004</span><span style="left:60%">1016</span><span style="left:80%">1028</span><span style="left:100%">1040</span></div>`;
     if (S.mode === 'tmp') return `<div class="lw-wlegend-h"><b>Temperature</b> ${lvlOf(S.lvl).p ? 'at the chosen height' : 'at 2 metres'}, degrees Celsius (°C)</div>
       <i class="lw-temp-scale"></i>
-      <div class="lw-wticks"><span style="left:0%">−20</span><span style="left:20%">−10</span><span style="left:40%">0</span><span style="left:60%">10</span><span style="left:80%">20</span><span style="left:100%">30</span></div>`;
+      <div class="lw-wticks"><span style="left:0%">−20 °C</span><span style="left:20%">−10</span><span style="left:40%">0</span><span style="left:60%">10</span><span style="left:80%">20</span><span style="left:100%">30 °C</span></div>`;
     return `<div class="lw-wlegend-h"><b>Wind speed</b> ${hl}, knots (kt)</div>
       <i class="lw-wind-scale"></i>
-      <div class="lw-wticks"><span style="left:0%">0</span><span style="left:14.3%">5</span><span style="left:28.6%">10</span><span style="left:42.9%">15</span><span style="left:57.1%">20</span><span style="left:71.4%">25</span><span style="left:100%">35+</span></div>`;
+      <div class="lw-wticks"><span style="left:0%">0 kt</span><span style="left:14.3%">5</span><span style="left:28.6%">10</span><span style="left:42.9%">15</span><span style="left:57.1%">20</span><span style="left:71.4%">25</span><span style="left:100%">35+ kt</span></div>`;
   }
   function noteText() {
     const S = state, under = lvlOf(S.lvl).p ? ' Blank areas: the ground there is higher than this height.' : '';
+    if (S.mode === 'pres') return 'Colours and lines show air pressure at mean sea level, in hectopascals (hPa). Lines are drawn every 4 hPa. H and L appear only where a high or a low stands out clearly. Zoom in for more numbers. Tap anywhere for that spot\'s pressure and its winds and temperatures at height.';
     return S.mode === 'tmp'
       ? `Numbers are degrees Celsius (°C): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`
       : `White lines show the way the wind is blowing. Numbers are knots (kt): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`;
@@ -628,6 +758,7 @@
     const nt = document.getElementById('lw-wnote'); if (nt) nt.textContent = noteText();
     document.querySelectorAll('[data-lw-mode]').forEach(b => { const on = b.dataset.lwMode === S.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     document.querySelectorAll('[data-lw-lvl]').forEach(b => { const on = b.dataset.lwLvl === S.lvl; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = S.mode === 'pres';
     updateBadge();
   }
   function showWindStep(k) {
@@ -644,12 +775,12 @@
   const ukHour = ms => +new Date(ms).toLocaleString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false });
 
   /* ---- exact forecast for one spot: surface + every pressure level, freezing level ---- */
-  const ALOFT_VARS = ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', 'relative_humidity_2m', 'cloud_cover', 'freezing_level_height']
+  const ALOFT_VARS = ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', 'relative_humidity_2m', 'cloud_cover', 'freezing_level_height', 'pressure_msl']
     .concat(...ALOFT_P.map(p => [`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `relative_humidity_${p}hPa`, `geopotential_height_${p}hPa`]));
   const aloftCache = new Map();
   async function loadAloft(lat, lon) {
     const key = `${lat.toFixed(3)},${lon.toFixed(3)}`, c = aloftCache.get(key);
-    if (c && Date.now() - c.at < 30 * 60000) return c.o;
+    if (c && Date.now() - c.at < 30 * 60000 && c.o.hourly && c.o.hourly.pressure_msl) return c.o;
     const o = await getJSON(`${OM}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=${ALOFT_VARS.join(',')}${OMQ}`, 45000);
     o.ms = timesOf(o);
     aloftCache.set(key, { at: Date.now(), o });
@@ -705,7 +836,7 @@
     const S = state; if (!S || !S.grid || S.tab !== 'wind') return;
     const lat = ll.lat, lon = ll.lng;
     S.spot = { lat, lon, o: null, err: false };
-    if (!S.pop) S.pop = window.L.popup({ closeButton: true, autoPan: true, autoPanPaddingTopLeft: window.L.point(12, 96), autoPanPaddingBottomRight: window.L.point(12, 36), maxWidth: 250, className: 'lw-popwrap' });
+    if (!S.pop) S.pop = window.L.popup({ closeButton: true, autoPan: true, autoPanPaddingTopLeft: window.L.point(12, 96), autoPanPaddingBottomRight: window.L.point(12, 36), maxWidth: 260, className: 'lw-popwrap' });
     S.pop.setLatLng(ll).setContent('<div class="lw-pop">Loading the forecast for this spot…</div>').openOn(S.map);
     renderSpot();
     try { const o = await loadAloft(lat, lon); if (!state || S.spot.lat !== lat || S.spot.lon !== lon) return; S.spot.o = o; }
@@ -736,8 +867,11 @@
       if (m == null || m < (o.elevation || 0)) head = null;
       else { head = `At about ${ft100(m)} ft AMSL`; dir = h[`wind_direction_${l.p}hPa`][k]; spd = h[`wind_speed_${l.p}hPa`][k]; tmp = h[`temperature_${l.p}hPa`][k]; }
     }
-    const body = head == null ? '<b>This height is below the ground here.</b>'
-      : `<b>${head}</b><br>Wind from <b>${p3(dir)}° true</b> (the ${esc(compass(dir))}), <b>${Math.round(spd)} knots (kt)</b><br>Temperature <b>${degC(tmp)}</b>`;
+    const msl = h.pressure_msl ? h.pressure_msl[k] : null;
+    let body;
+    if (S.mode === 'pres') body = msl != null ? `<b>Pressure at mean sea level:</b><br><b>${Math.round(msl)} hPa</b>` : '<b>No pressure forecast for this spot.</b>';
+    else if (head == null) body = '<b>This height is below the ground here.</b>';
+    else body = `<b>${head}</b><br>Wind from <b>${p3(dir)}° true</b> (the ${esc(compass(dir))}), <b>${Math.round(spd)} knots (kt)</b><br>Temperature <b>${degC(tmp)}</b>${msl != null ? `<br>Pressure at mean sea level: <b>${Math.round(msl)} hPa</b>` : ''}`;
     S.pop.setContent(`<div class="lw-pop">${body}<br><span>Forecast for this exact spot (${esc(ns)}), ${esc(modelAt(ms))}.</span><br><button type="button" class="lw-popbtn" data-lw-goto="lw-spot">Heights table below ↓</button></div>`);
   }
 
@@ -750,6 +884,7 @@
     if (S.heat && S.map.hasLayer(S.heat)) S.map.removeLayer(S.heat);
     if (S.heatF && S.map.hasLayer(S.heatF)) S.map.removeLayer(S.heatF);
     if (S.kt) { S.map.removeLayer(S.kt); S.kt = null; }
+    if (S.iso) { S.map.removeLayer(S.iso); S.iso = null; }
     S.parts = null; S.fine = null;
     if (S.pop) S.map.closePopup(S.pop);
     showCoast(false);
@@ -770,7 +905,19 @@
   }
   function setMode(m) {
     const S = state; if (!S || S.mode === m) return;
+    const was = S.mode;
     S.mode = m;
+    const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = m === 'pres';
+    if (m === 'pres' && S.lvl !== 'sfc') {
+      S.preLvl = S.lvl;
+      setLevel('sfc');
+      return;
+    }
+    if (was === 'pres' && S.preLvl && S.preLvl !== 'sfc') {
+      const back = S.preLvl; S.preLvl = null;
+      setLevel(back);
+      return;
+    }
     if (S.grid) showWindStep(S.wk); else refreshWindText();
   }
   async function setLevel(id) {
