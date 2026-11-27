@@ -155,16 +155,19 @@
       const onErr = () => { S.tileErr++; if (S.tileErr === 6) msg('Some map pictures did not load. Check your connection and try again.'); };
       const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
       const canvasAttr = 'Base map © Esri, HERE, Garmin, © OpenStreetMap contributors and the GIS user community';
+      map.createPane('lw-heat'); map.getPane('lw-heat').style.zIndex = 400; map.getPane('lw-heat').style.pointerEvents = 'none';
       map.createPane('lw-flow'); map.getPane('lw-flow').style.zIndex = 430; map.getPane('lw-flow').style.pointerEvents = 'none';
       map.createPane('lw-labels'); map.getPane('lw-labels').style.zIndex = 450; map.getPane('lw-labels').style.pointerEvents = 'none';
       S.base = {
         light: L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19, attribution: canvasAttr }).on('tileerror', onErr),
         dark: L.tileLayer(ESRI + 'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19, attribution: canvasAttr }).on('tileerror', onErr),
+        maps: L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: canvasAttr }).on('tileerror', onErr),
         sat: L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics and the GIS user community' }).on('tileerror', onErr)
       };
       S.lab = {
         light: L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { pane: 'lw-labels', maxNativeZoom: 16, maxZoom: 19 }),
         dark: L.tileLayer(ESRI + 'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { pane: 'lw-labels', maxNativeZoom: 16, maxZoom: 19 }),
+        maps: L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'lw-labels', maxZoom: 19 }),
         sat: L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'lw-labels', maxZoom: 19 })
       };
       const today = new Date().toISOString().slice(0, 10);
@@ -184,7 +187,7 @@
       document.getElementById('lw-wplay').addEventListener('click', toggleWindPlay);
       document.getElementById('lw-wslider').addEventListener('input', e => { stopWindPlay(); showWindStep(+e.target.value); });
       map.on('movestart zoomstart', () => { if (S.tab === 'wind') pauseLines(); });
-      map.on('moveend zoomend popupopen popupclose', () => { if (S.tab === 'wind') { if (S.mode === 'wind') startLines(); drawLabels(); if (S.mode === 'pres') drawIso(); scheduleFine(); } });
+      map.on('moveend zoomend popupopen popupclose', () => { if (S.tab === 'wind') { applyHeatOp(); if (S.mode === 'wind') startLines(); drawLabels(); if (S.mode === 'pres') drawIso(); scheduleFine(); } });
       map.on('click', e => { if (S.tab === 'wind') spotTap(e.latlng); });
     }).catch(() => msg('The map could not load. Check your connection and open this page again.'));
   }
@@ -226,7 +229,7 @@
     if (id !== 'radar') stopPlay();
     map.invalidateSize();
     if (id === 'wind') {
-      S.base.dark.addTo(map); S.lab.dark.addTo(map);
+      S.base.maps.addTo(map); S.lab.maps.addTo(map);
       if (!S.preWind) S.preWind = { c: map.getCenter(), z: map.getZoom() };
       map.fitBounds(UK_VIEW, { paddingTopLeft: [8, 22], paddingBottomRight: [8, 52], animate: false });
       startWind();
@@ -467,6 +470,125 @@
     if (was !== (S.busy || S.fineFail)) drawLabels(); // the badge changed size
   }
 
+
+  /* Colour wash is more see-through when you zoom in, so towns and roads stay visible. */
+  const heatOp = z => Math.max(0.34, Math.min(0.52, 0.52 - (z - 4.75) * 0.045));
+  function applyHeatOp() {
+    const S = state; if (!S || !S.map) return;
+    const op = heatOp(S.map.getZoom());
+    if (S.heat) S.heat.setOpacity(op);
+    if (S.heatF) S.heatF.setOpacity(op);
+  }
+  /* Towns likely labelled on the street map. minZ is the zoom at which the name typically appears.
+   * Numbers are shifted or dropped so they do not sit on these names, or on the Booker and Amersham pins. */
+  const PLACES = [
+    ['London',51.5074,-0.1278,5],['Birmingham',52.4862,-1.8904,5],['Manchester',53.4808,-2.2426,5],['Glasgow',55.8642,-4.2518,5],
+    ['Edinburgh',55.9533,-3.1883,5],['Leeds',53.8008,-1.5491,5],['Dublin',53.3498,-6.2603,5],['Belfast',54.5973,-5.9301,5],
+    ['Cardiff',51.4816,-3.1791,5],['Liverpool',53.4084,-2.9916,6],['Newcastle',54.9783,-1.6178,6],['Bristol',51.4545,-2.5879,6],
+    ['Sheffield',53.3811,-1.4701,6],['Nottingham',52.9548,-1.1581,6],['Leicester',52.6369,-1.1398,6],['Southampton',50.9097,-1.4044,6],
+    ['Plymouth',50.3755,-4.1427,6],['Aberdeen',57.1497,-2.0943,6],['Dundee',56.4620,-2.9707,6],['Paris',48.8566,2.3522,5],
+    ['Amsterdam',52.3676,4.9041,6],['Brussels',50.8503,4.3517,6],['Hull',53.7676,-0.3274,6],['Coventry',52.4068,-1.5197,6],
+    ['Stoke',53.0027,-2.1794,6],['Wolverhampton',52.5862,-2.1285,7],['Derby',52.9225,-1.4746,7],['Middlesbrough',54.5742,-1.2350,7],
+    ['Swansea',51.6214,-3.9436,6],['Newport',51.5842,-2.9977,7],['Cork',51.8985,-8.4756,6],['Galway',53.2707,-9.0568,7],
+    ['Londonderry',54.9966,-7.3086,7],['Inverness',57.4778,-4.2247,6],['Norwich',52.6309,1.2974,6],['Ipswich',52.0567,1.1482,7],
+    ['Cambridge',52.2053,0.1218,6],['Oxford',51.7520,-1.2577,6],['Reading',51.4543,-0.9781,6],['Luton',51.8787,-0.4200,7],
+    ['Milton Keynes',52.0406,-0.7594,7],['Northampton',52.2405,-0.9027,7],['Peterborough',52.5695,-0.2405,7],['Bedford',52.1364,-0.4667,7],
+    ['Brighton',50.8225,-0.1372,6],['Portsmouth',50.8198,-1.0880,7],['Bournemouth',50.7192,-1.8808,6],['Exeter',50.7184,-3.5339,6],
+    ['York',53.9600,-1.0873,6],['Preston',53.7632,-2.7031,7],['Blackpool',53.8175,-3.0357,7],['Bolton',53.5769,-2.4282,7],
+    ['Stockport',53.4106,-2.1575,7],['Warrington',53.3900,-2.5970,7],['Birkenhead',53.3893,-3.0228,8],['Sunderland',54.9069,-1.3838,7],
+    ['Bradford',53.7960,-1.7594,7],['Huddersfield',53.6458,-1.7850,7],['Doncaster',53.5228,-1.1285,7],['Barnsley',53.5526,-1.4797,8],
+    ['Lincoln',53.2307,-0.5406,7],['Chester',53.1934,-2.8931,7],['Shrewsbury',52.7073,-2.7541,7],['Worcester',52.1936,-2.2216,7],
+    ['Gloucester',51.8642,-2.2382,7],['Cheltenham',51.8994,-2.0783,7],['Swindon',51.5558,-1.7797,7],['Bath',51.3811,-2.3590,7],
+    ['Taunton',51.0150,-3.1030,7],['Truro',50.2632,-5.0510,7],['Penzance',50.1190,-5.5370,8],['Canterbury',51.2802,1.0789,7],
+    ['Dover',51.1279,1.3134,7],['Maidstone',51.2723,0.5280,7],['Tunbridge Wells',51.1324,0.2637,8],['Crawley',51.1092,-0.1871,7],
+    ['Guildford',51.2362,-0.5704,7],['Woking',51.3190,-0.5589,8],['Basingstoke',51.2667,-1.0876,7],['Winchester',51.0598,-1.3101,7],
+    ['Salisbury',51.0688,-1.7945,7],['Andover',51.2110,-1.4930,8],['Newbury',51.4014,-1.3230,7],['Didcot',51.6056,-1.2409,8],
+    ['Banbury',52.0629,-1.3398,7],['Bicester',51.9000,-1.1517,8],['Aylesbury',51.8156,-0.8084,7],['High Wycombe',51.6286,-0.7482,7],
+    ['Maidenhead',51.5189,-0.7195,8],['Slough',51.5105,-0.5950,7],['Windsor',51.4817,-0.6137,8],['Staines',51.4352,-0.5119,8],
+    ['Uxbridge',51.5465,-0.4822,8],['Watford',51.6565,-0.3903,7],['St Albans',51.7550,-0.3360,8],['Hemel Hempstead',51.7530,-0.4480,8],
+    ['Stevenage',51.9020,-0.2020,7],['Hertford',51.7960,-0.0770,8],['Harlow',51.7720,0.0940,8],['Chelmsford',51.7355,0.4685,7],
+    ['Colchester',51.8892,0.9041,7],['Southend',51.5404,0.7117,7],['Basildon',51.5760,0.4880,8],['Hatfield',51.7633,-0.2247,8],
+    ['Welwyn Garden City',51.8019,-0.2043,8],['Hitchin',51.9486,-0.2800,8],['Kettering',52.3980,-0.7270,7],['Wellingborough',52.3020,-0.6930,8],
+    ['Corby',52.4920,-0.7010,8],['Rushden',52.2910,-0.6000,8],['Huntingdon',52.3310,-0.1820,8],['Ely',52.3990,0.2620,8],
+    ['Bury St Edmunds',52.2470,0.7110,8],['King\'s Lynn',52.7517,0.3950,7],['Great Yarmouth',52.6060,1.7290,7],['Lowestoft',52.4760,1.7530,8],
+    ['Thame',51.7480,-0.9780,8],['Marlow',51.5700,-0.7750,8],['Beaconsfield',51.6110,-0.6450,8],['Chesham',51.7050,-0.6120,8],
+    ['Amersham',51.6766,-0.6076,8],['Berkhamsted',51.7600,-0.5650,8],['Tring',51.7940,-0.6610,8],['Princes Risborough',51.7240,-0.8320,8],
+    ['Henley-on-Thames',51.5360,-0.9030,8],['Abingdon',51.6710,-1.2820,8],['Witney',51.7860,-1.4850,8],['Wantage',51.5890,-1.4270,8],
+    ['Farnborough',51.2910,-0.7540,8],['Aldershot',51.2480,-0.7630,8],['Camberley',51.3350,-0.7430,8],['Bracknell',51.4160,-0.7500,8],
+    ['Ascot',51.4060,-0.6770,8],['Egham',51.4310,-0.5480,8],['Leatherhead',51.2960,-0.3290,8],['Epsom',51.3360,-0.2680,8],
+    ['Reigate',51.2380,-0.2060,8],['Horsham',51.0630,-0.3260,8],['Haywards Heath',51.0050,-0.1050,8],['Eastbourne',50.7680,0.2900,7],
+    ['Hastings',50.8550,0.5730,7],['Worthing',50.8140,-0.3710,7],['Chichester',50.8365,-0.7792,7],['Farnham',51.2140,-0.8000,8],
+    ['Alton',51.1490,-0.9750,8],['Petersfield',51.0040,-0.9370,8],['Fareham',50.8550,-1.1860,8],['Gosport',50.7950,-1.1290,8],
+    ['Lymington',50.7580,-1.5440,8],['Romsey',50.9890,-1.4990,8],['Eastleigh',50.9690,-1.3500,8],['Havant',50.8550,-0.9830,8],
+    ['Leamington',52.2920,-1.5360,8],['Warwick',52.2820,-1.5850,8],['Stratford-upon-Avon',52.1920,-1.7080,8],['Redditch',52.3060,-1.9460,8],
+    ['Kidderminster',52.3880,-2.2490,8],['Hereford',52.0565,-2.7160,7],['Abergavenny',51.8240,-3.0190,8],['Cwmbran',51.6540,-3.0210,8],
+    ['Barry',51.3990,-3.2800,8],['Bridgend',51.5070,-3.5770,8],['Port Talbot',51.5920,-3.7800,8],['Llanelli',51.6810,-4.1620,8],
+    ['Carmarthen',51.8570,-4.3120,8],['Aberystwyth',52.4150,-4.0829,7],['Bangor',53.2280,-4.1280,7],['Wrexham',53.0470,-2.9930,7],
+    ['Rhyl',53.3190,-3.4910,8],['Llandudno',53.3240,-3.8270,8],['Holyhead',53.3090,-4.6330,8],['Colwyn Bay',53.2950,-3.7220,8],
+    ['Carlisle',54.8920,-2.9320,6],['Lancaster',54.0470,-2.8010,7],['Kendal',54.3290,-2.7470,8],['Barrow',54.1109,-3.2278,7],
+    ['Workington',54.6430,-3.5450,8],['Whitehaven',54.5490,-3.5890,8],['Dumfries',55.0700,-3.6050,7],['Ayr',55.4580,-4.6290,7],
+    ['Kilmarnock',55.6110,-4.4960,8],['Greenock',55.9480,-4.7610,8],['Stirling',56.1170,-3.9370,7],['Perth',56.3970,-3.4300,7],
+    ['Falkirk',56.0020,-3.7840,8],['Livingston',55.8830,-3.5230,8],['Kirkcaldy',56.1100,-3.1600,8],['Dunfermline',56.0720,-3.4610,8],
+    ['Oban',56.4150,-5.4710,7],['Fort William',56.8200,-5.1050,7],['Stornoway',58.2090,-6.3870,6],['Lerwick',60.1540,-1.1450,6],
+    ['Kirkwall',58.9810,-2.9590,6],['Wick',58.4390,-3.0920,7],['Thurso',58.5940,-3.5220,8],['Elgin',57.6490,-3.3150,7],
+    ['Peterhead',57.5090,-1.7830,8],['Fraserburgh',57.6930,-2.0050,8],['Arbroath',56.5600,-2.5850,8],['Montrose',56.7140,-2.4670,8],
+    ['Darlington',54.5240,-1.5530,7],['Hartlepool',54.6860,-1.2120,8],['Durham',54.7760,-1.5730,7],['Hexham',54.9710,-2.1020,8],
+    ['Berwick',55.7700,-2.0050,7],['Hawick',55.4220,-2.7870,8],['Galashiels',55.6150,-2.8070,8],['Melrose',55.5990,-2.7200,8],
+    ['Scarborough',54.2830,-0.4000,7],['Whitby',54.4860,-0.6140,8],['Harrogate',53.9920,-1.5410,7],['Ripon',54.1360,-1.5240,8],
+    ['Wakefield',53.6830,-1.5060,7],['Halifax',53.7220,-1.8570,8],['Rotherham',53.4300,-1.3570,8],['Chesterfield',53.2350,-1.4250,8],
+    ['Mansfield',53.1440,-1.1990,8],['Newark',53.0760,-0.8100,8],['Grantham',52.9120,-0.6420,8],['Boston',52.9780,-0.0260,8],
+    ['Skegness',53.1430,0.3420,8],['Grimsby',53.5670,-0.0800,7],['Scunthorpe',53.5900,-0.6540,7],['Goole',53.7030,-0.8740,8],
+    ['Crewe',53.1000,-2.4400,8],['Stafford',52.8060,-2.1160,8],['Burton',52.8070,-1.6420,8],['Nuneaton',52.5230,-1.4680,8],
+    ['Rugby',52.3710,-1.2630,8],['Kettering',52.3980,-0.7270,7],['Loughborough',52.7720,-1.2050,8],['Melton Mowbray',52.7660,-0.8860,8],
+    ['Oakham',52.6700,-0.7330,8],['Stamford',52.6510,-0.4800,8],['Wisbech',52.6660,0.1600,8],['March',52.5510,0.0880,8],
+    ['Thetford',52.4140,0.7450,8],['Diss',52.3770,1.1080,8],['Fakenham',52.8300,0.8480,8],['Cromer',52.9310,1.3010,8],
+    ['Clacton',51.7890,1.1560,8],['Harwich',51.9440,1.2840,8],['Felixstowe',51.9640,1.3510,8],['Sudbury',52.0390,0.7310,8],
+    ['Saffron Walden',52.0220,0.2390,8],['Bishop\'s Stortford',51.8720,0.1600,8],['Royston',52.0480,-0.0230,8],['Biggleswade',52.0860,-0.2660,8],
+    ['Leighton Buzzard',51.9160,-0.6620,8],['Dunstable',51.8860,-0.5210,8],['Harrow',51.5800,-0.3420,8],['Enfield',51.6520,-0.0810,8],
+    ['Croydon',51.3720,-0.1000,8],['Kingston',51.4120,-0.3000,8],['Richmond',51.4610,-0.3040,8],['Hounslow',51.4680,-0.3610,8],
+    ['Heathrow',51.4700,-0.4543,8],['Ealing',51.5130,-0.3050,8],['Ilford',51.5580,0.0850,8],['Romford',51.5770,0.1780,8],
+    ['Bromley',51.4030,0.0190,8],['Orpington',51.3740,0.0970,8],['Dartford',51.4460,0.2160,8],['Gravesend',51.4410,0.3710,8],
+    ['Chatham',51.3810,0.5290,8],['Gillingham',51.3890,0.5490,8],['Sittingbourne',51.3410,0.7330,8],['Ashford',51.1460,0.8750,7],
+    ['Folkestone',51.0810,1.1660,7],['Margate',51.3810,1.3860,8],['Ramsgate',51.3350,1.4200,8],['Deal',51.2230,1.4030,8],
+    ['Sevenoaks',51.2720,0.1900,8],['Tonbridge',51.1950,0.2750,8],['East Grinstead',51.1290,-0.0070,8],['Uckfield',50.9710,0.0970,8],
+    ['Lewes',50.8740,0.0090,8],['Newhaven',50.7930,0.0550,8],['Littlehampton',50.8090,-0.5410,8],['Bognor Regis',50.7820,-0.6760,8],
+    ['Isle of Wight',50.6930,-1.3040,6],['Newport IOW',50.7000,-1.2960,8],['Ryde',50.7300,-1.1620,8],['Cowes',50.7630,-1.3000,8],
+    ['Weymouth',50.6090,-2.4570,7],['Dorchester',50.7150,-2.4370,8],['Poole',50.7150,-1.9870,7],['Christchurch',50.7350,-1.7780,8],
+    ['Yeovil',50.9410,-2.6320,8],['Bridgwater',51.1280,-3.0040,8],['Weston-super-Mare',51.3460,-2.9770,7],['Frome',51.2300,-2.3220,8],
+    ['Tiverton',50.9030,-3.4920,8],['Barnstaple',51.0800,-4.0600,7],['Ilfracombe',51.2080,-4.1260,8],['Bideford',51.0170,-4.2080,8],
+    ['Newton Abbot',50.5290,-3.6080,8],['Torquay',50.4619,-3.5253,7],['Paignton',50.4370,-3.5670,8],['Exmouth',50.6200,-3.4140,8],
+    ['Sidmouth',50.6790,-3.2370,8],['Honiton',50.7970,-3.1890,8],['Okehampton',50.7390,-4.0040,8],['Tavistock',50.5500,-4.1440,8],
+    ['St Austell',50.3380,-4.7930,8],['Newquay',50.4150,-5.0730,8],['Falmouth',50.1530,-5.0710,8],['Helston',50.1010,-5.2750,8],
+    ['Cirencester',51.7180,-1.9680,8],['Stroud',51.7450,-2.2160,8],['Tewkesbury',51.9930,-2.1570,8],['Evesham',52.0920,-1.9460,8],
+    ['Malvern',52.1120,-2.3250,8],['Ross-on-Wye',51.9140,-2.5840,8],['Ludlow',52.3680,-2.7180,8],['Bridgnorth',52.5350,-2.4200,8],
+    ['Telford',52.6780,-2.4450,7],['Oswestry',52.8570,-3.0550,8],['Welshpool',52.6600,-3.1470,8],['Newtown',52.5150,-3.3140,8],
+    ['Macclesfield',53.2600,-2.1260,8],['Congleton',53.1630,-2.2110,8],['Northwich',53.2590,-2.5180,8],['Ellesmere Port',53.2790,-2.8970,8],
+    ['Southport',53.6450,-3.0100,8],['St Helens',53.4540,-2.7360,8],['Wigan',53.5450,-2.6310,8],['Burnley',53.7890,-2.2480,8],
+    ['Blackburn',53.7480,-2.4850,7],['Accrington',53.7540,-2.3640,8],['Rochdale',53.6100,-2.1570,8],['Oldham',53.5410,-2.1180,8],
+    ['Bury',53.5930,-2.2980,8],['Ashton',53.4900,-2.1000,8],['Altrincham',53.3840,-2.3490,8],['Sale',53.4250,-2.3240,8],
+    ['Chester-le-Street',54.8540,-1.5740,8],['Bishop Auckland',54.6570,-1.6770,8],['Consett',54.8510,-1.8310,8],['Morpeth',55.1680,-1.6880,8],
+    ['Ashington',55.1810,-1.5690,8],['Blyth',55.1270,-1.5080,8],['Whitley Bay',55.0460,-1.4440,8],['South Shields',54.9950,-1.4300,8],
+    ['Gateshead',54.9550,-1.6030,8],['Washington',54.9000,-1.5200,8],['Dundalk',54.0040,-6.4050,8],['Drogheda',53.7180,-6.3480,8],
+    ['Bray',53.2020,-6.1110,8],['Kilkenny',52.6540,-7.2520,8],['Waterford',52.2593,-7.1100,7],['Limerick',52.6630,-8.6300,6],
+    ['Sligo',54.2700,-8.4710,8],['Letterkenny',54.9540,-7.7340,8],['Coleraine',55.1330,-6.6680,8],['Larne',54.8500,-5.8110,8],
+    ['Bangor NI',54.6610,-5.6650,8],['Lisburn',54.5160,-6.0580,8],['Newry',54.1760,-6.3490,8],['Armagh',54.3480,-6.6560,8],
+    ['Omagh',54.5980,-7.3100,8],['Enniskillen',54.3440,-7.6380,8],['Calais',50.9513,1.8587,7],['Lille',50.6292,3.0573,6],
+    ['Rouen',49.4431,1.0993,7],['Le Havre',49.4944,0.1079,6],['Cherbourg',49.6338,-1.6222,7],['Caen',49.1829,-0.3707,7],
+    ['Brest',48.3905,-4.4860,6],['Rennes',48.1173,-1.6778,6],['Saint-Malo',48.6493,-2.0257,8],['Dieppe',49.9220,1.0770,8],
+    ['Rotterdam',51.9225,4.4792,6],['The Hague',52.0705,4.3007,7],['Antwerp',51.2194,4.4025,6],['Ghent',51.0543,3.7174,7],
+    ['Ostend',51.2300,2.9120,8],['Bruges',51.2093,3.2247,7],['Luxembourg',49.6116,6.1319,7],['Cologne',50.9375,6.9603,6]
+  ];
+  function placeBoxes(map) {
+    const z = map.getZoom(), fs = z < 6 ? 8 : z < 7.5 ? 10 : 12, out = [];
+    for (const [n, lat, lon, minZ] of PLACES) {
+      if (z + 0.15 < minZ) continue;
+      const pt = map.latLngToContainerPoint([lat, lon]);
+      const w = Math.max(22, n.length * fs * 0.50 + 6), h = fs + 5;
+      out.push({ left: pt.x - w / 2, right: pt.x + w / 2, top: pt.y - h * 0.4, bottom: pt.y + h * 0.6, n });
+    }
+    return out;
+  }
+  const boxHit = (x, y, hw, hh, b) => !(x - hw > b.right || x + hw < b.left || y - hh > b.bottom || y + hh < b.top);
   /* ---- drawing ---- */
   const mercY = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
   const latFromMercY = y => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
@@ -496,14 +618,15 @@
     const S = state; if (!S || !S.map || !S.grid || S.tab !== 'wind') return;
     const L = window.L, map = S.map, k = S.wk;
     const gb = L.latLngBounds([[WG.LA0, WG.LO0], [WG.LA1, WG.LO1]]);
+    const op = heatOp(map.getZoom()), heatOpts = { opacity: op, className: 'lw-heat', interactive: false, pane: 'lw-heat' };
     const u1 = fieldImage(S.grid, k, S.mode, true);
-    if (!S.heat) S.heat = L.imageOverlay(u1, gb, { opacity: 0.72, className: 'lw-heat', interactive: false, zIndex: 300 });
-    else S.heat.setUrl(u1);
+    if (!S.heat) S.heat = L.imageOverlay(u1, gb, heatOpts);
+    else { S.heat.setUrl(u1); S.heat.setOpacity(op); }
     if (!map.hasLayer(S.heat)) S.heat.addTo(map);
     if (S.fine) {
       const f = S.fine, fb = L.latLngBounds([[f.LA0, f.LO0], [f.LA1, f.LO1]]), u2 = fieldImage(f, k, S.mode, false);
-      if (!S.heatF) S.heatF = L.imageOverlay(u2, fb, { opacity: 0.72, className: 'lw-heat lw-heat-f', interactive: false, zIndex: 301 });
-      else { S.heatF.setUrl(u2); S.heatF.setBounds(fb); }
+      if (!S.heatF) S.heatF = L.imageOverlay(u2, fb, Object.assign({}, heatOpts, { className: 'lw-heat lw-heat-f' }));
+      else { S.heatF.setUrl(u2); S.heatF.setBounds(fb); S.heatF.setOpacity(op); }
       if (!map.hasLayer(S.heatF)) S.heatF.addTo(map);
     } else if (S.heatF && map.hasLayer(S.heatF)) map.removeLayer(S.heatF);
     drawLabels();
@@ -520,19 +643,34 @@
     const mr = map.getContainer().getBoundingClientRect();
     const pins = [map.latLngToContainerPoint([EGTB.lat, EGTB.lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
     const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup')].map(el => el.getBoundingClientRect());
-    const half = S.mode === 'pres' ? 32 : 24;
-    const blocked = (x, y) => x < half + 2 || y < 12 || x > sz.x - half - 2 || y > sz.y - 14 || pins.some(p => Math.hypot(p.x - x, p.y - y) < 44) ||
-      boxes.some(bb => !(x + mr.left - half > bb.right + 3 || x + mr.left + half < bb.left - 3 || y + mr.top - 9 > bb.bottom + 3 || y + mr.top + 9 < bb.top - 3));
+    const towns = placeBoxes(map);
+    const half0 = S.mode === 'pres' ? 32 : 24, hh = 11;
+    const blocked = (x, y, hw) => x < hw + 2 || y < 12 || x > sz.x - hw - 2 || y > sz.y - 14 ||
+      pins.some(p => Math.hypot(p.x - x, p.y - y) < 52) ||
+      boxes.some(bb => !(x + mr.left - hw > bb.right + 3 || x + mr.left + hw < bb.left - 3 || y + mr.top - hh > bb.bottom + 3 || y + mr.top + hh < bb.top - 3)) ||
+      towns.some(b => boxHit(x, y, hw, hh, b));
+    const taken = [];
     const add = (lat, lon, p) => {
-      const pt = map.latLngToContainerPoint([lat, lon]); if (blocked(pt.x, pt.y)) return;
       if (S.mode === 'pres' && p.msl == null) return;
       if (S.mode !== 'pres' && p.spd == null) return;
       let txt, raw, iw;
-      if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = 44; }
-      else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = 62; }
-      else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = 44; }
-      ms.push(L.marker([lat, lon], { interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({
-        className: 'lw-kt', iconSize: [iw, 18], iconAnchor: [iw / 2, 9],
+      if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = 46; }
+      else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = 64; }
+      else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = 46; }
+      const hw = iw / 2, origin = map.latLngToContainerPoint([lat, lon]);
+      const offs = [[0,0],[0,-16],[0,16],[20,0],[-20,0],[18,-14],[-18,-14],[18,14],[-18,14],
+                    [0,-28],[0,28],[32,0],[-32,0],[26,-22],[-26,-22],[26,22],[-26,22]];
+      let at = null;
+      for (const [dx, dy] of offs) {
+        const x = origin.x + dx, y = origin.y + dy;
+        if (blocked(x, y, hw) || taken.some(t => Math.hypot(t.x - x, t.y - y) < hw + t.hw + 4)) continue;
+        at = [x, y]; break;
+      }
+      if (!at) return;
+      taken.push({ x: at[0], y: at[1], hw });
+      const ll = map.containerPointToLatLng(at);
+      ms.push(L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: 500, icon: L.divIcon({
+        className: 'lw-kt', iconSize: [iw, 20], iconAnchor: [iw / 2, 10],
         html: `<span data-v="${raw}" data-dir="${p.from || ''}" data-lat="${lat}" data-lon="${lon}" data-src="${S.fine ? 'fine' : 'coarse'}">${txt}</span>`
       }) }));
     };
@@ -686,13 +824,18 @@
     const sz = map.getSize(), mr = map.getContainer().getBoundingClientRect();
     const pins = [map.latLngToContainerPoint([EGTB.lat, EGTB.lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
     const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup, #lw-map .lw-kt')].map(el => el.getBoundingClientRect());
+    const towns = placeBoxes(map);
     const z = map.getZoom(), maxLab = z < 6 ? 1 : z < 7.5 ? 2 : 3, minGap = z < 6 ? 100 : 78;
     const free = (x, y) => x > 34 && y > 16 && x < sz.x - 34 && y < sz.y - 16 &&
-      !pins.some(p => Math.hypot(p.x - x, p.y - y) < 48) &&
+      !pins.some(p => Math.hypot(p.x - x, p.y - y) < 52) &&
       !taken.some(p => Math.hypot(p.x - x, p.y - y) < minGap) &&
+      !towns.some(b => boxHit(x, y, 28, 9, b)) &&
       !boxes.some(bb => !(x + mr.left - 30 > bb.right + 4 || x + mr.left + 30 < bb.left - 4 || y + mr.top - 9 > bb.bottom + 3 || y + mr.top + 9 < bb.top - 3));
     lines.forEach(({ level, segs }) => {
-      segs.forEach(seg => layers.push(L.polyline(seg, { color: '#0f172a', weight: 1.55, opacity: 0.78, interactive: false, pane: 'lw-iso' })));
+      segs.forEach(seg => {
+        layers.push(L.polyline(seg, { color: '#fff', weight: 3.6, opacity: 0.9, interactive: false, pane: 'lw-iso' }));
+        layers.push(L.polyline(seg, { color: '#0f172a', weight: 1.7, opacity: 0.92, interactive: false, pane: 'lw-iso' }));
+      });
       let placed = 0;
       for (const seg of segs) {
         if (placed >= maxLab) break;
@@ -981,7 +1124,7 @@
   async function startWind() {
     const S = state; if (!S || !S.map) return;
     S.mode = S.mode || 'wind'; S.lvl = S.lvl || 'sfc';
-    loadCoast().then(() => { if (state && state.tab === 'wind') showCoast(true); });
+    // The Maps tab uses a street map with a clear coastline, so the extra white coastline is not drawn.
     const t = document.getElementById('lw-wind-time');
     let g;
     try { [g] = await Promise.all([loadGrid(S.lvl), loadUkvEnd()]); }
