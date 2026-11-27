@@ -100,3 +100,6 @@
 .fcx-why ul + .fcx-lead { margin-top: 10px; }
 /* keep the Leaflet map below the sticky app header when scrolling (Leaflet panes use z-index 400+) */
 .lw-mapwrap { isolation: isolate; z-index: 0; }
+
+/* Hide the hairline seam between map pictures (tiles) at fractional zoom on the Warnings map */
+.lw-map .leaflet-tile { outline: 1px solid transparent; }

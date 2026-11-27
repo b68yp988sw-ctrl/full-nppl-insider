@@ -578,7 +578,7 @@
     const rand = () => [Math.random() * W, Math.random() * H, 45 + Math.floor(Math.random() * 75)];
     if (!S.parts || S.parts.length !== nPart) S.parts = Array.from({ length: nPart }, rand);
     const step = () => {
-      if (!state || S.tab !== 'wind' || S.mode !== 'wind' || !S.grid) return;
+      if (!state || S.tab !== 'wind' || S.mode !== 'wind' || !S.grid) { S.raf = 0; return; } // free the slot so the lines restart when data arrives
       const k = S.wk;
       ctx.globalCompositeOperation = 'destination-in';
       ctx.fillStyle = 'rgba(0,0,0,0.96)'; // slow fade so trails stay long enough to read as lines
