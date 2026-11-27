@@ -129,6 +129,7 @@
       const onErr = () => { S.tileErr++; if (S.tileErr === 6) msg('Some map pictures did not load. Check your connection and try again.'); };
       const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
       const canvasAttr = 'Base map © Esri, HERE, Garmin, © OpenStreetMap contributors and the GIS user community';
+      map.createPane('lw-flow'); map.getPane('lw-flow').style.zIndex = 430; map.getPane('lw-flow').style.pointerEvents = 'none';
       map.createPane('lw-labels'); map.getPane('lw-labels').style.zIndex = 450; map.getPane('lw-labels').style.pointerEvents = 'none';
       S.base = {
         light: L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19, attribution: canvasAttr }).on('tileerror', onErr),
@@ -372,35 +373,48 @@
   function startLines() {
     const S = state; if (!S || !S.map || S.tab !== 'wind') return;
     const cv = document.getElementById('lw-wind'); if (!cv) return;
-    const wrap = cv.parentElement;
-    const W = wrap.clientWidth, H = wrap.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const map = S.map, L = window.L;
+    const pane = map.getPane('lw-flow');
+    if (pane && cv.parentElement !== pane) pane.appendChild(cv);
+    // Keep the canvas fixed to the screen while it lives in a moving Leaflet pane,
+    // so lines sit under the knot numbers, pins and coastlines.
+    L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0]));
+    const sz = map.getSize(), W = sz.x, H = sz.y, dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
     cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.style.display = 'block';
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const nPart = Math.max(150, Math.min(260, Math.round(W * H / 850)));
-    const rand = () => [Math.random() * W, Math.random() * H, 25 + Math.floor(Math.random() * 55)];
+    // Enough particles to read as flow on the whole-UK view, not so many that a zoomed view looks messy.
+    const nPart = Math.max(260, Math.min(400, Math.round(W * H / 430)));
+    const rand = () => [Math.random() * W, Math.random() * H, 45 + Math.floor(Math.random() * 75)];
     if (!S.parts || S.parts.length !== nPart) S.parts = Array.from({ length: nPart }, rand);
     const step = () => {
       if (!state || S.tab !== 'wind' || !S.grid) return;
       const map = S.map, g = S.grid, k = S.wk;
       ctx.globalCompositeOperation = 'destination-in';
-      ctx.fillStyle = 'rgba(0,0,0,0.91)';
+      ctx.fillStyle = 'rgba(0,0,0,0.96)'; // slow fade so trails stay long enough to read as lines
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-      const px = 0.15 * Math.pow(2, map.getZoom() - 5); // pixels per knot, each frame
-      ctx.lineWidth = 1.25;
+      const z = map.getZoom();
+      const px = 0.22 * Math.pow(2, z - 5); // pixels per knot, each frame
+      const cap = z < 6 ? 3.6 : z < 7.5 ? 2.8 : 2.3;
+      const minStep = z < 6 ? 1.5 : 0.9;
       for (const p of S.parts) {
         const ll = map.containerPointToLatLng([p[0], p[1]]);
         const w = windAt(g, k, ll.lat, ll.lng);
         if (!w || w.spd < 0.4 || p[2]-- <= 0) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; continue; }
         const a = w.from * Math.PI / 180;
         const u = -w.spd * Math.sin(a), v = -w.spd * Math.cos(a); // where the air is going, east and north
-        const cap = 2.6, step = Math.min(cap, Math.hypot(u, v) * px) || 0;
+        const stepLen = Math.max(minStep, Math.min(cap, Math.hypot(u, v) * px)) || 0;
         const len = Math.hypot(u, v) || 1;
-        const nx = p[0] + u / len * step, ny = p[1] - v / len * step;
-        ctx.strokeStyle = 'rgba(255,255,255,' + (0.38 + Math.min(0.4, w.spd / 45)) + ')';
+        const nx = p[0] + u / len * stepLen, ny = p[1] - v / len * stepLen;
+        // Dark outline then a brighter white stroke, so lines stay visible over red or pale colour.
+        ctx.strokeStyle = 'rgba(8,10,24,0.42)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,' + (0.8 + Math.min(0.16, w.spd / 50)) + ')';
+        ctx.lineWidth = 1.95;
         ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
         p[0] = nx; p[1] = ny;
         if (nx < -12 || ny < -12 || nx > W + 12 || ny > H + 12) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; }
