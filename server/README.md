@@ -1,0 +1,53 @@
+# NPPL INSIDER server (Cloudflare Worker) — Met Office warnings + Grok warning summaries
+
+**Status: written and tested offline, NOT deployed.** Nothing here is live.
+
+The app is a static GitHub Pages site, so it cannot keep secret keys. This small Worker does two jobs:
+
+| Path | What it does |
+| --- | --- |
+| `GET /warnings` | Fetches **Met Office Weather Warnings** from the Met Office National Severe Weather Warning Service (NSWWS) API v1.1 on Met Office Weather DataHub and passes them to the app unchanged (GeoJSON, warning shapes as MultiPolygons). Keeps the DataHub key secret. Cached 60 seconds. |
+| `POST /summary/warning` | Grok (xAI API) writes a 1–2 sentence plain-English summary of **one live Met Office warning**. The app sends only the warning ID; the Worker looks the warning up in its own copy of the Met Office data, so nobody can use it as a free chatbot. One summary per warning version, cached and shared by everyone until the warning ends. |
+| `GET /health` | Shows whether the two keys are set (never their values). |
+
+**The go / caution / no-go flying check does not use this server or Grok.** The app works out the rating and writes the summary itself, from fixed rules (`js/fly-check.js`), so it is free and works with only the forecast download. (Christopher's choice, 27 Nov 2026.)
+
+## Why a server is needed for warnings (checked 27 Nov 2026, 10:57 UK time)
+- Met Office public RSS feed `https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/UK` (and `/Region/se` etc.): works without a key, but sends **no `Access-Control-Allow-Origin` header**, so a browser app cannot read it, and it gives text only, **no warning shapes**.
+- NSWWS API v1.1 `https://data.hub.api.metoffice.gov.uk/nswws/v1.1/objects/feed`: does send `Access-Control-Allow-Origin: *`, gives the shapes, levels, types and valid times, **but needs a DataHub API key** (`apikey` header). Putting the key in the app would expose it, so the Worker holds it.
+- NSWWS is **free**: 20,000 requests per day, 200 per second (Weather DataHub pricing page). This Worker uses at most about 2,900 a day (feed + snapshot once a minute when busy).
+
+## Licence rules the app follows (NSWWS Open Licence, Version 1)
+- Shown as "Met Office Weather Warnings" with "© Crown copyright [year], Met Office", the issue time, and a link to https://weather.metoffice.gov.uk/warnings-and-advice/uk-warnings.
+- The disclaimer "Time delays between this app and the metoffice.gov.uk website are possible…" is on the Warnings tab.
+- The official headline and text are shown word for word; the Grok summary is extra, shown beside them and labelled.
+- Delay must average under 5 minutes and never exceed 10: the Worker caches 60 seconds; the app refreshes every 5 minutes while the page is open.
+
+## What Christopher needs to do to switch it on
+1. **Met Office key (free):** sign up at https://datahub.metoffice.gov.uk, subscribe to the free **Warnings (NSWWS)** plan, copy the API key.
+2. **Grok key:** sign in at https://console.x.ai, add a little credit, create an API key.
+3. **Cloudflare (free):** create an account at https://dash.cloudflare.com/sign-up.
+4. On a computer with Node.js, in this `server` folder:
+   ```
+   npx wrangler login
+   npx wrangler secret put METOFFICE_API_KEY
+   npx wrangler secret put XAI_API_KEY
+   npx wrangler deploy
+   ```
+   Optional daily cap on Grok calls: `npx wrangler kv namespace create USAGE`, paste the id into `wrangler.toml` and remove the `#` from that block.
+5. Open the printed `https://nppl-insider-ai.<name>.workers.dev/health` — it should say both keys are set.
+6. In the app: **Settings → Live Met Office warnings and Grok summaries → Server address**, paste the address, Save. (Or put it in `DEFAULT_SERVER` in `js/fly-check.js` so everyone gets it.)
+
+## Grok model and cost (from docs.x.ai, 27 Nov 2026)
+- Endpoint: `POST https://api.x.ai/v1/responses` (Responses API), `Authorization: Bearer <key>`.
+- Model: `grok-4.20-0309-non-reasoning` (alias `grok-4.20-non-reasoning`), set in `wrangler.toml` as `XAI_MODEL`. It is the cheapest text model listed: **$1.25 per million input tokens, $2.50 per million output tokens**. Non-reasoning, so no hidden thinking tokens are billed.
+- One warning summary ≈ 700 input + up to 220 output tokens ≈ **$0.0011–0.0014 ≈ £0.0009–0.0011 (about a tenth of a penny)**, at $1 = £0.763 (26 Nov 2026 rate).
+- Each warning version is summarised **once and shared by every user**, so the cost follows the number of warnings, not users: even 50 warnings a month is about 5p.
+- Limits in the code: 220 output tokens maximum, 10 Grok calls a minute per phone, optional 100 a day hard cap, request body 4 KB maximum, only the app's web address may call it.
+
+## Not verified (needs a real key)
+- The exact NSWWS v1.1 Atom feed layout with a real key. The code follows the Met Office v1.0 docs and an open-source integration that reported (Aug 2026) v1.1 uses the `apikey` header and a `rel="related"` link to the GeoJSON snapshot. Check `/warnings` once after deploying.
+- Whether xAI needs prepaid credit before the first call (likely; check console.x.ai billing).
+
+## Tests
+`node test-worker.mjs` — offline, fake Met Office and xAI replies, no keys, no network.
