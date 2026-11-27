@@ -303,7 +303,8 @@
   const HICO = {
     chev: '<path d="m9 6 6 6-6 6"/>',
     play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
-    theory: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5V5.5"/><path d="M8.5 7.5h6"/>',
+    theory: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    book: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     cards: '<rect x="3" y="7" width="13" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3"/>',
     calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 11.5h.1M12 11.5h.1M15.5 11.5h.1M8.5 15h.1M12 15h.1M15.5 15h.1M8.5 18h.1M12 18h.1"/>',
     radio: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M8 9l9-5"/><circle cx="9" cy="14.5" r="2"/><path d="M14 13h3M14 16h3"/>',
@@ -311,14 +312,18 @@
     circuit: '<rect x="3.5" y="7" width="17" height="10" rx="5"/><path d="m13 4.5 2.5 2.5-2.5 2.5"/>',
     land: '<path d="M3 20h18"/><path d="M4 9.5 6 9l3 3 5.5-1.5L18 5l1.6.5-1.8 6.3L7.3 15 4 11.3z"/>',
     alert: '<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.1"/>',
-    clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="M8.5 10h7M8.5 14h7M8.5 18h4"/>',
+    clip: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
     map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
     runway: '<path d="M9 21 10.5 3h3L15 21z"/><path d="M12 6v2M12 11v2M12 16v2"/>',
-    log: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18"/><path d="M12 8h4M12 12h4"/>',
+    tower: '<path d="M12 2.2v2.3"/><path d="M10.5 2.8h3"/><path d="M7.5 6.2h9l1.8 4.2H5.7z"/><path d="M7.2 8.4h9.6"/><path d="M10 10.4 9 21h6l-1-10.6"/><path d="M6.5 21h11"/>',
+    plane: '<path d="M16 10h4a2 2 0 0 1 0 4h-4l-4 7h-3l2-7h-4l-2 2H5l2-4-2-4h3l2 2h4l-2-7h3z"/>',
+    log: '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4M2 10h4M2 14h4M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     star: '<path d="M12 1 13.7 10.3 23 12 13.7 13.7 12 23 10.3 13.7 1 12 10.3 10.3z"/>',
     cloud: '<path d="M7 18h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.3 9.2 4.5 4.5 0 0 0 7 18z"/><path d="M9 21l1-2M13 21l1-2"/>',
+    weather: '<circle cx="8" cy="7" r="2.6"/><path d="M8 2.4v1.2M4.2 3.4l.9.9M2.8 7h1.2M4.2 10.6l.9-.9"/><path d="M7.8 17.2h9.5a3.3 3.3 0 0 0 .5-6.55A5.1 5.1 0 0 0 8 9.1 3.7 3.7 0 0 0 7.8 17.2z"/><path d="M9.4 19.8l.7-1.7M12.6 20.6l.7-1.7M15.8 19.8l.7-1.7"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="M12 7.2 15.4 16l-3.4-1.6L8.6 16z" fill="currentColor"/>'
   };
   function hsvg(name, cls) {
@@ -383,11 +388,11 @@
     titleEl.textContent = 'NPPL INSIDER';
     btnBack.hidden = true;
     const T = [
-      { go: 'study', icon: 'theory', c: 'violet', t: 'Study', s: 'Theory lessons' },
+      { go: 'study', icon: 'book', c: 'violet', t: 'Study', s: 'Theory lessons' },
       { go: 'exams', icon: 'clip', c: 'rose', t: 'Exams', s: 'Practice tests' },
-      { go: 'airfields', icon: 'runway', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
-      { go: 'plan', icon: 'map', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
-      { go: 'chart', icon: 'compass', c: 'teal', t: 'Chart', s: '1:500,000 map' },
+      { go: 'airfields', icon: 'tower', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
+      { go: 'plan', icon: 'plane', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
+      { go: 'chart', icon: 'map', c: 'teal', t: 'Chart', s: '1:500,000 map' },
       { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' }
     ];
     const tile = (o) => `<button type="button" class="th-tile th-${o.c}" data-go="${o.go}">
@@ -400,14 +405,14 @@
       <nav class="th-grid th-grid-2 th-grid-big" aria-label="Choose what to open">
         ${T.map(tile).join('')}
         <button type="button" class="th-tile th-wide th-sky" data-go="weather">
-          <span class="th-ico" aria-hidden="true">${hsvg('cloud')}</span>
+          <span class="th-ico" aria-hidden="true">${hsvg('weather')}</span>
           <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Rain radar, satellite and wind</span></span>
           <span class="th-wide-chev" aria-hidden="true">›</span>
         </button>
       </nav>
       <div class="th-minirow th-minirow-2">
         <button type="button" class="th-mini th-slate" data-go="settings"><span class="th-mini-ico" aria-hidden="true">${hsvg('gear')}</span><span class="th-mini-t">Settings</span></button>
-        <button type="button" class="th-mini th-slate" data-go="search"><span class="th-mini-ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span><span class="th-mini-t">Search</span></button>
+        <button type="button" class="th-mini th-slate" data-go="search"><span class="th-mini-ico" aria-hidden="true">${hsvg('search')}</span><span class="th-mini-t">Search</span></button>
       </div>
     </div>`;
   }
@@ -1027,7 +1032,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v19-20261126-v3-weather</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v20-20261127-tile-icons</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>
