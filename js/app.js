@@ -1006,15 +1006,8 @@
   }
 
   /* ---------- SETTINGS ---------- */
-  const SPACE_BG_CREDIT = {
-    A: 'A still photograph of the Milky Way over a star-filled night sky. Photo: Philippe Donn (Pexels). Free to use under the Pexels licence. Cropped and slightly darkened so the tiles and text stay readable.',
-    B: 'The same Milky Way photograph as option A, with a soft purple and violet grade in the band. Photo: Philippe Donn (Pexels). Free to use under the Pexels licence. Cropped, darkened and recoloured so the tiles and text stay readable.',
-    C: 'A still photograph of the Milky Way with a stronger purple and magenta core. Photo: Robert Gruszecki (Pexels). Free to use under the Pexels licence. Trees cropped out, then darkened so the tiles and text stay readable.',
-    D: 'A darker, quieter star field with a faint purple and teal band. Photo: Deepak Ramesha (Pexels). Free to use under the Pexels licence. Cropped, darkened and recoloured so the tiles and text stay readable.'
-  };
   function spaceBgCredit() {
-    const k = String((document.body && document.body.dataset.spaceBg) || 'A').toUpperCase();
-    return SPACE_BG_CREDIT[k] || SPACE_BG_CREDIT.A;
+    return 'A still photograph of the Milky Way with a stronger purple and magenta core. Photo: Robert Gruszecki (Pexels). Free to use under the Pexels licence. Trees cropped out, then darkened so the tiles and text stay readable.';
   }
 
   function viewSettings() {
@@ -1043,7 +1036,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v30-20261129-mwopt</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v30-20261129-galaxy-c</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>Background photograph</h3>

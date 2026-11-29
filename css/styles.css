@@ -3149,54 +3149,107 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 
 
 /* ===== Still Milky Way star-field and a small flying logo plane (v30, 29 Nov 2026) =====
-   Four still, sky-only options. Switch by setting data-space-bg="A|B|C|D" on <body>
-   (default A). See assets/img/space-OPTIONS-SOURCE.txt for sources and licences.
-   The plane loops around the Home screen in the background gaps and is hidden on
-   other routes and when the phone reduces motion. */
+   Option C is the background: a still photograph of the Milky Way with a purple
+   and magenta core. See assets/img/space-SOURCE.txt for the source and licence.
+   The plane loops slowly around the Home screen in the background gaps, with
+   navigation lights, strobes and a beacon, and is hidden on other routes and
+   when the phone reduces motion. */
 #app-fx {
   position: fixed; top: 0; bottom: 0; left: 0; right: 0;
   margin: 0 auto; width: 100%; max-width: 480px;
   z-index: -1; pointer-events: none; overflow: hidden;
   background: #050814;
+  perspective: 600px;
 }
 .app-fx-space {
   position: absolute; inset: 0;
   background-color: #050814;
   background-image:
     linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
-    url(../assets/img/space-opt-a.webp);
+    url(../assets/img/space-opt-c.webp);
   background-repeat: no-repeat;
   background-position: center top;
   background-size: cover;
 }
-body[data-space-bg="B"] .app-fx-space,
-body[data-space-bg="b"] .app-fx-space {
-  background-image:
-    linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
-    url(../assets/img/space-opt-b.webp);
-}
-body[data-space-bg="C"] .app-fx-space,
-body[data-space-bg="c"] .app-fx-space {
-  background-image:
-    linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
-    url(../assets/img/space-opt-c.webp);
-}
-body[data-space-bg="D"] .app-fx-space,
-body[data-space-bg="d"] .app-fx-space {
-  background-image:
-    linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
-    url(../assets/img/space-opt-d.webp);
-}
 .app-fx-plane {
   position: absolute;
   top: 0; left: 0;
-  width: 32px; height: auto;
-  opacity: .6;
+  width: 32px;
+  aspect-ratio: 216 / 106;
   transform: translate(-80px, -80px);
   transform-origin: 50% 50%;
+  transform-style: preserve-3d;
   will-change: transform;
-  filter: drop-shadow(0 0 2px rgba(255,255,255,.2));
   visibility: hidden;
+}
+.app-fx-plane img {
+  width: 100%;
+  height: auto;
+  display: block;
+  opacity: .6;
+  filter: drop-shadow(0 0 2px rgba(255,255,255,.2));
+}
+.fx-light {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.fx-nav-red {
+  left: 6.48%;
+  top: 9.43%;
+  background: #ff2a2a;
+  box-shadow: 0 0 3px 1px rgba(255,40,40,.9), 0 0 6px 2px rgba(255,40,40,.4);
+}
+.fx-nav-green {
+  left: 97.22%;
+  top: 62.26%;
+  width: 1.5px;
+  height: 1.5px;
+  background: #22f050;
+  box-shadow: 0 0 3px 1px rgba(40,255,70,.9), 0 0 5px 2px rgba(40,255,70,.4);
+}
+.fx-nav-white {
+  left: 2.31%;
+  top: 75.47%;
+  width: 1.6px;
+  height: 1.6px;
+  background: #f4f7ff;
+  box-shadow: 0 0 3px 1px rgba(240,245,255,.85), 0 0 5px 1px rgba(220,230,255,.35);
+}
+.fx-strobe {
+  width: 2.4px;
+  height: 2.4px;
+  background: #fff;
+  opacity: 0;
+  box-shadow: none;
+  z-index: 2;
+}
+.fx-strobe-near { left: 6.48%; top: 9.43%; }
+.fx-strobe-far {
+  left: 97.22%;
+  top: 62.26%;
+  width: 2px;
+  height: 2px;
+}
+.fx-strobe.is-on {
+  opacity: 1;
+  box-shadow: 0 0 4px 2px rgba(255,255,255,.95), 0 0 9px 3px rgba(255,255,255,.45);
+}
+.fx-beacon {
+  left: 17.13%;
+  top: 50.94%;
+  width: 1.8px;
+  height: 1.8px;
+  background: #ff1a1a;
+  opacity: 0;
+  box-shadow: none;
+}
+.fx-beacon.is-on {
+  opacity: 1;
+  box-shadow: 0 0 4px 1px rgba(255,20,20,.95), 0 0 8px 2px rgba(255,30,30,.5);
 }
 #app > .main { position: relative; z-index: 1; }
 body:not([data-route="home"]) .app-fx-plane { display: none; }

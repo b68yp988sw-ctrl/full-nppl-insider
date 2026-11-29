@@ -1,0 +1,13 @@
+Background photograph
+=====================
+A still, sky-only photograph of the Milky Way with a stronger purple and
+magenta core, used as the app background.
+
+Photo:  Robert Gruszecki, “Milky Way on Clear, Night Sky”
+Source: https://www.pexels.com/photo/18537874/
+Licence: Pexels licence (free to use, including in apps; credit is a courtesy)
+         https://www.pexels.com/license/
+Changes: Trees and horizon cropped out so only the sky remains; darkened;
+         warm brown dust shifted toward magenta and purple. Blue-white stars kept.
+
+File: assets/img/space-opt-c.webp
