@@ -26,6 +26,59 @@
   const Z_MAX = 80;
   const PIXEL_RATIO_CAP = 2;
 
+  const TIP = { x: 4.4, y: 5.15, z: 23.8 };
+
+  /* Body +X nose, +Y up, +Z right. Attitude is yaw about Y by -hdg,
+     then pitch about Z, then roll about the nose-tail axis X. That is
+     Euler order YZX, the equivalent of the usual YXZ order when +Z is
+     forward. Positive bank is a right turn and drops the right wing. */
+  function rotateBodyPoint(p, hdg, pitch, bankR) {
+    const cb = Math.cos(bankR), sb = Math.sin(bankR);
+    const x1 = p.x;
+    const y1 = p.y * cb - p.z * sb;
+    const z1 = p.y * sb + p.z * cb;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x2 = x1 * cp - y1 * sp;
+    const y2 = x1 * sp + y1 * cp;
+    const z2 = z1;
+    const yaw = -hdg;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    return {
+      x: x2 * cy + z2 * sy,
+      y: y2,
+      z: -x2 * sy + z2 * cy
+    };
+  }
+  function wingTipsWorld(s) {
+    const br = (s.bank || 0) * DEG;
+    const pitch = s.pitch || 0;
+    const hdg = s.hdg || 0;
+    return {
+      left: rotateBodyPoint({ x: TIP.x, y: TIP.y, z: -TIP.z }, hdg, pitch, br),
+      right: rotateBodyPoint({ x: TIP.x, y: TIP.y, z: TIP.z }, hdg, pitch, br)
+    };
+  }
+  /* Inside wing = the wing toward the centre of the turn. Positive bank
+     is a right turn, so the right wingtip must sit lower (world Y up). */
+  function bankCheck(s, minBank) {
+    const bank = s.bank || 0;
+    if (Math.abs(bank) < (minBank == null ? 8 : minBank)) return { skip: true };
+    const tips = wingTipsWorld(s);
+    const rightInside = bank > 0;
+    const inside = rightInside ? tips.right : tips.left;
+    const outside = rightInside ? tips.left : tips.right;
+    return {
+      skip: false,
+      ok: inside.y < outside.y - 0.05,
+      bank: bank,
+      inside: rightInside ? 'right' : 'left',
+      insideY: inside.y,
+      outsideY: outside.y,
+      tips: tips
+    };
+  }
+
+
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const glCanvas = document.getElementById('fx-plane-gl');
   const ghostCanvas = document.getElementById('fx-plane-ghost');
@@ -360,16 +413,46 @@
 
   function makeFinTexture(THREE) {
     const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 64;
+    c.width = 256;
+    c.height = 128;
     const g = c.getContext('2d');
-    g.fillStyle = '#c7c8c4';
-    g.fillRect(0, 0, 128, 64);
-    g.fillStyle = '#3a3a3a';
-    g.font = 'bold 28px sans-serif';
+    const grd = g.createLinearGradient(0, 0, 0, 128);
+    grd.addColorStop(0, '#e2e1e6');
+    grd.addColorStop(1, '#c4c3c9');
+    g.clearRect(0, 0, 256, 128);
+    g.fillStyle = '#1a1a1a';
+    g.font = 'bold 48px Helvetica, Arial, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('NPPL', 64, 34);
+    g.fillText('NPPL', 128, 68);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 2;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makePropDiscTex(THREE) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    const grd = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+    grd.addColorStop(0, 'rgba(232,232,228,0.04)');
+    grd.addColorStop(0.18, 'rgba(228,228,224,0.07)');
+    grd.addColorStop(0.48, 'rgba(220,220,214,0.22)');
+    grd.addColorStop(0.82, 'rgba(214,212,206,0.34)');
+    grd.addColorStop(0.94, 'rgba(210,208,202,0.16)');
+    grd.addColorStop(1, 'rgba(210,208,202,0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(128, 128, 128, 0, Math.PI * 2);
+    g.fill();
+    g.translate(128, 128);
+    g.rotate(0.4);
+    g.fillStyle = 'rgba(214,212,204,0.14)';
+    g.beginPath();
+    g.ellipse(0, 0, 120, 16, 0, 0, Math.PI * 2);
+    g.fill();
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     return tex;
@@ -377,18 +460,47 @@
 
   function buildMicrolight(THREE) {
     const root = new THREE.Group();
-    const silver = new THREE.MeshPhongMaterial({ color: 0xd8d9d5, specular: 0x9a9a96, shininess: 52, emissive: 0x2c2c2a, emissiveIntensity: 0.28 });
-    const silverDark = new THREE.MeshPhongMaterial({ color: 0xb0b1ad, specular: 0x666660, shininess: 40, emissive: 0x222220, emissiveIntensity: 0.22 });
-    const silverLite = new THREE.MeshPhongMaterial({ color: 0xe4e5e1, specular: 0xb0b0aa, shininess: 58, emissive: 0x323230, emissiveIntensity: 0.3 });
-    const glass = new THREE.MeshPhongMaterial({ color: 0x14161c, specular: 0x8899aa, shininess: 90, transparent: true, opacity: 0.92 });
-    const rubber = new THREE.MeshPhongMaterial({ color: 0x1a1a1a, specular: 0x222222, shininess: 12 });
-    const strutMat = new THREE.MeshPhongMaterial({ color: 0x8e8f8b, specular: 0x555550, shininess: 30 });
-    const discMat = new THREE.MeshBasicMaterial({
-      color: 0xe8e8e4, transparent: true, opacity: 0.48,
-      side: THREE.DoubleSide, depthWrite: false
+    const silver = new THREE.MeshStandardMaterial({
+      color: 0xe0dfe4, metalness: 0.42, roughness: 0.32, envMapIntensity: 0.9,
+      emissive: 0x2a2a2c, emissiveIntensity: 0.22
     });
-    const finMat = new THREE.MeshPhongMaterial({
-      color: 0xc8c9c5, specular: 0x7a7a78, shininess: 48, map: makeFinTexture(THREE)
+    const silverLite = new THREE.MeshStandardMaterial({
+      color: 0xeeedf2, metalness: 0.4, roughness: 0.28, envMapIntensity: 0.95,
+      emissive: 0x303032, emissiveIntensity: 0.25
+    });
+    const silverDark = new THREE.MeshStandardMaterial({
+      color: 0xc4c3c8, metalness: 0.4, roughness: 0.4, envMapIntensity: 0.8,
+      emissive: 0x1c1c1e, emissiveIntensity: 0.16
+    });
+    const glass = new THREE.MeshStandardMaterial({
+      color: 0x2c3038, metalness: 0.25, roughness: 0.14,
+      transparent: true, opacity: 0.82, envMapIntensity: 0.9,
+      side: THREE.DoubleSide, depthWrite: true
+    });
+    const spatMat = new THREE.MeshStandardMaterial({
+      color: 0x32312e, metalness: 0.48, roughness: 0.4, envMapIntensity: 0.7
+    });
+    const rubber = new THREE.MeshStandardMaterial({
+      color: 0x1a1a1a, metalness: 0.08, roughness: 0.84
+    });
+    const strutMat = new THREE.MeshStandardMaterial({
+      color: 0x9a9a9e, metalness: 0.62, roughness: 0.34
+    });
+    const discMat = new THREE.MeshStandardMaterial({
+      map: makePropDiscTex(THREE),
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.95,
+      metalness: 0.05,
+      roughness: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      envMapIntensity: 0.15
+    });
+    const finMat = new THREE.MeshStandardMaterial({
+      color: 0xd4d3d8, metalness: 0.68, roughness: 0.3,
+      map: makeFinTexture(THREE), envMapIntensity: 1.0,
+      side: THREE.DoubleSide
     });
 
     function add(mesh, parent) {
@@ -398,64 +510,94 @@
       return mesh;
     }
 
-    /* Spinner and cowling at the nose (+X). */
-    add(new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), silverLite)).position.set(11.3, 0.15, 0);
-    const cowl = add(new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.35, 3.2, 12), silver));
-    cowl.rotation.z = Math.PI / 2;
-    cowl.position.set(9.4, 0.1, 0);
-    const intake = add(new THREE.Mesh(new THREE.CircleGeometry(0.55, 10), rubber));
-    intake.rotation.y = Math.PI / 2;
-    intake.position.set(11.95, -0.35, 0);
+    function addLathe(points, segs, mat) {
+      const geo = new THREE.LatheGeometry(points, segs);
+      const mesh = add(new THREE.Mesh(geo, mat));
+      mesh.rotation.z = -Math.PI / 2;
+      return mesh;
+    }
 
-    /* Cabin pod. */
-    const cabin = add(new THREE.Mesh(new THREE.SphereGeometry(2.85, 12, 10), silver));
-    cabin.scale.set(1.55, 1.05, 0.95);
-    cabin.position.set(4.4, 0.35, 0);
-    const belly = add(new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 8), silverDark));
-    belly.scale.set(1.8, 0.7, 0.85);
-    belly.position.set(4.2, -0.7, 0);
+    /* Smooth fuselage: spinner, cowl, cabin barrel, taper, boom. Lathed about the long axis. */
+    const fusePts = [
+      new THREE.Vector2(0.02, 13.55),
+      new THREE.Vector2(0.85, 13.2),
+      new THREE.Vector2(1.12, 12.85),
+      new THREE.Vector2(2.05, 11.6),
+      new THREE.Vector2(2.28, 10.5),
+      new THREE.Vector2(2.35, 9.4),
+      new THREE.Vector2(2.45, 7.6),
+      new THREE.Vector2(2.55, 6.0),
+      new THREE.Vector2(2.50, 4.2),
+      new THREE.Vector2(2.15, 2.2),
+      new THREE.Vector2(1.35, 0.4),
+      new THREE.Vector2(0.72, -2.2),
+      new THREE.Vector2(0.50, -5.5),
+      new THREE.Vector2(0.44, -9.2),
+      new THREE.Vector2(0.42, -12.6),
+      new THREE.Vector2(0.38, -13.6)
+    ];
+    addLathe(fusePts, 20, silver);
 
-    /* Dark cabin windows (both sides + windscreen). */
-    const winL = add(new THREE.Mesh(new THREE.SphereGeometry(1.55, 10, 8), glass));
-    winL.scale.set(1.35, 0.85, 0.42);
-    winL.position.set(4.6, 1.15, 1.55);
-    const winR = add(new THREE.Mesh(new THREE.SphereGeometry(1.55, 10, 8), glass));
-    winR.scale.set(1.35, 0.85, 0.42);
-    winR.position.set(4.6, 1.15, -1.55);
-    const windscreen = add(new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 8), glass));
-    windscreen.scale.set(0.55, 0.9, 1.15);
-    windscreen.position.set(7.15, 1.15, 0);
+    /* Slightly fuller belly under the cabin. */
+    const belly = add(new THREE.Mesh(new THREE.SphereGeometry(2.35, 14, 10), silverDark));
+    belly.scale.set(1.85, 0.62, 0.92);
+    belly.position.set(4.6, -0.85, 0);
 
-    /* Rear taper and tail boom. */
-    const taper = add(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 2.1, 4.2, 10), silver));
-    taper.rotation.z = Math.PI / 2;
-    taper.position.set(0.4, 0.15, 0);
-    const boom = add(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 13.2, 8), silverDark));
-    boom.rotation.z = Math.PI / 2;
-    boom.position.set(-6.4, 0.25, 0);
+    /* Cabin roof fairing that meets the wing. */
+    const roof = add(new THREE.Mesh(new THREE.SphereGeometry(2.2, 14, 10), silver));
+    roof.scale.set(1.7, 0.72, 0.95);
+    roof.position.set(4.5, 1.35, 0);
 
-    /* High wing with a slight dihedral, plus a centre pylon. */
-    const pylon = add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 0.7), silverDark));
-    pylon.position.set(4.2, 2.6, 0);
-    const wingL = add(new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.5, 23.2), silverLite));
-    wingL.position.set(4.0, 4.85, 11.6);
-    wingL.rotation.x = -2.2 * DEG;
-    const wingR = add(new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.5, 23.2), silverLite));
-    wingR.position.set(4.0, 4.85, -11.6);
-    wingR.rotation.x = 2.2 * DEG;
-    const leL = add(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 23.2, 8), silverLite));
-    leL.rotation.x = Math.PI / 2;
-    leL.position.set(7.3, 4.85, 11.6);
-    const leR = add(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 23.2, 8), silverLite));
-    leR.rotation.x = Math.PI / 2;
-    leR.position.set(7.3, 4.85, -11.6);
+    /* Greenhouse canopy: one cabin bubble and a raked windscreen, like the logo. */
+    const canopy = add(new THREE.Mesh(new THREE.SphereGeometry(2.05, 16, 12), glass));
+    canopy.scale.set(1.55, 0.92, 1.02);
+    canopy.position.set(4.7, 1.32, 0);
+    const windscreen = add(new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 12), glass));
+    windscreen.scale.set(0.7, 1.0, 1.12);
+    windscreen.position.set(7.05, 1.32, 0);
+    windscreen.rotation.z = -16 * DEG;
 
-    /* V-struts, fuselage to mid-wing. */
+    /* High wing: airfoil extruded along the span, rounded tips, slight dihedral. */
+    function airfoilShape() {
+      const s = new THREE.Shape();
+      s.moveTo(3.4, 0);
+      s.quadraticCurveTo(1.3, 0.95, -2.15, 0.7);
+      s.quadraticCurveTo(-3.7, 0.08, -3.35, -0.12);
+      s.quadraticCurveTo(-2.15, -0.55, 1.3, -0.48);
+      s.quadraticCurveTo(2.7, -0.16, 3.4, 0);
+      return s;
+    }
+    const wingGeo = new THREE.ExtrudeGeometry(airfoilShape(), {
+      depth: 46.8,
+      steps: 1,
+      bevelEnabled: true,
+      bevelThickness: 0.22,
+      bevelSize: 0.22,
+      bevelSegments: 2,
+      curveSegments: 10
+    });
+    wingGeo.translate(0, 0, -23.4);
+    const wing = add(new THREE.Mesh(wingGeo, silverLite));
+    /* LE of the airfoil is at negative local X; yaw 180° so it points to the nose. */
+    wing.rotation.y = Math.PI;
+    wing.position.set(TIP.x, TIP.y, 0);
+    const tipL = add(new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), silverLite));
+    tipL.scale.set(1.6, 0.7, 1.05);
+    tipL.position.set(TIP.x, TIP.y, -TIP.z + 0.35);
+    const tipR = add(new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), silverLite));
+    tipR.scale.set(1.6, 0.7, 1.05);
+    tipR.position.set(TIP.x, TIP.y, TIP.z - 0.35);
+
+    /* Short pylon from cabin roof to the wing. */
+    const pylon = add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.7, 0.55), silverDark));
+    pylon.position.set(4.3, 3.55, 0);
+
+    /* Single lift strut each side, fuselage to mid-wing. */
     function strut(zSign) {
-      const len = 14.2;
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, len, 5), strutMat);
-      const a = new THREE.Vector3(3.2, 0.2, 1.5 * zSign);
-      const b = new THREE.Vector3(3.6, 4.6, 12.2 * zSign);
+      const a = new THREE.Vector3(3.3, -0.05, 1.55 * zSign);
+      const b = new THREE.Vector3(3.7, TIP.y - 0.35, 12.4 * zSign);
+      const len = a.distanceTo(b);
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, len, 6), strutMat);
       st.position.copy(a).add(b).multiplyScalar(0.5);
       st.lookAt(b);
       st.rotateX(Math.PI / 2);
@@ -464,46 +606,102 @@
     strut(1);
     strut(-1);
 
-    /* Fin, tailplane. */
-    const fin = add(new THREE.Mesh(new THREE.BoxGeometry(3.6, 6.4, 0.45), finMat));
-    fin.position.set(-12.8, 3.2, 0);
-    fin.rotation.z = 8 * DEG;
-    const tail = add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 10.4), silverLite));
-    tail.position.set(-12.6, 0.7, 0);
-
-    /* Tricycle gear. */
-    function wheel(x, y, z) {
-      const tyre = add(new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.32, 6, 10), rubber));
-      tyre.rotation.y = Math.PI / 2;
-      tyre.position.set(x, y, z);
-      const hub = add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.3, 8), silverLite));
-      hub.rotation.z = Math.PI / 2;
-      hub.position.set(x, y, z);
+    /* Fin shaped like the logo: slightly swept leading edge, rounded top. */
+    const finShape = new THREE.Shape();
+    finShape.moveTo(0, 0.15);
+    finShape.lineTo(3.15, 0.15);
+    finShape.lineTo(2.35, 5.85);
+    finShape.quadraticCurveTo(1.55, 6.45, 0.85, 5.7);
+    finShape.lineTo(0.15, 0.9);
+    finShape.closePath();
+    const finGeo = new THREE.ExtrudeGeometry(finShape, {
+      depth: 0.32, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1, curveSegments: 6, steps: 1
+    });
+    finGeo.translate(0, 0, -0.16);
+    const fin = add(new THREE.Mesh(finGeo, silver));
+    fin.position.set(-13.55, 0.2, 0);
+    const decalTex = makeFinTexture(THREE);
+    const decalMat = new THREE.MeshStandardMaterial({
+      map: decalTex, transparent: true, metalness: 0.2, roughness: 0.45,
+      emissive: 0x111111, emissiveIntensity: 0.1, side: THREE.DoubleSide
+    });
+    function decal(z, flip) {
+      const d = add(new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.15), decalMat));
+      d.position.set(-11.7, 3.15, z);
+      if (flip) d.rotation.y = Math.PI;
     }
-    const noseLeg = add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.6, 5), strutMat));
-    noseLeg.position.set(8.2, -1.7, 0);
-    noseLeg.rotation.z = 8 * DEG;
-    wheel(8.35, -3.15, 0);
-    const mlegL = add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.0, 5), strutMat));
-    mlegL.position.set(3.0, -1.6, 1.7);
-    mlegL.rotation.z = -12 * DEG;
-    mlegL.rotation.x = 18 * DEG;
-    wheel(2.7, -3.2, 2.35);
-    const mlegR = add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.0, 5), strutMat));
-    mlegR.position.set(3.0, -1.6, -1.7);
-    mlegR.rotation.z = -12 * DEG;
-    mlegR.rotation.x = -18 * DEG;
-    wheel(2.7, -3.2, -2.35);
+    decal(0.22, false);
+    decal(-0.22, true);
+    /* The logo also carries NPPL on the rear fuselage. */
+    const fuseTex = makeFinTexture(THREE);
+    const fuseMat = new THREE.MeshStandardMaterial({
+      map: fuseTex, transparent: true, metalness: 0.15, roughness: 0.5,
+      emissive: 0x111111, emissiveIntensity: 0.08, side: THREE.DoubleSide
+    });
+    const fuseL = add(new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.9), fuseMat));
+    fuseL.position.set(-3.5, 0.35, 1.15);
+    const fuseR = add(new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.9), fuseMat));
+    fuseR.position.set(-3.5, 0.35, -1.15);
+    fuseR.rotation.y = Math.PI;
 
-    /* Propeller disc + spinner already at the nose. */
-    const prop = add(new THREE.Mesh(new THREE.CircleGeometry(4.3, 24), discMat));
+    /* Tailplane, logo-like rectangular slab with rounded tips. */
+    const tail = add(new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.32, 9.6), silverLite));
+    tail.position.set(-12.35, 0.72, 0);
+    const htL = add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), silverLite));
+    htL.scale.set(2.2, 0.7, 1);
+    htL.position.set(-12.35, 0.72, -4.8);
+    const htR = add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), silverLite));
+    htR.scale.set(2.2, 0.7, 1);
+    htR.position.set(-12.35, 0.72, 4.8);
+
+    /* Tricycle gear with the logo's dark teardrop spats. */
+    function spat(x, y, z, yaw) {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 10), spatMat);
+      body.scale.set(1.55, 0.82, 0.68);
+      body.position.set(0.05, 0.12, 0);
+      grp.add(body);
+      const aft = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.55, 10), spatMat);
+      aft.rotation.z = Math.PI / 2;
+      aft.position.set(-1.15, 0.16, 0);
+      grp.add(aft);
+      const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.2, 6, 12), rubber);
+      tyre.rotation.y = Math.PI / 2;
+      tyre.position.set(0.12, -0.52, 0);
+      grp.add(tyre);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.22, 8), silverDark);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(0.12, -0.52, 0);
+      grp.add(hub);
+      grp.position.set(x, y, z);
+      if (yaw) grp.rotation.y = yaw;
+      root.add(grp);
+      return grp;
+    }
+    const noseLeg = add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.7, 6), strutMat));
+    noseLeg.position.set(8.35, -1.55, 0);
+    noseLeg.rotation.z = 10 * DEG;
+    spat(8.55, -3.05, 0, 0);
+    const mlegL = add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 3.05, 6), strutMat));
+    mlegL.position.set(3.05, -1.55, 1.65);
+    mlegL.rotation.z = -10 * DEG;
+    mlegL.rotation.x = 16 * DEG;
+    spat(2.75, -3.15, 2.35, 0);
+    const mlegR = add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 3.05, 6), strutMat));
+    mlegR.position.set(3.05, -1.55, -1.65);
+    mlegR.rotation.z = -10 * DEG;
+    mlegR.rotation.x = -16 * DEG;
+    spat(2.75, -3.15, -2.35, 0);
+
+    /* Spinner already in the lathe; add a brighter cap and a soft spinning disc. */
+    const spinner = add(new THREE.Mesh(new THREE.SphereGeometry(1.12, 14, 10), silverLite));
+    spinner.scale.set(1.05, 0.92, 0.92);
+    spinner.position.set(12.95, 0.12, 0);
+    const prop = add(new THREE.Mesh(new THREE.CircleGeometry(4.35, 32), discMat));
     prop.rotation.y = Math.PI / 2;
-    prop.position.set(12.15, 0.15, 0);
-    const propRim = add(new THREE.Mesh(new THREE.TorusGeometry(4.25, 0.12, 5, 24), silverLite));
-    propRim.rotation.y = Math.PI / 2;
-    propRim.position.set(12.15, 0.15, 0);
+    prop.position.set(13.15, 0.12, 0);
 
-    /* Navigation lights sit on the real wingtips and tail. */
+    /* Navigation lights on the real wingtips and tail. */
     function glow(color, css, size) {
       const mat = new THREE.SpriteMaterial({
         map: makeGlowTex(THREE, css, color),
@@ -524,22 +722,27 @@
       strobeR: glow('#ffffff', 'rgba(255,255,255,0.95)', 5.2),
       beacon: glow('#ff1a1a', 'rgba(255,20,20,0.95)', 3.4)
     };
-    /* Left wingtip = port = red; right wingtip = starboard = green.
-       Body +Z is the right wing. */
-    /* +Z is the right (starboard) wing: green. -Z is the left (port) wing: red. */
-    lights.red.position.set(4.0, 4.85, -23.6);
-    lights.green.position.set(4.0, 4.85, 23.6);
-    lights.strobeL.position.set(4.0, 5.1, -23.6);
-    lights.strobeR.position.set(4.0, 5.1, 23.6);
-    lights.white.position.set(-14.5, 0.7, 0);
-    lights.beacon.position.set(-12.4, 6.5, 0);
+    /* Left wingtip = port = red (−Z). Right wingtip = starboard = green (+Z). */
+    lights.red.position.set(TIP.x, TIP.y, -TIP.z);
+    lights.green.position.set(TIP.x, TIP.y, TIP.z);
+    lights.strobeL.position.set(TIP.x, TIP.y + 0.25, -TIP.z);
+    lights.strobeR.position.set(TIP.x, TIP.y + 0.25, TIP.z);
+    lights.white.position.set(-13.7, 0.72, 0);
+    lights.beacon.position.set(-11.7, 6.45, 0);
     lights.strobeL.scale.set(0.01, 0.01, 1);
     lights.strobeR.scale.set(0.01, 0.01, 1);
     lights.beacon.scale.set(0.01, 0.01, 1);
 
+    const tipMarkerL = new THREE.Object3D();
+    const tipMarkerR = new THREE.Object3D();
+    tipMarkerL.position.set(TIP.x, TIP.y, -TIP.z);
+    tipMarkerR.position.set(TIP.x, TIP.y, TIP.z);
+    root.add(tipMarkerL);
+    root.add(tipMarkerR);
+
     /* Overall size: about 32 px nose-to-tail in side view. */
-    root.scale.setScalar(0.95);
-    return { root: root, prop: prop, lights: lights };
+    root.scale.setScalar(1.05);
+    return { root: root, prop: prop, lights: lights, tips: { left: tipMarkerL, right: tipMarkerR } };
   }
 
   /* Nested yaw / pitch / bank so each axis stays in body frame. */
@@ -620,9 +823,9 @@
     rig.world.position.set(s.x, H - s.y, s.z || 0);
     rig.yawG.rotation.y = -s.hdg;
     rig.pitchG.rotation.z = s.pitch;
-    /* Positive bank (a turn that increases heading, nose toward the camera
-       when flying right) drops the right wing, +Z. */
-    rig.bankG.rotation.x = -(s.bank * DEG);
+    /* Positive bank is a right turn: roll about the body +X (nose-tail)
+       axis after yaw and pitch, which drops the right (starboard) wing. */
+    rig.bankG.rotation.x = s.bank * DEG;
     if (ac && ac.prop) ac.prop.rotation.x = (t || 0) * 18;
     applyLights(lightsMs);
     renderer.render(scene, camera);
@@ -655,6 +858,7 @@
     }
     if (reduceMotion.matches) return;
     if (!isHome()) return;
+    if (live.studio) return;
     const t0 = performance.now();
     if (!layout.ready) measureLayout();
     if (!live.s) {
@@ -703,6 +907,10 @@
     scene = new THREE.Scene();
     scene.fog = null;
     camera = new THREE.PerspectiveCamera(28, 390 / 844, 50, 2500);
+    scene.add(camera);
+    const camFill = new THREE.DirectionalLight(0xf4f6fa, 0.8);
+    camFill.position.set(0.15, 0.25, 1);
+    camera.add(camFill);
     renderer = new THREE.WebGLRenderer({
       canvas: glCanvas,
       alpha: true,
@@ -713,14 +921,30 @@
     });
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    const hemi = new THREE.HemisphereLight(0xd8e0ee, 0x2a2430, 1.05);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    const hemi = new THREE.HemisphereLight(0xeef1f6, 0x3a3540, 1.05);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff6ea, 1.15);
-    key.position.set(-0.4, 0.8, 1);
+    const key = new THREE.DirectionalLight(0xfff4e6, 1.55);
+    key.position.set(-0.55, 0.85, 1.0);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xc0c8d8, 0.55);
-    fill.position.set(0.6, 0.25, 0.5);
+    const rim = new THREE.DirectionalLight(0xc8d4ee, 0.7);
+    rim.position.set(0.6, 0.35, -0.85);
+    scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xdde3ee, 0.55);
+    fill.position.set(0.8, 0.15, 0.45);
     scene.add(fill);
+    const bounce = new THREE.DirectionalLight(0xd8d4e0, 0.55);
+    bounce.position.set(0.1, -1, 0.35);
+    scene.add(bounce);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envSc = new THREE.Scene();
+    envSc.add(new THREE.HemisphereLight(0xe8eef8, 0x3a3240, 1.2));
+    const envKey = new THREE.DirectionalLight(0xfff0dd, 1.0);
+    envKey.position.set(-1, 2, 1);
+    envSc.add(envKey);
+    scene.environment = pmrem.fromScene(envSc, 0.06).texture;
+    pmrem.dispose();
     ac = buildMicrolight(THREE);
     rig = buildRig(THREE, ac.root);
     scene.add(rig.world);
@@ -776,6 +1000,95 @@
     stateAt: stateAt,
     layout: function () { measureLayout(); return { viewW: layout.viewW, viewH: layout.viewH }; },
     getClock: getClock,
+    wingTipsWorld: wingTipsWorld,
+    bankCheck: bankCheck,
+    rotateBodyPoint: rotateBodyPoint,
+    TIP: TIP,
+    getWingTipsLive: function () {
+      if (!THREE || !ac || !ac.tips) return null;
+      const l = new THREE.Vector3();
+      const r = new THREE.Vector3();
+      ac.tips.left.getWorldPosition(l);
+      ac.tips.right.getWorldPosition(r);
+      return { left: { x: l.x, y: l.y, z: l.z }, right: { x: r.x, y: r.y, z: r.z } };
+    },
+    resetPerf: function () {
+      perf.frames = 0; perf.sum = 0; perf.max = 0; perf.last = 0; perf.samples = [];
+    },
+    studioPose: function (side) {
+      if (!rig || !ac || !camera || !renderer) return { error: 'not ready' };
+      live.studio = true;
+      const W = layout.viewW, H = layout.viewH;
+      const hidden = [];
+      function hide(el) {
+        if (!el) return;
+        hidden.push([el, el.style.visibility]);
+        el.style.visibility = 'hidden';
+      }
+      hide(document.getElementById('app-fx-over'));
+      hide(document.getElementById('main'));
+      document.querySelectorAll('#home-head, header, #app-bar, #tab-bar, nav, .app-tabs, .th-grid, #pwa-install-hint, #splash').forEach(hide);
+      const fx = document.getElementById('app-fx');
+      if (fx) {
+        hidden.push([fx, null, fx.style.backgroundImage, fx.style.background]);
+        fx.style.backgroundImage = 'none';
+        fx.style.background = '#000';
+      }
+      document.body.style.background = '#000';
+      document.documentElement.style.background = '#000';
+      const saved = {
+        scale: ac.root.scale.x,
+        camZ: camera.position.z,
+        camY: camera.position.y,
+        hidden: hidden
+      };
+      window.__fxStudioSaved = saved;
+      ac.root.scale.setScalar(7.2);
+      const fov = camera.fov;
+      const dist = (H / 2) / Math.tan((fov * Math.PI / 180) / 2);
+      rig.world.position.set(W / 2, H / 2 - 4, 0);
+      /* 3/4 view from slightly below, like the logo photograph. */
+      const yaw3q = 28 * DEG;
+      rig.yawG.rotation.y = (side === 'port') ? Math.PI - yaw3q : -yaw3q;
+      rig.pitchG.rotation.z = 4 * DEG;
+      rig.bankG.rotation.x = 0;
+      camera.position.set(W / 2, H / 2 - 140, dist);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(W / 2, H / 2 - 4, 0);
+      camera.updateProjectionMatrix();
+      if (ac.lights) {
+        ['red','green','white','strobeL','strobeR','beacon'].forEach(function (k) {
+          if (ac.lights[k]) ac.lights[k].visible = false;
+        });
+      }
+      renderer.render(scene, camera);
+      return { ok: true, side: side, camZ: camera.position.z };
+    },
+    studioRestore: function () {
+      live.studio = false;
+      if (ac && ac.lights) {
+        ['red','green','white','strobeL','strobeR','beacon'].forEach(function (k) {
+          if (ac.lights[k]) ac.lights[k].visible = true;
+        });
+      }
+      const saved = window.__fxStudioSaved;
+      if (saved && ac) ac.root.scale.setScalar(saved.scale || 1.05);
+      if (saved && saved.hidden) {
+        saved.hidden.forEach(function (item) {
+          const el = item[0];
+          if (!el) return;
+          if (item[1] != null) el.style.visibility = item[1];
+          if (item.length > 2) {
+            if (item[2] != null) el.style.backgroundImage = item[2];
+            if (item[3] != null) el.style.background = item[3];
+          }
+        });
+      }
+      document.body.style.background = '';
+      document.documentElement.style.background = '';
+      fitCamera();
+      return { ok: true };
+    },
     getPerf: function () {
       const n = perf.samples.length || 1;
       const arr = perf.samples.slice().sort(function (a, b) { return a - b; });
