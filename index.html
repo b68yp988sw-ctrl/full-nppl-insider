@@ -99,28 +99,7 @@
   <div id="app">
     <div id="app-fx" aria-hidden="true">
       <div class="app-fx-space"></div>
-      <div class="app-fx-plane">
-        <div class="fx-plane-rig">
-          <div class="fx-face fx-face-stbd">
-            <img src="assets/img/logo-plane.png" alt="" width="216" height="106">
-            <span class="fx-light fx-nav-red"></span>
-            <span class="fx-light fx-nav-green"></span>
-            <span class="fx-light fx-nav-white"></span>
-            <span class="fx-light fx-strobe fx-strobe-near"></span>
-            <span class="fx-light fx-strobe fx-strobe-far"></span>
-            <span class="fx-light fx-beacon"></span>
-          </div>
-          <div class="fx-face fx-face-port">
-            <img src="assets/img/logo-plane-stbd.png" alt="" width="216" height="106">
-            <span class="fx-light fx-nav-red"></span>
-            <span class="fx-light fx-nav-green"></span>
-            <span class="fx-light fx-nav-white"></span>
-            <span class="fx-light fx-strobe fx-strobe-near"></span>
-            <span class="fx-light fx-strobe fx-strobe-far"></span>
-            <span class="fx-light fx-beacon"></span>
-          </div>
-        </div>
-      </div>
+      <canvas id="fx-plane-gl" class="fx-plane-canvas" aria-hidden="true"></canvas>
     </div>
     <!-- Disclaimer gate -->
     <div id="gate" class="gate hidden">
@@ -186,7 +165,9 @@
 
     <!-- Main content -->
     <main id="main" class="main"></main>
-    <div id="app-fx-over" aria-hidden="true"></div>
+    <div id="app-fx-over" aria-hidden="true">
+      <canvas id="fx-plane-ghost" class="fx-plane-canvas fx-plane-ghost" aria-hidden="true"></canvas>
+    </div>
 
     <!-- Bottom nav -->
     <nav class="bottom-nav" id="bottom-nav" aria-label="Main">

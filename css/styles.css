@@ -3177,141 +3177,20 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   background-position: center top;
   background-size: cover;
 }
-.app-fx-plane {
-  position: absolute;
-  top: 0; left: 0;
-  width: 32px;
-  aspect-ratio: 216 / 106;
-  transform: translate3d(-80px, -80px, 0);
-  transform-origin: 50% 50%;
-  transform-style: preserve-3d;
-  will-change: transform;
-  transition: none;
-  visibility: hidden;
-}
-.fx-plane-rig {
+.fx-plane-canvas {
   position: absolute;
   inset: 0;
-  transform-style: preserve-3d;
-  transform-origin: 50% 50%;
-  will-change: transform;
-  transition: none;
-}
-.fx-face {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transition: none;
-}
-/* Lights have their own transform, which can keep a hidden back face visible
-   unless every descendant is also backface-hidden. */
-.fx-face, .fx-face img, .fx-face .fx-light {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.fx-face-stbd { transform: rotateY(0deg); }
-.fx-face-port { transform: rotateY(180deg); }
-.app-fx-plane img,
-.app-fx-plane .fx-light {
-  transition: none;
-}
-.app-fx-plane img {
   width: 100%;
-  height: auto;
+  height: 100%;
   display: block;
-  position: absolute;
-  left: 0; top: 0;
-  opacity: .6;
-  filter: drop-shadow(0 0 2px rgba(255,255,255,.2));
-}
-/* Faint copy above the tiles, so the plane shows through them. */
-#app-fx-over .app-fx-plane img { opacity: .32; }
-#app-fx-over .fx-light { opacity: .7; }
-#app-fx-over .fx-strobe { opacity: 0; }
-#app-fx-over .fx-strobe.is-on { opacity: .7; }
-#app-fx-over .fx-beacon { opacity: 0; }
-#app-fx-over .fx-beacon.is-on { opacity: .7; }
-.fx-light {
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
   pointer-events: none;
+  background: transparent;
 }
-/* Default / starboard (LTR, nose-right): green on the near wing, red on the far tip. */
-.fx-nav-green {
-  left: 6.48%;
-  top: 9.43%;
-  background: #22f050;
-  box-shadow: 0 0 3px 1px rgba(40,255,70,.9), 0 0 5px 2px rgba(40,255,70,.4);
-}
-.fx-nav-red {
-  left: 97.22%;
-  top: 62.26%;
-  width: 1.5px;
-  height: 1.5px;
-  background: #ff2a2a;
-  box-shadow: 0 0 3px 1px rgba(255,40,40,.9), 0 0 6px 2px rgba(255,40,40,.4);
-}
-.fx-nav-white {
-  left: 2.31%;
-  top: 75.47%;
-  width: 1.6px;
-  height: 1.6px;
-  background: #f4f7ff;
-  box-shadow: 0 0 3px 1px rgba(240,245,255,.85), 0 0 5px 1px rgba(220,230,255,.35);
-}
-.fx-strobe {
-  width: 2.4px;
-  height: 2.4px;
-  background: #fff;
-  opacity: 0;
-  box-shadow: none;
-  z-index: 2;
-}
-.fx-strobe-near { left: 6.48%; top: 9.43%; }
-.fx-strobe-far {
-  left: 97.22%;
-  top: 62.26%;
-  width: 2px;
-  height: 2px;
-}
-.fx-strobe.is-on {
-  opacity: 1;
-  box-shadow: 0 0 4px 2px rgba(255,255,255,.95), 0 0 9px 3px rgba(255,255,255,.45);
-}
-.fx-beacon {
-  left: 17.13%;
-  top: 50.94%;
-  width: 1.8px;
-  height: 1.8px;
-  background: #ff1a1a;
-  opacity: 0;
-  box-shadow: none;
-}
-.fx-beacon.is-on {
-  opacity: 1;
-  box-shadow: 0 0 4px 1px rgba(255,20,20,.95), 0 0 8px 2px rgba(255,30,30,.5);
-}
-/* Port face (nose-left artwork): red on the near wing, green on the far tip.
-   White tail and beacon stay at the tail, now on the right of the flipped art. */
-.fx-face-port .fx-nav-red,
-.fx-face-port .fx-strobe-near { left: 93.52%; top: 9.43%; }
-.fx-face-port .fx-nav-green,
-.fx-face-port .fx-strobe-far { left: 2.78%; top: 62.26%; }
-.fx-face-port .fx-nav-white { left: 97.69%; top: 75.47%; }
-.fx-face-port .fx-beacon { left: 82.87%; top: 50.94%; }
-.fx-face-port .fx-nav-red { width: 2px; height: 2px; }
-.fx-face-port .fx-nav-green { width: 1.5px; height: 1.5px; }
-.fx-face-port .fx-strobe-near { width: 2.4px; height: 2.4px; }
-.fx-face-port .fx-strobe-far { width: 2px; height: 2px; }
+.fx-plane-ghost { opacity: .4; }
 #app > .main { position: relative; z-index: 1; }
-body:not([data-route="home"]) .app-fx-plane { display: none; }
+body:not([data-route="home"]) .fx-plane-canvas { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .app-fx-plane { display: none; }
+  .fx-plane-canvas { display: none; }
 }
 /* The old spider-web layer is turned off, including the Home override. */
 #app::after,

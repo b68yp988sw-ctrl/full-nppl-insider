@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v31-20261129-plane-real';
+const CACHE_VERSION = CACHE_PREFIX + 'v32-20261129-plane-3d';
 const SHELL = [
   './',
   './index.html',
@@ -63,6 +63,8 @@ const SHELL = [
   './js/flight-prep-ui.js',
   './js/app.js',
   './js/fx-plane.js',
+  './js/vendor/three/three.module.min.js',
+  './js/vendor/three/three.core.js',
   './js/airfield-hours.js',
   './js/glossary.js',
   './js/airfield-weather.js',
