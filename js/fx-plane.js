@@ -509,65 +509,60 @@
   }
 
   function makeRoomEnvironment(THREE) {
+    /* High-contrast studio: bright zenith, dark ground, a few hard highlight
+       panels so polished metal reads like chrome, with dark lower reflections. */
     const env = new THREE.Scene();
-    env.position.y = -3.5;
-    const geometry = new THREE.BoxGeometry();
-    geometry.deleteAttribute('uv');
-    const roomMaterial = new THREE.MeshStandardMaterial({ side: THREE.BackSide });
-    const boxMaterial = new THREE.MeshStandardMaterial();
-    const mainLight = new THREE.PointLight(0xffffff, 900, 28, 2);
-    mainLight.position.set(0.418, 16.199, 0.300);
-    env.add(mainLight);
-    const room = new THREE.Mesh(geometry, roomMaterial);
-    room.position.set(-0.757, 13.219, 0.717);
-    room.scale.set(31.713, 28.305, 28.591);
-    env.add(room);
-    const boxes = new THREE.InstancedMesh(geometry, boxMaterial, 6);
-    const transform = new THREE.Object3D();
-    const boxPose = [
-      [-10.906, 2.009, 1.846, 0, -0.195, 0, 2.328, 7.905, 4.651],
-      [-5.607, -0.754, -0.758, 0, 0.994, 0, 1.970, 1.534, 3.955],
-      [6.167, 0.857, 7.803, 0, 0.561, 0, 3.927, 6.285, 3.687],
-      [-2.017, 0.018, 6.124, 0, 0.333, 0, 2.002, 4.566, 2.064],
-      [2.291, -0.756, -2.621, 0, -0.286, 0, 1.546, 1.552, 1.496],
-      [-2.193, -0.369, -5.547, 0, 0.516, 0, 3.875, 3.487, 2.986]
-    ];
-    for (let i = 0; i < 6; i++) {
-      const p = boxPose[i];
-      transform.position.set(p[0], p[1], p[2]);
-      transform.rotation.set(p[3], p[4], p[5]);
-      transform.scale.set(p[6], p[7], p[8]);
-      transform.updateMatrix();
-      boxes.setMatrixAt(i, transform.matrix);
+    const domeGeo = new THREE.SphereGeometry(30, 32, 16);
+    const cols = new Float32Array(domeGeo.attributes.position.count * 3);
+    const pos = domeGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i) / 30;
+      let r, g, b;
+      if (y > 0.15) {
+        const t = Math.min(1, (y - 0.15) / 0.85);
+        r = 0.62 + 0.38 * t;
+        g = 0.66 + 0.34 * t;
+        b = 0.72 + 0.28 * t;
+      } else if (y > -0.15) {
+        const t = (y + 0.15) / 0.30;
+        r = 0.16 + 0.46 * t;
+        g = 0.16 + 0.50 * t;
+        b = 0.18 + 0.54 * t;
+      } else {
+        const t = Math.max(0, (y + 1) / 0.85);
+        r = 0.03 + 0.08 * t;
+        g = 0.03 + 0.08 * t;
+        b = 0.035 + 0.09 * t;
+      }
+      cols[i * 3] = r; cols[i * 3 + 1] = g; cols[i * 3 + 2] = b;
     }
-    env.add(boxes);
-    function area(intensity) {
-      return new THREE.MeshLambertMaterial({
-        color: 0x000000, emissive: 0xffffff, emissiveIntensity: intensity
-      });
-    }
-    const lights = [
-      [-16.116, 14.37, 8.208, 0.1, 2.428, 2.739, 50],
-      [-16.109, 18.021, -8.207, 0.1, 2.425, 2.751, 50],
-      [14.904, 12.198, -1.832, 0.15, 4.265, 6.331, 17],
-      [-0.462, 8.89, 14.520, 4.38, 5.441, 0.088, 43],
-      [3.235, 11.486, -12.541, 2.5, 2.0, 0.1, 20],
-      [0.0, 20.0, 0.0, 1.0, 0.1, 1.0, 100]
-    ];
-    for (let i = 0; i < lights.length; i++) {
-      const p = lights[i];
-      const m = new THREE.Mesh(geometry, area(p[6]));
-      m.position.set(p[0], p[1], p[2]);
-      m.scale.set(p[3], p[4], p[5]);
+    domeGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    const dome = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({
+      side: THREE.BackSide, vertexColors: true, depthWrite: false
+    }));
+    env.add(dome);
+    const panel = new THREE.PlaneGeometry(1, 1);
+    function lightPanel(x, y, z, w, h, rx, ry, intensity) {
+      const m = new THREE.Mesh(panel, new THREE.MeshBasicMaterial({
+        color: new THREE.Color().setScalar(intensity), side: THREE.DoubleSide
+      }));
+      m.position.set(x, y, z);
+      m.scale.set(w, h, 1);
+      m.rotation.set(rx, ry, 0);
       env.add(m);
     }
+    /* Softboxes for tight chrome highlights */
+    lightPanel(-8, 12, 6, 7, 3, -0.6, 0.4, 6.5);
+    lightPanel(9, 10, -4, 5, 2.4, -0.4, -0.5, 4.0);
+    lightPanel(0, 16, 0, 8, 2, 1.2, 0, 8.0);
+    lightPanel(-4, 3, 12, 3, 6, 0, 0, 2.2);
     return env;
   }
 
 
   function loadAircraft(THREE, GLTFLoader) {
     const root = new THREE.Group();
-    const url = new URL('assets/models/c42-ikarus.glb?v=v36-20261129-plane-c42', document.baseURI).href;
+    const url = new URL('assets/models/c42-ikarus.glb?v=v36-20261129-plane-c42-r2', document.baseURI).href;
     const loader = new GLTFLoader();
     return loader.loadAsync(url).then(function (gltf) {
       const model = gltf.scene;
@@ -580,11 +575,47 @@
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           mats.forEach(function (m) {
             if (!m) return;
-            if (m.name === 'PolishedMetal' || m.name === 'SpatMetal') {
-              m.color.set('#c2c5cb');
+            const n = m.name || '';
+            if (n === 'PolishedMetal' || n === 'SpatMetal') {
+              m.color.set('#c8ccd2');
               m.metalness = 1;
-              m.roughness = Math.min(m.roughness != null ? m.roughness : 0.2, 0.22);
-              m.envMapIntensity = 1.4;
+              m.roughness = 0.18;
+              m.envMapIntensity = 2.15;
+              m.needsUpdate = true;
+            } else if (n === 'Glass') {
+              m.color.set('#070c12');
+              m.transparent = true;
+              m.opacity = 0.32;
+              m.metalness = 0.08;
+              m.roughness = 0.06;
+              m.depthWrite = false;
+              m.side = THREE.DoubleSide;
+              m.envMapIntensity = 2.4;
+              m.needsUpdate = true;
+            } else if (n === 'Frame') {
+              m.color.set('#d0d3d8');
+              m.metalness = 1;
+              m.roughness = 0.22;
+              m.envMapIntensity = 1.8;
+              m.needsUpdate = true;
+            } else if (n.indexOf('NPPL') !== -1) {
+              m.transparent = true;
+              m.alphaTest = 0.4;
+              m.depthWrite = true;
+              m.side = THREE.DoubleSide;
+              m.needsUpdate = true;
+            } else if (n === 'PropDisc') {
+              m.transparent = true;
+              m.depthWrite = false;
+              m.opacity = 0.11;
+              m.metalness = 0;
+              m.roughness = 0.8;
+              m.envMapIntensity = 0.04;
+              m.needsUpdate = true;
+            } else if (n === 'PropBlade') {
+              m.transparent = true;
+              m.depthWrite = false;
+              m.opacity = 0.22;
               m.needsUpdate = true;
             }
           });
@@ -592,28 +623,30 @@
       });
       root.add(model);
 
-      let prop = glbProp;
-      if (!prop) {
-        const discMat = new THREE.MeshStandardMaterial({
-          map: makePropDiscTex(THREE),
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.7,
-          metalness: 0.05,
-          roughness: 0.6,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-          envMapIntensity: 0.08
-        });
-        prop = new THREE.Mesh(new THREE.CircleGeometry(0.86, 32), discMat);
+      const discMat = new THREE.MeshStandardMaterial({
+        map: makePropDiscTex(THREE),
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.22,
+        metalness: 0.0,
+        roughness: 0.7,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        envMapIntensity: 0.04
+      });
+      let prop;
+      if (glbProp) {
+        /* Keep the official 1.72 m disc, but swap in a faint motion-blur texture. */
+        prop = glbProp;
+        prop.material = discMat;
+        if (prop.scale) {
+          /* Disc mesh is already 0.86 m radius; do not enlarge it. */
+        }
+      } else {
+        prop = new THREE.Mesh(new THREE.CircleGeometry(0.86, 48), discMat);
         prop.rotation.y = Math.PI / 2;
         prop.position.set(LIGHT_POS.prop.x, LIGHT_POS.prop.y, LIGHT_POS.prop.z);
         root.add(prop);
-      } else if (prop.material) {
-        prop.material.transparent = true;
-        prop.material.depthWrite = false;
-        if (prop.material.opacity == null || prop.material.opacity > 0.7) prop.material.opacity = 0.55;
-        prop.material.needsUpdate = true;
       }
 
       function glow(color, css, size) {
@@ -823,7 +856,7 @@
     scene.fog = null;
     camera = new THREE.PerspectiveCamera(28, 390 / 844, 50, 2500);
     scene.add(camera);
-    const camFill = new THREE.DirectionalLight(0xf4f6fa, 0.8);
+    const camFill = new THREE.DirectionalLight(0xf4f6fa, 0.35);
     camFill.position.set(0.15, 0.25, 1);
     camera.add(camFill);
     renderer = new THREE.WebGLRenderer({
@@ -837,8 +870,8 @@
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    const hemi = new THREE.HemisphereLight(0xf0f3f8, 0x3a3540, 0.55);
+    renderer.toneMappingExposure = 1.12;
+    const hemi = new THREE.HemisphereLight(0xf2f5fa, 0x16141c, 0.42);
     scene.add(hemi);
     const key = new THREE.DirectionalLight(0xfff4e8, 1.15);
     key.position.set(-0.55, 0.85, 1.0);
@@ -849,7 +882,7 @@
     const fill = new THREE.DirectionalLight(0xdde3ee, 0.35);
     fill.position.set(0.8, 0.15, 0.45);
     scene.add(fill);
-    const bounce = new THREE.DirectionalLight(0xd8d4e0, 0.3);
+    const bounce = new THREE.DirectionalLight(0x2a2830, 0.08);
     bounce.position.set(0.1, -1, 0.35);
     scene.add(bounce);
     const pmrem = new THREE.PMREMGenerator(renderer);
