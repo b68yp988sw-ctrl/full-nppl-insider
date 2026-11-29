@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v30-20261129-galaxy-c';
+const CACHE_VERSION = CACHE_PREFIX + 'v31-20261129-plane-natural';
 const SHELL = [
   './',
   './index.html',
@@ -25,6 +25,7 @@ const SHELL = [
   './assets/img/web.svg',
   './assets/img/space-opt-c.webp',
   './assets/img/logo-plane.png',
+  './assets/img/logo-plane-stbd.png',
   './assets/img/c42/ext-elec.svg',
   './assets/img/c42/ext-prop.svg',
   './assets/img/c42/ext-fuel.svg',

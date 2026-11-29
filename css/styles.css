@@ -3148,17 +3148,23 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 
 
 
-/* ===== Still Milky Way star-field and a small flying logo plane (v30, 29 Nov 2026) =====
+/* ===== Still Milky Way star-field and a small flying logo plane (v31, 29 Nov 2026) =====
    Option C is the background: a still photograph of the Milky Way with a purple
    and magenta core. See assets/img/space-SOURCE.txt for the source and licence.
-   The plane loops slowly around the Home screen in the background gaps, with
-   navigation lights, strobes and a beacon, and is hidden on other routes and
-   when the phone reduces motion. */
+   The plane makes slow, mostly-level passes with shallow climbs and descents,
+   wraps around after leaving the screen, and is faintly visible through the
+   Home tiles. It is hidden on other routes and when the phone reduces motion. */
 #app-fx {
   position: fixed; top: 0; bottom: 0; left: 0; right: 0;
   margin: 0 auto; width: 100%; max-width: 480px;
   z-index: -1; pointer-events: none; overflow: hidden;
   background: #050814;
+  perspective: 600px;
+}
+#app-fx-over {
+  position: fixed; top: 0; bottom: 0; left: 0; right: 0;
+  margin: 0 auto; width: 100%; max-width: 480px;
+  z-index: 6; pointer-events: none; overflow: hidden;
   perspective: 600px;
 }
 .app-fx-space {
@@ -3179,16 +3185,30 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   transform: translate(-80px, -80px);
   transform-origin: 50% 50%;
   transform-style: preserve-3d;
-  will-change: transform;
+  will-change: transform, opacity;
   visibility: hidden;
 }
 .app-fx-plane img {
   width: 100%;
   height: auto;
   display: block;
-  opacity: .6;
+  position: absolute;
+  left: 0; top: 0;
+  opacity: 0;
   filter: drop-shadow(0 0 2px rgba(255,255,255,.2));
 }
+.app-fx-plane.is-port .fx-plane-port,
+.app-fx-plane.is-stbd .fx-plane-stbd { opacity: .6; }
+.app-fx-plane.is-port .fx-plane-stbd,
+.app-fx-plane.is-stbd .fx-plane-port { opacity: 0; }
+/* Faint copy above the tiles, so the plane shows through them. */
+#app-fx-over .app-fx-plane.is-port .fx-plane-port,
+#app-fx-over .app-fx-plane.is-stbd .fx-plane-stbd { opacity: .32; }
+#app-fx-over .fx-light { opacity: .7; }
+#app-fx-over .fx-strobe { opacity: 0; }
+#app-fx-over .fx-strobe.is-on { opacity: .7; }
+#app-fx-over .fx-beacon { opacity: 0; }
+#app-fx-over .fx-beacon.is-on { opacity: .7; }
 .fx-light {
   position: absolute;
   width: 2px;
@@ -3251,6 +3271,17 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   opacity: 1;
   box-shadow: 0 0 4px 1px rgba(255,20,20,.95), 0 0 8px 2px rgba(255,30,30,.5);
 }
+/* Starboard view: the artwork is already nose-left, so light positions are mirrored. */
+.app-fx-plane.is-stbd .fx-nav-red,
+.app-fx-plane.is-stbd .fx-strobe-far { left: 2.78%; top: 62.26%; }
+.app-fx-plane.is-stbd .fx-nav-green,
+.app-fx-plane.is-stbd .fx-strobe-near { left: 93.52%; top: 9.43%; }
+.app-fx-plane.is-stbd .fx-nav-white { left: 97.69%; top: 75.47%; }
+.app-fx-plane.is-stbd .fx-beacon { left: 82.87%; top: 50.94%; }
+.app-fx-plane.is-stbd .fx-nav-red { width: 1.5px; height: 1.5px; }
+.app-fx-plane.is-stbd .fx-nav-green { width: 2px; height: 2px; }
+.app-fx-plane.is-stbd .fx-strobe-far { width: 2px; height: 2px; }
+.app-fx-plane.is-stbd .fx-strobe-near { width: 2.4px; height: 2.4px; }
 #app > .main { position: relative; z-index: 1; }
 body:not([data-route="home"]) .app-fx-plane { display: none; }
 @media (prefers-reduced-motion: reduce) {
