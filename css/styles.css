@@ -3148,26 +3148,44 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 
 
 
-/* ===== Still deep-space photograph and a small flying logo plane (v30, 29 Nov 2026) =====
-   Replaces the gold/red Milky Way background. Tiles, colours and text are unchanged.
-   The photograph is ESA/Hubble potw2526a, graded to silver and purple on true black
-   (see Settings credits). The plane loops around the Home screen in the background
-   gaps and is hidden on other routes and when the phone reduces motion. */
+/* ===== Still Milky Way star-field and a small flying logo plane (v30, 29 Nov 2026) =====
+   Four still, sky-only options. Switch by setting data-space-bg="A|B|C|D" on <body>
+   (default A). See assets/img/space-OPTIONS-SOURCE.txt for sources and licences.
+   The plane loops around the Home screen in the background gaps and is hidden on
+   other routes and when the phone reduces motion. */
 #app-fx {
   position: fixed; top: 0; bottom: 0; left: 0; right: 0;
   margin: 0 auto; width: 100%; max-width: 480px;
   z-index: -1; pointer-events: none; overflow: hidden;
-  background: #05050a;
+  background: #050814;
 }
 .app-fx-space {
   position: absolute; inset: 0;
-  background-color: #05050a;
+  background-color: #050814;
   background-image:
-    linear-gradient(180deg, rgba(0,0,0,.46) 0%, rgba(0,0,0,.30) 40%, rgba(0,0,0,.52) 100%),
-    url(../assets/img/space-deep.webp);
+    linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
+    url(../assets/img/space-opt-a.webp);
   background-repeat: no-repeat;
   background-position: center top;
   background-size: cover;
+}
+body[data-space-bg="B"] .app-fx-space,
+body[data-space-bg="b"] .app-fx-space {
+  background-image:
+    linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
+    url(../assets/img/space-opt-b.webp);
+}
+body[data-space-bg="C"] .app-fx-space,
+body[data-space-bg="c"] .app-fx-space {
+  background-image:
+    linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
+    url(../assets/img/space-opt-c.webp);
+}
+body[data-space-bg="D"] .app-fx-space,
+body[data-space-bg="d"] .app-fx-space {
+  background-image:
+    linear-gradient(180deg, rgba(2,6,16,.38) 0%, rgba(2,6,16,.18) 40%, rgba(2,6,16,.44) 100%),
+    url(../assets/img/space-opt-d.webp);
 }
 .app-fx-plane {
   position: absolute;

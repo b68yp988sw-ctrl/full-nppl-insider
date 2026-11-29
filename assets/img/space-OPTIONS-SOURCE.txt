@@ -1,0 +1,34 @@
+Background photographs (four options)
+=====================================
+Switch by setting data-space-bg="A", "B", "C" or "D" on the <body>
+tag in index.html (the default is A). All four are still, sky-only
+crops with no land, darkened so the tiles and text stay readable.
+
+Option A — closest to a classic night-sky Milky Way
+  Photo:  Philippe Donn, “Milky Way Illustration”, Punta Ballena, Uruguay
+  Source: https://www.pexels.com/photo/1169754/
+  Licence: Pexels licence (free to use, including in apps; credit is a courtesy)
+           https://www.pexels.com/license/
+  Changes: Cropped to a portrait slice, cooled slightly toward a bluish-white
+           band on a deep navy-black sky, and darkened for readability.
+
+Option B — the same photograph, with soft purple and violet in the band
+  Photo, source and licence: as option A (Philippe Donn / Pexels).
+  Changes: As A, plus a soft purple and violet grade applied to the
+           Milky Way band. Stars stay white and blue.
+
+Option C — stronger purple and magenta galactic core
+  Photo:  Robert Gruszecki, “Milky Way on Clear, Night Sky”
+  Source: https://www.pexels.com/photo/18537874/
+  Licence: Pexels licence (free to use, including in apps; credit is a courtesy)
+           https://www.pexels.com/license/
+  Changes: Trees and horizon cropped out so only the sky remains; darkened;
+           warm brown dust shifted toward magenta and purple. Blue-white stars kept.
+
+Option D — darker, quieter field with a faint purple and teal band
+  Photo:  Deepak Ramesha, “Stars in the Sky”
+  Source: https://www.pexels.com/photo/18090109/
+  Licence: Pexels licence (free to use, including in apps; credit is a courtesy)
+           https://www.pexels.com/license/
+  Changes: Cropped to portrait, darkened, and the brown dust in the band
+           recoloured toward faint purple and teal.
