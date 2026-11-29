@@ -1,541 +1,522 @@
-/* Wandering flight for the small logo plane on the Home screen.
-   A continuous autopilot steers toward waypoints around the screen at a
-   steady 30 px/s, with wide coordinated turns, a visible wing-dip bank,
-   and gentle climbs and descents. It sometimes crosses the whole screen
-   and sometimes leaves one edge and comes back from another (within 3 s).
-   Left-to-right shows the starboard side (green nearer, red far).
-   Right-to-left shows the port side (red nearer, green far).
-   When the heading crosses vertical, the artwork cross-fades.
-   A faint copy is drawn above the tiles so the plane shows through them.
-   Hidden on other routes and when the phone is set to reduce motion.
-
-   Set document.documentElement.dataset.fxPlaneT to a time in seconds
-   to freeze / seek the flight for screenshots. Set dataset.fxLightsT
-   to a time in milliseconds to freeze the lights. Set dataset.fxHold
-   to "1" to keep the current transform. */
+/* Home background light aircraft. Real-flight motion:
+   heading (yaw) is independent of climb angle. A 180° turn is a banked
+   yaw at nearly constant height, not a 2D loop. Climbs and descents use
+   a shallow 4–6° flight-path angle and a 5–10° pitch attitude. */
 (function () {
   const SPEED = 30;
-  const MAX_PATH_ANGLE = 12 * Math.PI / 180;
-  const MAX_TURN = 30 * Math.PI / 180; /* rad/s, turn radius about 57 px */
-  const MAX_BANK = 28; /* visible bank, degrees */
-  const BANK_TAU = 0.26;
-  const SWAP_DUR = 0.24;
-  const Y_PAD = 64;
+  const CLIMB_PATH = 5 * Math.PI / 180;
+  const CLIMB_PITCH = 8 * Math.PI / 180;
+  const DESC_PITCH = 4 * Math.PI / 180;
+  const GAMMA_RATE = 3.5 * Math.PI / 180;
+  const PITCH_TAU = 0.42;
+  const LEVEL_OFF_Y = 16;
+  const MAX_TURN = 28 * Math.PI / 180;
+  const MAX_BANK = 26;
+  const BANK_TAU = 0.28;
+  const Y_PAD = 70;
   const OFF = 36;
   const STROBE_PERIOD = 1200;
+  const STROBE_FLASH = 70;
+  const STROBE_GAP = 90;
   const BEACON_PERIOD = 1000;
+  const BEACON_ON = 180;
   const SEED = 20261129;
   const STEP = 1 / 60;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const DEG = Math.PI / 180;
 
-  /* Cached layout — never read from the DOM inside a frame tick. */
-  let viewW = 390;
-  let viewH = 844;
-  let planeEl = null;
-  let ghostEl = null;
-  let live = null;
-  let clock = 0;
-  let lastNow = null;
-  let lastHidden = false;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const rear = document.querySelector('#app-fx .app-fx-plane');
+  if (!rear) return;
+  const overRoot = document.getElementById('app-fx-over');
+
+  const layout = { viewW: 390, viewH: 844, ready: false };
+
+  function mulberry32(a) {
+    return function () {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
 
   function wrapPi(a) {
-    while (a > Math.PI) a -= Math.PI * 2;
-    while (a < -Math.PI) a += Math.PI * 2;
+    while (a > Math.PI) a -= 2 * Math.PI;
+    while (a < -Math.PI) a += 2 * Math.PI;
     return a;
   }
 
-  function clamp(v, lo, hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
+  function shortest(from, to) {
+    return wrapPi(to - from);
   }
 
-  function lerp(a, b, t) { return a + (b - a) * t; }
-
-  function pathAngleFromHorizontal(tx, ty) {
-    if (tx === 0 && ty === 0) return 0;
-    const h = Math.atan2(ty, tx);
-    return Math.min(Math.abs(h), Math.abs(Math.abs(h) - Math.PI));
+  function clamp(v, a, b) {
+    return v < a ? a : v > b ? b : v;
   }
 
-  function rngNext(s) {
-    let a = (s.rng + 0x6D2B79F5) | 0;
-    s.rng = a;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  /* 1 when flying left or right, 0 when the nose points at the camera.
+     Climbs pause through the apex of a 180 so the path does not go vertical. */
+  function sideFactor(hdg) {
+    const a = Math.abs(Math.cos(hdg));
+    return clamp((a - 0.40) / 0.45, 0, 1);
   }
 
-  function cacheLayout() {
-    const fx = document.getElementById('app-fx');
-    if (!fx) return;
-    const w = fx.clientWidth;
-    const h = fx.clientHeight;
-    if (w > 0) viewW = w;
-    if (h > 0) viewH = h;
+  function approach(cur, target, rate, dt) {
+    const d = target - cur;
+    const step = rate * dt;
+    if (Math.abs(d) <= step) return target;
+    return cur + Math.sign(d) * step;
+  }
+
+  function expSmooth(cur, target, tau, dt) {
+    const a = 1 - Math.exp(-dt / tau);
+    return cur + (target - cur) * a;
   }
 
   function yMin() { return Y_PAD; }
-  function yMax() { return Math.max(Y_PAD + 40, viewH - Y_PAD); }
+  function yMax() { return layout.viewH - Y_PAD; }
 
-  function initialState() {
-    const W = viewW, H = viewH;
-    const s = {
-      t: 0,
+  function measureLayout() {
+    const w = document.documentElement.clientWidth;
+    const h = document.documentElement.clientHeight;
+    if (w > 0 && h > 0) {
+      layout.viewW = w;
+      layout.viewH = h;
+      layout.ready = true;
+    }
+    return layout;
+  }
+
+  function strobeOn(ms) {
+    const t = ms % STROBE_PERIOD;
+    return (t < STROBE_FLASH) || (t >= STROBE_FLASH + STROBE_GAP && t < 2 * STROBE_FLASH + STROBE_GAP);
+  }
+  function beaconOn(ms) {
+    return ((ms + 380) % BEACON_PERIOD) < BEACON_ON;
+  }
+
+  function goingLeft(hdg) {
+    return Math.cos(hdg) < 0;
+  }
+
+  function climbAngleDeg(gamma) {
+    return gamma * 180 / Math.PI;
+  }
+
+  /* Desired flight-path angle toward a height target, with a gradual level-off. */
+  function desiredGamma(y, yTarget, yLo, yHi) {
+    let dy = yTarget - y;
+    if (y <= yLo + 8 && dy < 0) dy = 0;
+    if (y >= yHi - 8 && dy > 0) dy = 0;
+    const dist = Math.abs(dy);
+    if (dist < 2) return 0;
+    const sign = dy < 0 ? 1 : -1;
+    if (dist < LEVEL_OFF_Y) return sign * CLIMB_PATH * (dist / LEVEL_OFF_Y);
+    return sign * CLIMB_PATH;
+  }
+
+  function desiredPitch(gamma) {
+    if (gamma > 0.2 * DEG) {
+      const k = clamp(gamma / CLIMB_PATH, 0, 1);
+      return k * CLIMB_PITCH;
+    }
+    if (gamma < -0.2 * DEG) {
+      const k = clamp(-gamma / CLIMB_PATH, 0, 1);
+      return -k * DESC_PITCH;
+    }
+    return 0;
+  }
+
+  function freshState(W, H) {
+    const y0 = clamp(H * 0.40, yMin(), yMax());
+    return {
       x: -OFF,
-      y: Math.min(Math.max(H * 0.33, yMin()), yMax()),
-      hdg: 0.04,
+      y: y0,
+      hdg: 0,
+      gamma: 0,
+      pitch: 0,
       bank: 0,
       turn: 0,
-      side: 'stbd',
-      swap: 0,
-      swapFrom: 'stbd',
-      swapTo: 'stbd',
-      wp: { x: W * 0.78, y: H * 0.35, type: 'wander' },
-      queue: null,
-      rng: SEED,
-      offSince: -1,
-      incoming: true,
-      enterArm: false,
+      wp: null,
       turnDir: 0,
-      visit: { top: 0, mid: 0, bot: 0, left: 0, centre: 0, right: 0 }
+      turnCool: 0,
+      turnHdg: null,
+      enterBand: 1,
+      incoming: true,
+      wait: 0,
+      rng: mulberry32(SEED),
+      scripted: 0
     };
-    s.queue = scriptedWaypoints(W, H);
-    s.wp = s.queue.shift();
-    return s;
   }
 
-  function scriptedWaypoints(W, H) {
-    const lo = yMin(), hi = yMax();
-    const y = function (p) { return clamp(lo + p * (hi - lo), lo, hi); };
+  function firstWaypoints(W, H) {
+    const lo = yMin();
+    const hi = yMax();
     return [
-      { x: W * 0.80, y: y(0.30), type: 'wander' },
-      { x: W * 0.22, y: y(0.48), type: 'uturn' },
-      { x: W * 0.12, y: y(0.52), type: 'wander' },
-      { x: W * 0.78, y: y(0.70), type: 'uturn' },
-      { x: W * 0.70, y: y(0.72), type: 'wander' },
-      { x: W + OFF, y: y(0.68), type: 'exit' }
+      /* Gentle climb, a banked 180 at the right, then a gradual level-off. */
+      { x: W * 0.72, y: clamp(H * 0.358, lo, hi), kind: 'climb' },
+      /* Shallow descent on the way back, so the first half-minute shows climb and descent. */
+      { x: W * 0.12, y: clamp(H * 0.445, lo, hi), kind: 'descend' },
+      { x: W * 0.55, y: clamp(H * 0.23, lo, hi), kind: 'climb' },
+      { x: -OFF - 10, y: clamp(H * 0.23, lo, hi), kind: 'exit' },
+      { x: W * 0.70, y: clamp(H * 0.70, lo, hi), kind: 'descend' },
+      { x: W * 0.30, y: clamp(H * 0.40, lo, hi), kind: 'uturn' },
+      { x: W + OFF + 10, y: clamp(H * 0.36, lo, hi), kind: 'exit' }
     ];
   }
 
-  function markVisit(s) {
-    const W = viewW, H = viewH;
-    if (s.x < 0 || s.x > W) return;
-    if (s.y < H * 0.33) s.visit.top++;
-    else if (s.y < H * 0.66) s.visit.mid++;
-    else s.visit.bot++;
-    if (s.x < W * 0.33) s.visit.left++;
-    else if (s.x < W * 0.66) s.visit.centre++;
-    else s.visit.right++;
-  }
-
-  function pickWaypoint(s) {
-    const W = viewW, H = viewH;
-    const lo = yMin(), hi = yMax();
-    if (s.queue && s.queue.length) return s.queue.shift();
-    const r = rngNext(s);
-    /* Occasional edge exit, only if currently on screen. */
-    if (r < 0.10 && s.x > 20 && s.x < W - 20) {
-      const right = s.x > W * 0.5;
-      return {
-        x: right ? W + OFF : -OFF,
-        y: clamp(s.y + (rngNext(s) * 2 - 1) * 70, lo, hi),
-        type: 'exit'
+  function pickWaypoint(s, W, H) {
+    const script = firstWaypoints(W, H);
+    if (s.scripted < script.length) {
+      s.wp = script[s.scripted++];
+      if (s.wp.kind === 'uturn' && (s.turnCool || 0) > 0 && s.scripted < script.length) {
+        s.wp = script[s.scripted++];
+      }
+      return;
+    }
+    const r = s.rng;
+    const lo = yMin();
+    const hi = yMax();
+    const roll = r();
+    if (roll < 0.16) {
+      const leaveLeft = Math.cos(s.hdg) < 0;
+      s.wp = {
+        x: leaveLeft ? -OFF - 10 : W + OFF + 10,
+        y: clamp(s.y + (r() - 0.5) * 80, lo, hi),
+        kind: 'exit'
       };
+      return;
     }
-    /* Mid-screen U-turn: a point behind and to one side. */
-    if (r < 0.38) {
-      const behind = 90 + rngNext(s) * 80;
-      const side = rngNext(s) < 0.5 ? 1 : -1;
-      return {
-        x: clamp(s.x - Math.cos(s.hdg) * behind, 36, W - 36),
-        y: clamp(s.y + side * (40 + rngNext(s) * 90), lo, hi),
-        type: 'uturn'
-      };
+    const span = hi - lo;
+    const low = s.y < lo + 0.32 * span;
+    const high = s.y > hi - 0.32 * span;
+    let kind;
+    if (low && roll < 0.55) kind = 'climb';
+    else if (high && roll < 0.55) kind = 'descend';
+    else if (roll < 0.34) kind = 'uturn';
+    else if (roll < 0.56) kind = 'climb';
+    else if (roll < 0.78) kind = 'descend';
+    else kind = 'wander';
+    let y;
+    if (kind === 'climb') y = clamp(s.y - (80 + r() * 110), lo, hi);
+    else if (kind === 'descend') y = clamp(s.y + (60 + r() * 80), lo, hi);
+    else if (kind === 'uturn') y = clamp(s.y + (r() - 0.5) * 36, lo, hi);
+    else y = lo + r() * span;
+    let x;
+    if (kind === 'uturn') {
+      const left = Math.cos(s.hdg) < 0;
+      x = left ? Math.max(40, s.x - 30) : Math.min(W - 40, s.x + 30);
+    } else {
+      x = 36 + r() * (W - 72);
     }
-    /* Wander toward a less-visited region. */
-    const regions = [
-      { k: 'top', x: 0.22, y: 0.18 }, { k: 'top', x: 0.50, y: 0.16 }, { k: 'top', x: 0.78, y: 0.18 },
-      { k: 'mid', x: 0.20, y: 0.48 }, { k: 'mid', x: 0.50, y: 0.50 }, { k: 'mid', x: 0.80, y: 0.48 },
-      { k: 'bot', x: 0.22, y: 0.80 }, { k: 'bot', x: 0.50, y: 0.82 }, { k: 'bot', x: 0.78, y: 0.80 }
-    ];
-    let best = regions[0], bestN = Infinity;
-    for (let i = 0; i < regions.length; i++) {
-      const n = s.visit[regions[i].k] + rngNext(s) * 8;
-      if (n < bestN) { bestN = n; best = regions[i]; }
-    }
-    return {
-      x: clamp((best.x + (rngNext(s) - 0.5) * 0.16) * W, 36, W - 36),
-      y: clamp(lo + best.y * (hi - lo) + (rngNext(s) - 0.5) * 24, lo, hi),
-      type: 'wander'
-    };
+    s.wp = { x, y, kind };
+    if (kind === 'uturn') s.wp.turnTo = goingLeft(s.hdg) ? 0 : Math.PI;
   }
 
-  function arrived(s) {
-    const dx = s.wp.x - s.x, dy = s.wp.y - s.y;
-    if (s.wp.type === 'exit') {
-      return (s.wp.x < 0 && s.x <= -OFF + 2) || (s.wp.x > viewW && s.x >= viewW + OFF - 2);
-    }
-    return (dx * dx + dy * dy) < 22 * 22;
-  }
-
-  function beginEnter(s) {
-    const W = viewW;
-    const lo = yMin(), hi = yMax();
-    const fromLeft = s.x > W * 0.5;
-    const y = clamp(lerp(lo, hi, 0.18 + rngNext(s) * 0.64), lo, hi);
+  function beginEnter(s, W, H) {
+    const fromLeft = s.rng() < 0.5;
+    const lo = yMin();
+    const hi = yMax();
+    s.enterBand = ((s.enterBand || 0) + 1) % 3;
+    const span = hi - lo;
+    let y;
+    if (s.enterBand === 0) y = lo + s.rng() * (span * 0.28);
+    else if (s.enterBand === 1) y = lo + span * 0.36 + s.rng() * (span * 0.28);
+    else y = lo + span * 0.70 + s.rng() * (span * 0.30);
+    y = clamp(y, lo, hi);
+    if (Math.abs(y - s.y) < 50) y = clamp(y + (y < (lo+hi)/2 ? 90 : -90), lo, hi);
     s.x = fromLeft ? -OFF : W + OFF;
     s.y = y;
-    s.hdg = fromLeft ? 0.06 * (rngNext(s) * 2 - 1) : Math.PI + 0.06 * (rngNext(s) * 2 - 1);
+    s.hdg = fromLeft ? 0 : Math.PI;
+    s.gamma = 0;
+    s.pitch = 0;
     s.bank = 0;
     s.turn = 0;
     s.turnDir = 0;
-    s.side = fromLeft ? 'stbd' : 'port';
-    s.swap = 0;
-    s.swapFrom = s.side;
-    s.swapTo = s.side;
-    s.enterArm = false;
+    s.wait = 0;
     s.incoming = true;
-    s.offSince = -1;
-    s.wp = {
-      x: fromLeft ? W * (0.35 + rngNext(s) * 0.3) : W * (0.35 + rngNext(s) * 0.3),
-      y: clamp(y + (rngNext(s) * 2 - 1) * 80, lo, hi),
-      type: 'enter'
-    };
+    s.wp = null;
+    /* After leaving the screen, drop leftover scripted points so a stale
+       climb/descent target is not applied at a new random height. */
+    s.scripted = firstWaypoints(W, H).length;
+    pickWaypoint(s, W, H);
+    if (s.wp) s.wp.y = clamp(s.wp.y, lo, hi);
   }
 
-  function step(s, dt) {
-    if (dt <= 0) return s;
-    if (dt > 0.05) dt = 0.05;
-    const W = viewW, H = viewH;
-    const lo = yMin(), hi = yMax();
+  function offScreen(s, W) {
+    return s.x < -OFF || s.x > W + OFF;
+  }
 
-    if (!s.wp || arrived(s)) s.wp = pickWaypoint(s);
+  function step(s, dt, W, H) {
+    const lo = yMin();
+    const hi = yMax();
 
-    const vx0 = Math.cos(s.hdg);
-    const vy0 = Math.sin(s.hdg);
-    const desired = Math.atan2(s.wp.y - s.y, s.wp.x - s.x);
-    let err = wrapPi(desired - s.hdg);
-
-    /* Soft walls: steer back if close to the top or bottom, no snap. */
-    if (s.y < lo + 28 && vy0 < 0) {
-      err = wrapPi((vx0 >= 0 ? 0.45 : Math.PI - 0.45) - s.hdg);
-    } else if (s.y > hi - 28 && vy0 > 0) {
-      err = wrapPi((vx0 >= 0 ? -0.45 : Math.PI + 0.45) - s.hdg);
+    if (s.wait > 0) {
+      s.wait -= dt;
+      if (s.wait <= 0) beginEnter(s, W, H);
+      return s;
     }
 
-    const maxStep = MAX_TURN * dt;
-    const paNow = pathAngleFromHorizontal(Math.cos(s.hdg), Math.sin(s.hdg));
-    /* A large heading change is a held, coordinated U-turn: keep turning
-       in one direction at a steady rate so the wings stay banked until
-       the nose comes around, and we never fly straight up or down. */
-    if (Math.abs(err) > Math.PI * 0.55) {
-      if (!s.turnDir) s.turnDir = err > 0 ? 1 : -1;
-    } else if (Math.abs(err) < Math.PI * 0.28 && paNow < MAX_PATH_ANGLE * 1.2) {
-      s.turnDir = 0;
-    }
-    /* Once the U-turn is over, pull the path back to a shallow climb or descent. */
-    if (!s.turnDir && paNow > MAX_PATH_ANGLE) {
-      const signY = Math.sin(s.hdg) >= 0 ? 1 : -1;
-      const signX = Math.cos(s.hdg) >= 0 ? 0 : Math.PI;
-      err = wrapPi((signX + signY * MAX_PATH_ANGLE * 0.9) - s.hdg);
-    }
-    const turnStep = s.turnDir ? s.turnDir * maxStep : clamp(err, -maxStep, maxStep);
-    s.hdg = wrapPi(s.hdg + turnStep);
-    s.turn = dt > 1e-6 ? turnStep / dt : 0;
+    if (!s.wp) pickWaypoint(s, W, H);
+    const wp = s.wp;
 
-    /* Bank: 16–28° once a turn is established, 0 when flying straight.
-       Positive turn (clockwise on a y-down screen) is a right-wing-down roll
-       when flying right; the sign is applied later for the facing. */
-    const mag = Math.min(1, Math.abs(s.turn) / MAX_TURN);
-    let bankMag = 0;
-    if (mag > 0.08) bankMag = 16 + 12 * ((mag - 0.08) / 0.92);
-    let bankTarget = (s.turn < 0 ? -1 : (s.turn > 0 ? 1 : 0)) * bankMag;
-    /* Hold a visible bank until the path is shallow again, so the wings
-       are never level in the middle of a climbing or descending turn. */
-    if (paNow > MAX_PATH_ANGLE && Math.abs(bankTarget) < 16) {
-      const dir = s.turnDir || (s.bank !== 0 ? (s.bank > 0 ? 1 : -1) : (s.turn >= 0 ? 1 : -1));
-      bankTarget = dir * 16;
-    }
-    const bankK = 1 - Math.exp(-dt / BANK_TAU);
-    s.bank = s.bank + (bankTarget - s.bank) * bankK;
+    /* Height is flown with a rate-limited flight-path angle, never a dive.
+       During a yaw toward the camera, hold altitude so the path stays shallow. */
+    const gDes = desiredGamma(s.y, wp.y, lo, hi) * sideFactor(s.hdg);
+    s.gamma = approach(s.gamma, gDes, GAMMA_RATE, dt);
+    s.pitch = expSmooth(s.pitch, desiredPitch(s.gamma), PITCH_TAU, dt);
+    if (s.turnCool > 0) s.turnCool = Math.max(0, s.turnCool - dt);
 
-    s.x += SPEED * Math.cos(s.hdg) * dt;
-    s.y += SPEED * Math.sin(s.hdg) * dt;
-    if (s.y < lo) { s.y = lo; if (Math.sin(s.hdg) < 0) s.hdg = wrapPi(-s.hdg); }
-    if (s.y > hi) { s.y = hi; if (Math.sin(s.hdg) > 0) s.hdg = wrapPi(-s.hdg); }
-
-    const fullyOff = s.x < -16 || s.x > W + 16 || s.y < -16 || s.y > H + 16;
-    if (fullyOff) {
-      if (!s.incoming) {
-        if (s.offSince < 0) s.offSince = s.t;
-        if (!s.enterArm && (s.t - s.offSince) > 0.85) {
-          beginEnter(s);
-        }
-      }
+    /* Heading is yaw only. Desired heading is left or right, not the slope to the waypoint. */
+    const heightDone = Math.abs(s.y - wp.y) < 12 && Math.abs(s.gamma) < 2.5 * DEG;
+    const heightClose = Math.abs(s.y - wp.y) < 22;
+    const along = Math.cos(s.hdg) >= 0 ? 0 : Math.PI;
+    let aimHdg;
+    if (wp.kind === 'uturn') {
+      if (wp.turnTo == null) wp.turnTo = goingLeft(s.hdg) ? 0 : Math.PI;
+      aimHdg = wp.turnTo;
+    } else if ((wp.kind === 'climb' || wp.kind === 'descend') && !heightDone) {
+      /* Keep the current direction so a climb can finish. Turn around near an
+         edge rather than flying off mid-climb or diving toward the target.
+         Skip the edge turn during level-off or just after a 180. */
+      /* Start the 180 early enough that the ~61 px turn radius stays on screen. */
+      const nearRight = s.x > W - 110 && Math.cos(s.hdg) > 0.3;
+      const nearLeft = s.x < 110 && Math.cos(s.hdg) < -0.3;
+      const canEdge = !heightDone && (s.turnCool || 0) <= 0;
+      if (canEdge && nearRight) aimHdg = Math.PI;
+      else if (canEdge && nearLeft) aimHdg = 0;
+      else aimHdg = along;
     } else {
-      s.offSince = -1;
-      s.enterArm = false;
-      s.incoming = false;
+      aimHdg = wp.x >= s.x ? 0 : Math.PI;
+    }
+    /* Do not start a second 180 until the last one has settled. */
+    if ((s.turnCool || 0) > 0 && s.turnDir === 0) aimHdg = along;
+    if (s.turnDir !== 0 && s.turnHdg != null) aimHdg = s.turnHdg;
+    const err = shortest(s.hdg, aimHdg);
+
+    if (s.turnDir === 0 && Math.abs(err) > 8 * DEG) {
+      s.turnDir = Math.sign(err) || 1;
+      s.turnHdg = aimHdg;
+    }
+    const aligned = Math.abs(err) < 4 * DEG;
+    const sideOn = Math.abs(Math.cos(s.hdg)) > Math.cos(12 * DEG);
+    if (s.turnDir !== 0 && aligned && sideOn) {
+      s.turnDir = 0;
+      s.turnHdg = null;
+      s.turnCool = 4;
     }
 
-    /* Artwork side from the direction of travel. Cross-fade when it changes. */
-    const goingLeft = Math.cos(s.hdg) < 0;
-    const want = goingLeft ? 'port' : 'stbd';
-    if (s.swap > 0) {
-      s.swap += dt;
-      if (s.swap >= SWAP_DUR) {
-        s.swap = 0;
-        s.side = s.swapTo;
-        s.swapFrom = s.side;
+    let turnCmd;
+    if (s.turnDir !== 0) turnCmd = s.turnDir * MAX_TURN;
+    else turnCmd = clamp(err * 2.4, -MAX_TURN, MAX_TURN);
+    s.turn = turnCmd;
+    s.hdg = wrapPi(s.hdg + s.turn * dt);
+
+    const bankTarget = clamp((s.turn / MAX_TURN) * MAX_BANK, -MAX_BANK, MAX_BANK);
+    const held = s.turnDir !== 0
+      ? Math.sign(s.turnDir || 1) * Math.max(Math.abs(bankTarget), 16)
+      : bankTarget;
+    s.bank = expSmooth(s.bank, held, BANK_TAU, dt);
+
+    const cG = Math.cos(s.gamma);
+    const vx = SPEED * cG * Math.cos(s.hdg);
+    const vy = -SPEED * Math.sin(s.gamma);
+    s.x += vx * dt;
+    s.y += vy * dt;
+    s.y = clamp(s.y, lo - 8, hi + 8);
+
+    const closeX = wp.x != null && Math.abs(s.x - wp.x) < 22;
+    const passedX = wp.x != null && ((Math.cos(s.hdg) >= 0 && s.x > wp.x) || (Math.cos(s.hdg) < 0 && s.x < wp.x));
+    if (wp.kind === 'uturn') {
+      if (aligned && sideOn && s.turnDir === 0) pickWaypoint(s, W, H);
+    } else if (wp.kind === 'climb' || wp.kind === 'descend') {
+      if (heightDone && s.turnDir === 0 && (closeX || passedX || s.x > 40 && s.x < W - 40)) {
+        pickWaypoint(s, W, H);
       }
-    } else if (want !== s.side) {
-      s.swap = 1e-4;
-      s.swapFrom = s.side;
-      s.swapTo = want;
+    } else if (wp.kind !== 'exit' && (closeX || passedX) && heightClose && Math.abs(err) < 25 * DEG && s.turnDir === 0) {
+      pickWaypoint(s, W, H);
     }
 
-    s.t += dt;
-    markVisit(s);
+    if (offScreen(s, W) && !s.incoming) {
+      if (s.x < -OFF) s.x = -OFF;
+      if (s.x > W + OFF) s.x = W + OFF;
+      s.wait = 0.85;
+      s.wp = null;
+      s.turnDir = 0;
+      s.bank = 0;
+      s.turn = 0;
+      s.gamma = 0;
+    }
+    if (s.x > 8 && s.x < W - 8) s.incoming = false;
+
     return s;
   }
 
   function cloneState(s) {
     return {
-      t: s.t, x: s.x, y: s.y, hdg: s.hdg, bank: s.bank, turn: s.turn,
-      side: s.side, swap: s.swap, swapFrom: s.swapFrom, swapTo: s.swapTo,
-      wp: s.wp ? { x: s.wp.x, y: s.wp.y, type: s.wp.type } : null,
-      queue: s.queue ? s.queue.map(function (w) { return { x: w.x, y: w.y, type: w.type }; }) : null,
-      rng: s.rng, offSince: s.offSince, enterArm: s.enterArm, incoming: s.incoming, turnDir: s.turnDir,
-      visit: s.visit ? { top: s.visit.top, mid: s.visit.mid, bot: s.visit.bot, left: s.visit.left, centre: s.visit.centre, right: s.visit.right } : null
+      x: s.x, y: s.y, hdg: s.hdg, gamma: s.gamma, pitch: s.pitch,
+      bank: s.bank, turn: s.turn, wait: s.wait, incoming: s.incoming,
+      turnDir: s.turnDir, turnCool: s.turnCool, turnHdg: s.turnHdg, enterBand: s.enterBand, scripted: s.scripted,
+      wp: s.wp ? { x: s.wp.x, y: s.wp.y, kind: s.wp.kind, turnTo: s.wp.turnTo } : null,
+      rng: s.rng
     };
   }
 
-  function stateAt(tSec) {
-    const t = Math.max(0, tSec);
-    let s = initialState();
-    let time = 0;
-    while (time + STEP <= t + 1e-10) {
-      step(s, STEP);
-      time += STEP;
+  function stateAt(t, W, H) {
+    const prevW = layout.viewW;
+    const prevH = layout.viewH;
+    layout.viewW = W;
+    layout.viewH = H;
+    let s = freshState(W, H);
+    pickWaypoint(s, W, H);
+    if (t <= 0) {
+      layout.viewW = prevW;
+      layout.viewH = prevH;
+      return s;
     }
-    if (t - time > 1e-8) step(s, t - time);
-    return decorate(s);
+    const steps = Math.round(t / STEP);
+    for (let i = 0; i < steps; i++) step(s, STEP, W, H);
+    layout.viewW = prevW;
+    layout.viewH = prevH;
+    return s;
   }
 
-  function decorate(s) {
-    const goingLeft = Math.cos(s.hdg) < 0;
-    /* Pitch follows a shallow path angle. During a banked U-turn the nose
-       stays near the horizon and the roll shows the turn. */
-    let pitch = goingLeft ? wrapPi(s.hdg - Math.PI) : s.hdg;
-    const horiz = Math.abs(Math.cos(s.hdg));
-    if (horiz < 0.55) pitch = pitch * (horiz / 0.55);
-    pitch = clamp(wrapPi(pitch), -MAX_PATH_ANGLE, MAX_PATH_ANGLE);
-    /* Bank sign: when flying right, a clockwise (positive) turn dips the
-       near (starboard) wing — a roll that shows more of the belly, which
-       is a negative rotateX in CSS. Flip when the nose points left so the
-       inside wing still dips. */
-    let bankVis = -s.bank;
-    if (goingLeft) bankVis = s.bank;
-    const vx = SPEED * Math.cos(s.hdg);
-    const vy = SPEED * Math.sin(s.hdg);
-    const pathAng = pathAngleFromHorizontal(vx, vy);
-    const W = viewW, H = viewH;
-    const gone = s.x < -16 || s.x > W + 16 || s.y < -16 || s.y > H + 16;
-    const sideNow = (s.swap > 0 && s.swap / SWAP_DUR >= 0.5) ? s.swapTo : (s.swap > 0 ? s.swapFrom : s.side);
-    return {
-      gone: gone,
-      fade: gone ? 0 : 1,
-      x: s.x,
-      y: s.y,
-      heading: s.hdg,
-      bank: s.bank,
-      bankVis: bankVis,
-      pitch: pitch,
-      pitchDeg: pitch * 180 / Math.PI,
-      turn: s.turn,
-      tx: vx,
-      ty: vy,
-      speed: SPEED,
-      pathAng: pathAng,
-      goingLeft: goingLeft,
-      side: sideNow,
-      swap: s.swap,
-      swapFrom: s.swapFrom,
-      swapTo: s.swapTo,
-      visit: s.visit,
-      t: s.t,
-      wp: s.wp
-    };
+  const live = { s: null, running: false, last: 0, clock: 0 };
+
+  function getClock() {
+    const hold = document.documentElement.dataset.fxHold === '1';
+    const freezeT = document.documentElement.dataset.fxPlaneT;
+    if (hold && freezeT != null && freezeT !== '') return parseFloat(freezeT) || 0;
+    return live.clock;
   }
 
-  function strobeOn(t) {
-    const s = ((t % STROBE_PERIOD) + STROBE_PERIOD) % STROBE_PERIOD;
-    return (s < 70) || (s >= 150 && s < 220);
+  let ghost = null;
+  function ensureGhost() {
+    if (!overRoot) return null;
+    if (!ghost) {
+      ghost = rear.cloneNode(true);
+      overRoot.appendChild(ghost);
+    }
+    return ghost;
   }
 
-  function beaconOn(t) {
-    const s = (((t + 450) % BEACON_PERIOD) + BEACON_PERIOD) % BEACON_PERIOD;
-    return s < 160;
-  }
-
-  function applyLights(el, strobe, beacon) {
+  function paintOne(el, s, isGhost) {
     if (!el) return;
-    el.querySelectorAll('.fx-strobe').forEach(function (n) { n.classList.toggle('is-on', strobe); });
-    const be = el.querySelector('.fx-beacon');
-    if (be) be.classList.toggle('is-on', beacon);
-    el.dataset.fxStrobe = strobe ? '1' : '0';
-    el.dataset.fxBeacon = beacon ? '1' : '0';
-  }
-
-  function applySwapImages(el, st, isGhost) {
-    const base = isGhost ? 0.32 : 0.6;
-    const port = el.querySelector('.fx-plane-port');
-    const stbd = el.querySelector('.fx-plane-stbd');
-    if (!port || !stbd) return;
-    if (st.swap > 0) {
-      const k = Math.min(1, st.swap / SWAP_DUR);
-      /* Cross-fade: from-side at k=0, to-side at k=1. */
-      const fromPort = st.swapFrom === 'stbd'; /* stbd view uses the nose-right (port) image */
-      const toPort = st.swapTo === 'stbd';
-      const fromOp = (1 - k) * base;
-      const toOp = k * base;
-      port.style.opacity = String((fromPort ? fromOp : 0) + (toPort ? toOp : 0));
-      stbd.style.opacity = String((fromPort ? 0 : fromOp) + (toPort ? 0 : toOp));
-    } else {
-      port.style.opacity = '';
-      stbd.style.opacity = '';
-    }
-  }
-
-  function place(el, st, isGhost) {
-    if (!el) return;
-    if (st.gone) {
-      el.style.visibility = 'hidden';
-      el.style.opacity = '0';
-      el.style.transform = 'translate3d(' + st.x + 'px,' + st.y + 'px,0) translate(-50%,-50%)';
-      el.dataset.fxGone = '1';
-      return;
-    }
+    const yawDeg = s.hdg * 180 / Math.PI;
+    const pitchDeg = s.pitch * 180 / Math.PI;
+    /* Nose-up is rotateZ negative when the nose is to the right; after a 180
+       yaw the same rotateZ still pitches the nose toward the top of the screen. */
+    const pitchVis = -pitchDeg;
+    const left = goingLeft(s.hdg);
+    const bankVis = left ? s.bank : -s.bank;
+    const rig = el.querySelector('.fx-plane-rig') || el;
     el.style.visibility = 'visible';
-    el.style.opacity = '1';
-    el.style.transform =
-      'translate3d(' + st.x + 'px,' + st.y + 'px,0) translate(-50%,-50%) rotate(' +
-      st.pitchDeg + 'deg) perspective(90px) rotateX(' + st.bankVis + 'deg)';
-    el.classList.toggle('is-port', st.side === 'port');
-    el.classList.toggle('is-stbd', st.side === 'stbd');
-    applySwapImages(el, st, isGhost);
-    el.dataset.fxX = String(st.x);
-    el.dataset.fxY = String(st.y);
-    el.dataset.fxH = String(st.heading * 180 / Math.PI);
-    el.dataset.fxSide = st.side;
-    el.dataset.fxBank = String(st.bankVis);
-    el.dataset.fxGone = '0';
+    el.style.transform = 'translate3d(' + s.x + 'px,' + s.y + 'px,0) translate(-50%,-50%)';
+    rig.style.transform = 'perspective(140px) rotateY(' + yawDeg + 'deg) rotateZ(' + pitchVis + 'deg) rotateX(' + bankVis + 'deg)';
+    el.classList.toggle('is-port', left);
+    el.classList.toggle('is-stbd', !left);
+    void isGhost;
   }
 
-  function ensureEls() {
-    if (!planeEl) planeEl = document.querySelector('#app-fx .app-fx-plane');
-    if (!ghostEl) {
-      const over = document.getElementById('app-fx-over');
-      const src = planeEl;
-      if (over && src) {
-        ghostEl = over.querySelector('.app-fx-plane');
-        if (!ghostEl) {
-          ghostEl = src.cloneNode(true);
-          ghostEl.classList.add('app-fx-plane-ghost');
-          over.appendChild(ghostEl);
-        }
-      }
+  function applyLights(tMs) {
+    const onS = strobeOn(tMs);
+    const onB = beaconOn(tMs);
+    const els = [];
+    if (rear) els.push(rear);
+    if (ghost) els.push(ghost);
+    for (let i = 0; i < els.length; i++) {
+      const strobes = els[i].querySelectorAll('.fx-strobe');
+      const beacons = els[i].querySelectorAll('.fx-beacon');
+      for (let j = 0; j < strobes.length; j++) strobes[j].classList.toggle('is-on', onS);
+      for (let j = 0; j < beacons.length; j++) beacons[j].classList.toggle('is-on', onB);
     }
-    return planeEl;
+  }
+
+  function paintAt(t) {
+    const W = layout.viewW;
+    const H = layout.viewH;
+    const s = stateAt(t, W, H);
+    ensureGhost();
+    paintOne(rear, s, false);
+    paintOne(ghost, s, true);
+    const freezeL = document.documentElement.dataset.fxLightsT;
+    const lightsMs = freezeL != null && freezeL !== '' ? parseFloat(freezeL) : t * 1000;
+    applyLights(lightsMs);
+    return s;
   }
 
   function tick(now) {
-    const p = ensureEls();
-    const g = ghostEl;
-    if (!p) { requestAnimationFrame(tick); return; }
-    const home = document.body && document.body.dataset.route === 'home';
-    if (reduce.matches || !home) {
-      p.style.visibility = 'hidden';
-      if (g) g.style.visibility = 'hidden';
-      lastNow = null;
-      requestAnimationFrame(tick);
-      return;
-    }
-
+    if (!live.running) return;
     if (document.hidden) {
-      lastNow = null;
-      lastHidden = true;
+      live.last = now;
       requestAnimationFrame(tick);
       return;
     }
-    if (lastHidden) { lastNow = now; lastHidden = false; }
-
-    const forcedL = document.documentElement.dataset.fxLightsT;
-    const tLights = (forcedL !== undefined && forcedL !== '') ? parseFloat(forcedL) : now;
-    const strobe = strobeOn(tLights);
-    const beacon = beaconOn(tLights);
-    applyLights(p, strobe, beacon);
-    applyLights(g, strobe, beacon);
-
-    if (document.documentElement.dataset.fxHold === '1') {
+    if (reduceMotion.matches) {
+      rear.style.visibility = 'hidden';
+      if (ghost) ghost.style.visibility = 'hidden';
       requestAnimationFrame(tick);
       return;
     }
-
-    const forced = document.documentElement.dataset.fxPlaneT;
-    let st;
-    if (forced !== undefined && forced !== '') {
-      clock = parseFloat(forced) || 0;
-      lastNow = now;
-      st = stateAt(clock);
-      live = null;
-    } else {
-      if (lastNow == null) lastNow = now;
-      const dt = Math.min(0.05, (now - lastNow) / 1000);
-      lastNow = now;
-      clock += dt;
-      if (!live) live = initialState();
-      step(live, dt);
-      st = decorate(live);
+    const hold = document.documentElement.dataset.fxHold === '1';
+    if (!layout.ready) measureLayout();
+    if (!live.s) {
+      live.s = freshState(layout.viewW, layout.viewH);
+      pickWaypoint(live.s, layout.viewW, layout.viewH);
     }
-
-    /* Paint both copies in this same frame, no layout reads. */
-    place(p, st, false);
-    place(g, st, true);
-    p.dataset.fxT = String(clock);
+    if (hold) {
+      const t = parseFloat(document.documentElement.dataset.fxPlaneT || '0') || 0;
+      live.clock = t;
+      paintAt(t);
+      requestAnimationFrame(tick);
+      return;
+    }
+    if (!live.last) live.last = now;
+    let dt = (now - live.last) / 1000;
+    live.last = now;
+    if (dt > 0.05) dt = 0.05;
+    if (dt < 0) dt = 0;
+    step(live.s, dt, layout.viewW, layout.viewH);
+    live.clock += dt;
+    ensureGhost();
+    paintOne(rear, live.s, false);
+    paintOne(ghost, live.s, true);
+    applyLights(now);
     requestAnimationFrame(tick);
   }
 
-  function onResize() { cacheLayout(); }
+  function start() {
+    if (live.running) return;
+    measureLayout();
+    live.running = true;
+    live.last = 0;
+    requestAnimationFrame(tick);
+  }
+
+  function onResize() {
+    measureLayout();
+  }
+
+  window.addEventListener('resize', onResize);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
 
   window.__fxPlane = {
     SPEED: SPEED,
-    MAX_PATH_ANGLE: MAX_PATH_ANGLE,
+    CLIMB_PATH: CLIMB_PATH,
+    CLIMB_PITCH: CLIMB_PITCH,
+    DESC_PITCH: DESC_PITCH,
+    GAMMA_RATE: GAMMA_RATE,
     MAX_BANK: MAX_BANK,
     MAX_TURN: MAX_TURN,
     OFF: OFF,
-    pathAngleFromHorizontal: pathAngleFromHorizontal,
-    stateAt: function (t, W, H) {
-      if (W && W > 0) viewW = W;
-      if (H && H > 0) viewH = H;
-      return stateAt(t);
-    },
-    layout: function () { return { W: viewW, H: viewH }; },
-    getClock: function () { return clock; }
+    climbAngleDeg: climbAngleDeg,
+    goingLeft: goingLeft,
+    stateAt: stateAt,
+    layout: function () { measureLayout(); return { viewW: layout.viewW, viewH: layout.viewH }; },
+    getClock: getClock
   };
-
-  function start() {
-    cacheLayout();
-    planeEl = document.querySelector('#app-fx .app-fx-plane');
-    ensureEls();
-    live = initialState();
-    window.addEventListener('resize', onResize);
-    requestAnimationFrame(tick);
-  }
-
-  if (reduce.matches) {
-    /* Elements stay hidden via CSS as well. */
-    return;
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
 })();

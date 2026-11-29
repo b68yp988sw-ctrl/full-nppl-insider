@@ -3187,9 +3187,32 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   transform-style: preserve-3d;
   will-change: transform;
   transition: none;
-  backface-visibility: hidden;
   visibility: hidden;
 }
+.fx-plane-rig {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition: none;
+}
+.fx-face {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: none;
+}
+/* Lights have their own transform, which can keep a hidden back face visible
+   unless every descendant is also backface-hidden. */
+.fx-face, .fx-face img, .fx-face .fx-light {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.fx-face-stbd { transform: rotateY(0deg); }
+.fx-face-port { transform: rotateY(180deg); }
 .app-fx-plane img,
 .app-fx-plane .fx-light {
   transition: none;
@@ -3200,18 +3223,11 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   display: block;
   position: absolute;
   left: 0; top: 0;
-  opacity: 0;
+  opacity: .6;
   filter: drop-shadow(0 0 2px rgba(255,255,255,.2));
 }
-/* is-stbd = left-to-right, nose-right artwork, starboard side (green nearer).
-   is-port = right-to-left, nose-left artwork, port side (red nearer). */
-.app-fx-plane.is-stbd .fx-plane-port,
-.app-fx-plane.is-port .fx-plane-stbd { opacity: .6; }
-.app-fx-plane.is-stbd .fx-plane-stbd,
-.app-fx-plane.is-port .fx-plane-port { opacity: 0; }
 /* Faint copy above the tiles, so the plane shows through them. */
-#app-fx-over .app-fx-plane.is-stbd .fx-plane-port,
-#app-fx-over .app-fx-plane.is-port .fx-plane-stbd { opacity: .32; }
+#app-fx-over .app-fx-plane img { opacity: .32; }
 #app-fx-over .fx-light { opacity: .7; }
 #app-fx-over .fx-strobe { opacity: 0; }
 #app-fx-over .fx-strobe.is-on { opacity: .7; }
@@ -3280,18 +3296,18 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   opacity: 1;
   box-shadow: 0 0 4px 1px rgba(255,20,20,.95), 0 0 8px 2px rgba(255,30,30,.5);
 }
-/* Port view (RTL, nose-left artwork): red on the near wing, green on the far tip.
+/* Port face (nose-left artwork): red on the near wing, green on the far tip.
    White tail and beacon stay at the tail, now on the right of the flipped art. */
-.app-fx-plane.is-port .fx-nav-red,
-.app-fx-plane.is-port .fx-strobe-near { left: 93.52%; top: 9.43%; }
-.app-fx-plane.is-port .fx-nav-green,
-.app-fx-plane.is-port .fx-strobe-far { left: 2.78%; top: 62.26%; }
-.app-fx-plane.is-port .fx-nav-white { left: 97.69%; top: 75.47%; }
-.app-fx-plane.is-port .fx-beacon { left: 82.87%; top: 50.94%; }
-.app-fx-plane.is-port .fx-nav-red { width: 2px; height: 2px; }
-.app-fx-plane.is-port .fx-nav-green { width: 1.5px; height: 1.5px; }
-.app-fx-plane.is-port .fx-strobe-near { width: 2.4px; height: 2.4px; }
-.app-fx-plane.is-port .fx-strobe-far { width: 2px; height: 2px; }
+.fx-face-port .fx-nav-red,
+.fx-face-port .fx-strobe-near { left: 93.52%; top: 9.43%; }
+.fx-face-port .fx-nav-green,
+.fx-face-port .fx-strobe-far { left: 2.78%; top: 62.26%; }
+.fx-face-port .fx-nav-white { left: 97.69%; top: 75.47%; }
+.fx-face-port .fx-beacon { left: 82.87%; top: 50.94%; }
+.fx-face-port .fx-nav-red { width: 2px; height: 2px; }
+.fx-face-port .fx-nav-green { width: 1.5px; height: 1.5px; }
+.fx-face-port .fx-strobe-near { width: 2.4px; height: 2.4px; }
+.fx-face-port .fx-strobe-far { width: 2px; height: 2px; }
 #app > .main { position: relative; z-index: 1; }
 body:not([data-route="home"]) .app-fx-plane { display: none; }
 @media (prefers-reduced-motion: reduce) {
