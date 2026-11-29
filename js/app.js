@@ -1032,11 +1032,11 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v30-20261129-galaxy</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v30-20261129-blackspace</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>Background photograph</h3>
-        <p style="font-size:0.88rem;color:#c9ced8;margin-top:8px;line-height:1.45">The centre of the Milky Way, a composite of images from the Hubble, Spitzer and Chandra space telescopes. Credit: NASA, ESA, JPL-Caltech, CXC and STScI (PIA12348). Public domain under NASA’s image-use policy. Cropped and slightly darkened so the tiles and text stay readable.</p>
+        <p style="font-size:0.88rem;color:#c9ced8;margin-top:8px;line-height:1.45">A still photograph of the reflection nebula GN 04.32.8 in the Taurus Molecular Cloud, taken by the Hubble Space Telescope. Credit: ESA/Hubble &amp; NASA, G. Duchêne. Used under the Creative Commons Attribution 4.0 International licence. Cropped, darkened and recoloured towards silver and purple so the tiles and text stay readable.</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>

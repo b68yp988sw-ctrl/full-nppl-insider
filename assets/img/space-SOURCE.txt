@@ -1,0 +1,12 @@
+Background photograph
+=====================
+Title:  The young stars of Taurus (GN 04.32.8, Hubble Picture of the Week potw2526a)
+What:   A reflection nebula in the Taurus Molecular Cloud, about 480 light-years from Earth
+Source: ESA/Hubble image archive
+        https://esahubble.org/images/potw2526a/
+Credit: ESA/Hubble & NASA, G. Duchêne
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+         https://esahubble.org/copyright/
+Changes: Cropped to a portrait slice, darkened, and recoloured towards silver
+         and purple (warm gold, red and orange tones removed) so the sky reads
+         as true-black space and the app's tiles and text stay readable.

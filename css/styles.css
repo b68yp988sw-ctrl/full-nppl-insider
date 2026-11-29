@@ -3148,45 +3148,42 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
 
 
 
-/* ===== Still galaxy photograph and a small flying logo plane (v30, 29 Nov 2026) =====
-   Replaces the spider-web and the earlier animated star field. Tiles, colours and text
-   are unchanged. The photograph is NASA PIA12348 (see Settings credits). */
+/* ===== Still deep-space photograph and a small flying logo plane (v30, 29 Nov 2026) =====
+   Replaces the gold/red Milky Way background. Tiles, colours and text are unchanged.
+   The photograph is ESA/Hubble potw2526a, graded to silver and purple on true black
+   (see Settings credits). The plane loops around the Home screen in the background
+   gaps and is hidden on other routes and when the phone reduces motion. */
 #app-fx {
   position: fixed; top: 0; bottom: 0; left: 0; right: 0;
   margin: 0 auto; width: 100%; max-width: 480px;
   z-index: -1; pointer-events: none; overflow: hidden;
-  background: #05030e;
+  background: #05050a;
 }
 .app-fx-space {
   position: absolute; inset: 0;
-  background-color: #05030e;
+  background-color: #05050a;
   background-image:
-    linear-gradient(180deg, rgba(5,3,14,.42) 0%, rgba(5,3,14,.28) 40%, rgba(5,3,14,.50) 100%),
-    url(../assets/img/galaxy-milkyway.webp);
+    linear-gradient(180deg, rgba(0,0,0,.46) 0%, rgba(0,0,0,.30) 40%, rgba(0,0,0,.52) 100%),
+    url(../assets/img/space-deep.webp);
   background-repeat: no-repeat;
   background-position: center top;
   background-size: cover;
 }
 .app-fx-plane {
   position: absolute;
-  top: calc(var(--safe-t) + 153px);
-  left: 0;
+  top: 0; left: 0;
   width: 32px; height: auto;
   opacity: .6;
-  transform: translateX(-48px) rotate(-2deg);
+  transform: translate(-80px, -80px);
   transform-origin: 50% 50%;
-  will-change: transform, opacity;
-  animation: fx-plane 32s linear infinite;
+  will-change: transform;
   filter: drop-shadow(0 0 2px rgba(255,255,255,.2));
+  visibility: hidden;
 }
-@keyframes fx-plane {
-  0%, 8%  { transform: translateX(-48px) rotate(-2deg); opacity: 0; }
-  12%     { opacity: .6; }
-  86%     { opacity: .6; }
-  92%, 100% { transform: translateX(430px) rotate(2deg); opacity: 0; }
-}
+#app > .main { position: relative; z-index: 1; }
+body:not([data-route="home"]) .app-fx-plane { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .app-fx-plane { animation: none; display: none; }
+  .app-fx-plane { display: none; }
 }
 /* The old spider-web layer is turned off, including the Home override. */
 #app::after,
