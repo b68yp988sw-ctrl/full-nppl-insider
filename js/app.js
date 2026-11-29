@@ -1006,6 +1006,9 @@
   }
 
   /* ---------- SETTINGS ---------- */
+    function planeModelCredit() {
+    return 'The Home aircraft is based on “Cessna172” by KOG_THORNS, licensed under Creative Commons Attribution 4.0 (CC BY 4.0). The interior was removed, the model was reoriented, and it was rematerialed as polished natural metal, with NPPL lettering added. Source: https://sketchfab.com/3d-models/cessna172-d1b15841c29c43d0862667300bad55a4 — licence: https://creativecommons.org/licenses/by/4.0/';
+  }
   function spaceBgCredit() {
     return 'A still photograph of the Milky Way with a stronger purple and magenta core. Photo: Robert Gruszecki (Pexels). Free to use under the Pexels licence. Trees cropped out, then darkened so the tiles and text stay readable.';
   }
@@ -1036,11 +1039,13 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v34-20261129-plane-logo</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v35-20261129-plane-model</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>Background photograph</h3>
         <p style="font-size:0.88rem;color:#c9ced8;margin-top:8px;line-height:1.45">${spaceBgCredit()}</p>
+        <h3 style="margin-top:18px">Aircraft model</h3>
+        <p style="font-size:0.88rem;color:#c9ced8;margin-top:8px;line-height:1.45">${planeModelCredit()}</p>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>

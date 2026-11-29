@@ -1,4 +1,4 @@
-/* Home background light aircraft. A real 3D microlight (three.js, vendored)
+/* Home background light aircraft. A Cessna 172 glTF (KOG_THORNS, CC BY 4.0)
    is flown with heading independent of climb angle: a 180 is a banked yaw at
    nearly constant height, and climbs/descents use a shallow 5° path with a
    5–10° pitch attitude. three.js is not loaded if the user prefers reduced motion. */
@@ -25,9 +25,11 @@
   const DEG = Math.PI / 180;
   const Z_MAX = 80;
   const PIXEL_RATIO_CAP = 2;
-  const MODEL_SCALE = 1.47;
+  /* Imported Cessna 172 is 12.598 m in span. 5.556 puts it at about
+     70 CSS pixels, the same on-screen size as v34. */
+  const MODEL_SCALE = 5.556;
 
-  const TIP = { x: 5.2, y: 3.28, z: 23.8 };
+  const TIP = { x: 0.171, y: 2.267, z: 6.271 };
 
   /* Body +X nose, +Y up, +Z right. Attitude is yaw about Y by -hdg,
      then pitch about Z, then roll about the nose-tail axis X. That is
@@ -414,21 +416,27 @@
 
   function makeFinTexture(THREE) {
     const c = document.createElement('canvas');
-    c.width = 256;
+    c.width = 512;
     c.height = 128;
     const g = c.getContext('2d');
+    g.clearRect(0, 0, 512, 128);
     const grd = g.createLinearGradient(0, 0, 0, 128);
-    grd.addColorStop(0, '#e2e1e6');
-    grd.addColorStop(1, '#c4c3c9');
-    g.clearRect(0, 0, 256, 128);
+    grd.addColorStop(0, '#d8d9de');
+    grd.addColorStop(0.5, '#c4c6cc');
+    grd.addColorStop(1, '#b3b5bb');
+    g.fillStyle = grd;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(0, 8, 512, 112, 8);
+    else g.rect(0, 8, 512, 112);
+    g.fill();
     g.fillStyle = '#1a1a1a';
-    g.font = 'bold 48px Helvetica, Arial, sans-serif';
+    g.font = 'bold 78px Helvetica, Arial, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('NPPL', 128, 68);
+    g.fillText('NPPL', 256, 68);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 2;
+    tex.anisotropy = 4;
     tex.needsUpdate = true;
     return tex;
   }
@@ -550,376 +558,102 @@
     return env;
   }
 
-  function buildMicrolight(THREE) {
+
+  function loadAircraft(THREE, GLTFLoader) {
     const root = new THREE.Group();
-    const silver = new THREE.MeshStandardMaterial({
-      color: 0xa8a8ae, metalness: 0.82, roughness: 0.26, envMapIntensity: 1.25
-    });
-    const silverLite = new THREE.MeshStandardMaterial({
-      color: 0xb4b4ba, metalness: 0.82, roughness: 0.24, envMapIntensity: 1.3,
-      map: makeWingTex(THREE)
-    });
-    const silverPolished = new THREE.MeshStandardMaterial({
-      color: 0xc0c0c6, metalness: 0.88, roughness: 0.14, envMapIntensity: 1.35
-    });
-    const silverDark = new THREE.MeshStandardMaterial({
-      color: 0x9a9aa0, metalness: 0.78, roughness: 0.36, envMapIntensity: 1.0
-    });
-    const glass = new THREE.MeshStandardMaterial({
-      color: 0x151a22, metalness: 0.55, roughness: 0.06,
-      transparent: true, opacity: 0.62, envMapIntensity: 1.35,
-      side: THREE.DoubleSide, depthWrite: true
-    });
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: 0xc9c9cf, metalness: 0.82, roughness: 0.28, envMapIntensity: 1.1
-    });
-    const spatMat = new THREE.MeshStandardMaterial({
-      color: 0x2a2928, metalness: 0.55, roughness: 0.38, envMapIntensity: 0.8
-    });
-    const rubber = new THREE.MeshStandardMaterial({
-      color: 0x141414, metalness: 0.08, roughness: 0.86
-    });
-    const strutMat = new THREE.MeshStandardMaterial({
-      color: 0xb0b0b6, metalness: 0.75, roughness: 0.32, envMapIntensity: 1.0
-    });
-    const intakeMat = new THREE.MeshStandardMaterial({
-      color: 0x0a0a0c, metalness: 0.2, roughness: 0.7
-    });
-    const interiorMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1c20, metalness: 0.1, roughness: 0.8
-    });
-    const discMat = new THREE.MeshStandardMaterial({
-      map: makePropDiscTex(THREE),
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.85,
-      metalness: 0.05,
-      roughness: 0.6,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      envMapIntensity: 0.08
-    });
-
-    function add(mesh, parent) {
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      (parent || root).add(mesh);
-      return mesh;
-    }
-    function addLathe(points, segs, mat) {
-      const geo = new THREE.LatheGeometry(points, segs);
-      const mesh = add(new THREE.Mesh(geo, mat));
-      mesh.rotation.z = -Math.PI / 2;
-      return mesh;
-    }
-
-    /* Circular cowling just behind the spinner, blending into the cabin pod. */
-    const cowlPts = [
-      new THREE.Vector2(0.95, 12.50),
-      new THREE.Vector2(1.50, 12.25),
-      new THREE.Vector2(1.80, 11.70),
-      new THREE.Vector2(1.82, 11.05),
-      new THREE.Vector2(1.60, 10.40)
-    ];
-    const cowl = addLathe(cowlPts, 24, silverPolished);
-    cowl.position.set(0, 0.48, 0);
-
-    /* Lower metal hull: a long capsule sitting under the greenhouse, so the
-       upper front is glass rather than a chrome ball. */
-    const cabin = add(new THREE.Mesh(new THREE.CapsuleGeometry(1.62, 4.2, 8, 24), silver));
-    cabin.rotation.z = -Math.PI / 2;
-    cabin.scale.set(1.05, 1, 1.02);
-    cabin.position.set(7.10, 0.52, 0);
-
-    /* Boom tapers smoothly out of the rear of the cabin, still with some depth
-       where the NPPL lettering sits, then slims toward the tail. */
-    const boomPts = [
-      new THREE.Vector2(1.62, 4.35),
-      new THREE.Vector2(1.38, 2.00),
-      new THREE.Vector2(1.18, -0.40),
-      new THREE.Vector2(1.02, -3.60),
-      new THREE.Vector2(0.88, -7.20),
-      new THREE.Vector2(0.68, -11.20),
-      new THREE.Vector2(0.52, -13.50),
-      new THREE.Vector2(0.40, -14.45)
-    ];
-    const boom = addLathe(boomPts, 20, silver);
-    boom.scale.set(1, 1.15, 1.0);
-    boom.position.set(0, 0.18, 0);
-
-    /* Dark cooling intake under the front of the cowling, behind the spinner. */
-    const intakeHole = add(new THREE.Mesh(new THREE.CircleGeometry(0.28, 16), intakeMat));
-    intakeHole.rotation.y = Math.PI / 2;
-    intakeHole.position.set(12.50, -0.38, 0);
-    const intakeRing = add(new THREE.Mesh(new THREE.RingGeometry(0.28, 0.38, 16), silverDark));
-    intakeRing.rotation.y = Math.PI / 2;
-    intakeRing.position.set(12.49, -0.38, 0);
-
-    /* Pointed polished spinner at the very nose, ahead of the cowl. Tip is the most forward point. */
-    const spinPts = [
-      new THREE.Vector2(0.012, 1.45),
-      new THREE.Vector2(0.18, 1.28),
-      new THREE.Vector2(0.48, 0.95),
-      new THREE.Vector2(0.80, 0.50),
-      new THREE.Vector2(0.92, 0.16),
-      new THREE.Vector2(0.86, 0.0)
-    ];
-    const spinner = addLathe(spinPts, 20, silverPolished);
-    spinner.position.set(12.50, 0.48, 0);
-
-    /* Side-by-side seats and a dash, faintly visible through the greenhouse. */
-    const seatL = add(new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.25, 1.15), interiorMat));
-    seatL.position.set(6.15, 0.70, 0.62);
-    const seatR = add(new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.25, 1.15), interiorMat));
-    seatR.position.set(6.15, 0.70, -0.62);
-    const dash = add(new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 2.4), interiorMat));
-    dash.position.set(8.55, 1.20, 0);
-
-    /* Framed greenhouse: a raked windscreen to the wing leading edge, and
-       trapezoid side windows that form the upper cabin — not a box on a tube. */
-    function bar(w, h, d, x, y, z, rx, ry, rz) {
-      const m = add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat));
-      m.position.set(x, y, z);
-      if (rx) m.rotation.x = rx;
-      if (ry) m.rotation.y = ry;
-      if (rz) m.rotation.z = rz;
-      return m;
-    }
-    const rake = -38 * DEG;
-    const screen = add(new THREE.Mesh(new THREE.PlaneGeometry(3.20, 2.45), glass));
-    screen.position.set(10.15, 2.20, 0);
-    screen.rotation.y = Math.PI / 2;
-    screen.rotation.z = rake;
-
-    function rakedBar(len, thick, zOff) {
-      const m = add(new THREE.Mesh(new THREE.BoxGeometry(thick, len, thick), frameMat));
-      m.position.set(10.15, 2.20, zOff);
-      m.rotation.z = rake;
-      return m;
-    }
-    rakedBar(2.50, 0.09, 1.58);
-    rakedBar(2.50, 0.09, -1.58);
-    const sill = add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 3.20), frameMat));
-    sill.position.set(11.20, 1.22, 0);
-    sill.rotation.z = rake;
-    const header = add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 3.20), frameMat));
-    header.position.set(9.05, 3.20, 0);
-    header.rotation.z = rake;
-
-    function sideWindow(zSign) {
-      const z = 1.68 * zSign;
-      const shape = new THREE.Shape();
-      shape.moveTo(11.05, 1.22);
-      shape.lineTo(8.95, 3.20);
-      shape.lineTo(5.15, 3.20);
-      shape.lineTo(5.15, 1.12);
-      shape.closePath();
-      const pane = add(new THREE.Mesh(new THREE.ShapeGeometry(shape), glass));
-      pane.position.set(0, 0, z);
-      const roofBar = add(new THREE.Mesh(new THREE.BoxGeometry(3.50, 0.08, 0.08), frameMat));
-      roofBar.position.set(7.10, 3.20, z);
-      const sillBar = add(new THREE.Mesh(new THREE.BoxGeometry(5.40, 0.08, 0.08), frameMat));
-      sillBar.position.set(8.10, 1.17, z);
-      bar(0.09, 2.05, 0.09, 8.95, 2.16, z, 0, 0, rake);
-      bar(0.09, 2.08, 0.09, 5.15, 2.16, z, 0, 0, 0);
-      bar(0.07, 2.08, 0.07, 7.10, 2.16, z, 0, 0, 0);
-    }
-    sideWindow(1);
-    sideWindow(-1);
-
-    /* Thin fairing from the greenhouse roof into the wing root. */
-    const fairing = add(new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.28, 3.2), silver));
-    fairing.position.set(7.2, 3.22, 0);
-
-    /* High wing: thin airfoil, slight dihedral, two halves, flat-cut tips. */
-    function airfoilShape() {
-      const s = new THREE.Shape();
-      s.moveTo(3.15, 0);
-      s.quadraticCurveTo(1.15, 0.32, -2.05, 0.24);
-      s.quadraticCurveTo(-3.25, 0.03, -3.05, -0.05);
-      s.quadraticCurveTo(-2.05, -0.22, 1.15, -0.16);
-      s.quadraticCurveTo(2.55, -0.05, 3.15, 0);
-      return s;
-    }
-    const halfSpan = 23.4;
-    const wingGeo = new THREE.ExtrudeGeometry(airfoilShape(), {
-      depth: halfSpan,
-      steps: 1,
-      bevelEnabled: true,
-      bevelThickness: 0.08,
-      bevelSize: 0.08,
-      bevelSegments: 1,
-      curveSegments: 10
-    });
-    /* Origin at mid-chord. Leading edge (shape x = 3.15) sits at the
-       windscreen header (world x ≈ 8.05) and the wing rests on the roof. */
-    const WING_X = 5.90;
-    const dihedral = 2.6 * DEG;
-    const wingL = add(new THREE.Mesh(wingGeo.clone(), silverLite));
-    wingL.scale.z = -1;
-    wingL.rotation.x = dihedral;
-    wingL.position.set(WING_X, TIP.y, 0);
-    const wingR = add(new THREE.Mesh(wingGeo, silverLite));
-    wingR.rotation.x = -dihedral;
-    wingR.position.set(WING_X, TIP.y, 0);
-    const rootFair = add(new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.42, 3.0), silver));
-    rootFair.position.set(WING_X, TIP.y - 0.08, 0);
-
-    /* Lift strut: lower fuselage just behind the cabin to mid-span under the wing. Well clear of the prop. */
-    function strut(zSign) {
-      const a = new THREE.Vector3(4.15, -0.70, 1.35 * zSign);
-      const b = new THREE.Vector3(5.35, TIP.y - 0.32, 11.6 * zSign);
-      const len = a.distanceTo(b);
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, len, 8), strutMat);
-      st.position.copy(a).add(b).multiplyScalar(0.5);
-      st.lookAt(b);
-      st.rotateX(Math.PI / 2);
-      add(st);
-    }
-    strut(1);
-    strut(-1);
-
-    /* Swept fin with a rounded top, and a thin tailplane of realistic chord. */
-    const finShape = new THREE.Shape();
-    finShape.moveTo(0.0, 0.1);
-    finShape.lineTo(2.85, 0.1);
-    finShape.lineTo(2.05, 5.55);
-    finShape.quadraticCurveTo(1.35, 6.15, 0.7, 5.45);
-    finShape.lineTo(0.12, 0.85);
-    finShape.closePath();
-    const finGeo = new THREE.ExtrudeGeometry(finShape, {
-      depth: 0.28, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04,
-      bevelSegments: 1, curveSegments: 8, steps: 1
-    });
-    finGeo.translate(0, 0, -0.14);
-    const fin = add(new THREE.Mesh(finGeo, silver));
-    fin.position.set(-13.85, 0.15, 0);
-
-    const decalTex = makeFinTexture(THREE);
-    const decalMat = new THREE.MeshStandardMaterial({
-      map: decalTex, transparent: true, metalness: 0.15, roughness: 0.45,
-      side: THREE.FrontSide, depthWrite: false
-    });
-    function finDecal(z, flip) {
-      const d = add(new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.1), decalMat));
-      d.position.set(-12.15, 3.05, z);
-      if (flip) d.rotation.y = Math.PI;
-    }
-    finDecal(0.18, false);
-    finDecal(-0.18, true);
-
-    const fuseTex = makeFinTexture(THREE);
-    const fuseMat = new THREE.MeshStandardMaterial({
-      map: fuseTex, transparent: true, metalness: 0.15, roughness: 0.5,
-      side: THREE.DoubleSide, depthWrite: false
-    });
-    const fuseL = add(new THREE.Mesh(new THREE.PlaneGeometry(5.0, 1.55), fuseMat));
-    fuseL.position.set(-6.2, 0.62, 0.95);
-    const fuseR = add(new THREE.Mesh(new THREE.PlaneGeometry(5.0, 1.55), fuseMat));
-    fuseR.position.set(-6.2, 0.62, -0.95);
-    fuseR.rotation.y = Math.PI;
-
-    const htShape = new THREE.Shape();
-    htShape.moveTo(1.45, 0);
-    htShape.quadraticCurveTo(0.5, 0.12, -1.15, 0.08);
-    htShape.quadraticCurveTo(-1.55, 0, -1.15, -0.07);
-    htShape.quadraticCurveTo(0.5, -0.1, 1.45, 0);
-    const htGeo = new THREE.ExtrudeGeometry(htShape, {
-      depth: 9.4, steps: 1, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05,
-      bevelSegments: 1, curveSegments: 6
-    });
-    htGeo.translate(0, 0, -4.7);
-    const tail = add(new THREE.Mesh(htGeo, silverLite));
-    tail.rotation.y = Math.PI;
-    tail.position.set(-13.05, 0.62, 0);
-
-    /* Tricycle gear: straight thin nose leg, angled spring main legs, teardrop spats. */
-    function spatAt(x, y, z) {
-      const grp = new THREE.Group();
-      const pts = [
-        new THREE.Vector2(0.02, 1.45),
-        new THREE.Vector2(0.22, 1.15),
-        new THREE.Vector2(0.48, 0.45),
-        new THREE.Vector2(0.55, 0.0),
-        new THREE.Vector2(0.50, -0.65),
-        new THREE.Vector2(0.28, -0.95),
-        new THREE.Vector2(0.02, -1.12)
-      ];
-      const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), spatMat);
-      body.rotation.z = -Math.PI / 2;
-      grp.add(body);
-      const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.16, 6, 12), rubber);
-      tyre.rotation.y = Math.PI / 2;
-      tyre.position.set(0.05, -0.48, 0);
-      grp.add(tyre);
-      grp.position.set(x, y, z);
-      root.add(grp);
-      return grp;
-    }
-    const noseLeg = add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.45, 8), strutMat));
-    noseLeg.position.set(9.85, -1.45, 0);
-    noseLeg.rotation.z = 6 * DEG;
-    spatAt(9.95, -2.80, 0);
-
-    function mainLeg(zSign) {
-      const a = new THREE.Vector3(5.15, -0.80, 0.70 * zSign);
-      const b = new THREE.Vector3(4.55, -2.90, 2.35 * zSign);
-      const len = a.distanceTo(b);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, len, 8), strutMat);
-      leg.position.copy(a).add(b).multiplyScalar(0.5);
-      leg.lookAt(b);
-      leg.rotateX(Math.PI / 2);
-      add(leg);
-      spatAt(b.x, b.y + 0.12, b.z);
-    }
-    mainLeg(1);
-    mainLeg(-1);
-
-    /* Propeller disc: faint blur with two ghosted blades, just behind the spinner tip. */
-    const prop = add(new THREE.Mesh(new THREE.CircleGeometry(4.15, 32), discMat));
-    prop.rotation.y = Math.PI / 2;
-    prop.position.set(14.00, 0.48, 0);
-
-    /* Navigation lights on the real wingtips and tail. */
-    function glow(color, css, size) {
-      const mat = new THREE.SpriteMaterial({
-        map: makeGlowTex(THREE, css, color),
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending
+    const url = new URL('assets/models/c172-kog-thorns.glb', document.baseURI).href;
+    const loader = new GLTFLoader();
+    return loader.loadAsync(url).then(function (gltf) {
+      const model = gltf.scene;
+      model.traverse(function (o) {
+        if (o.isMesh) {
+          o.castShadow = false;
+          o.receiveShadow = false;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach(function (m) {
+            if (!m) return;
+            if (m.name === 'PolishedMetal') {
+              m.color.set('#c2c5cb');
+              m.metalness = 1;
+              m.envMapIntensity = 1.4;
+              m.needsUpdate = true;
+            }
+          });
+        }
       });
-      const spr = new THREE.Sprite(mat);
-      spr.scale.set(size, size, 1);
-      root.add(spr);
-      return spr;
-    }
-    const lights = {
-      red: glow('#ff2a2a', 'rgba(255,40,40,0.85)', 3.6),
-      green: glow('#22f050', 'rgba(40,255,70,0.85)', 3.6),
-      white: glow('#f4f7ff', 'rgba(240,245,255,0.8)', 3.0),
-      strobeL: glow('#ffffff', 'rgba(255,255,255,0.95)', 5.2),
-      strobeR: glow('#ffffff', 'rgba(255,255,255,0.95)', 5.2),
-      beacon: glow('#ff1a1a', 'rgba(255,20,20,0.95)', 3.4)
-    };
-    lights.red.position.set(TIP.x, TIP.y, -TIP.z);
-    lights.green.position.set(TIP.x, TIP.y, TIP.z);
-    lights.strobeL.position.set(TIP.x, TIP.y + 0.2, -TIP.z);
-    lights.strobeR.position.set(TIP.x, TIP.y + 0.2, TIP.z);
-    lights.white.position.set(-14.35, 0.62, 0);
-    lights.beacon.position.set(-12.15, 6.2, 0);
-    lights.strobeL.scale.set(0.01, 0.01, 1);
-    lights.strobeR.scale.set(0.01, 0.01, 1);
-    lights.beacon.scale.set(0.01, 0.01, 1);
+      root.add(model);
 
-    const tipMarkerL = new THREE.Object3D();
-    const tipMarkerR = new THREE.Object3D();
-    tipMarkerL.position.set(TIP.x, TIP.y, -TIP.z);
-    tipMarkerR.position.set(TIP.x, TIP.y, TIP.z);
-    root.add(tipMarkerL);
-    root.add(tipMarkerR);
+      const fuseTex = makeFinTexture(THREE);
+      const fuseMat = new THREE.MeshStandardMaterial({
+        map: fuseTex, transparent: false, metalness: 0.85, roughness: 0.28,
+        side: THREE.FrontSide, depthWrite: true, envMapIntensity: 0.9
+      });
+      /* Flat plates sit on the rear-fuselage cheatline and cover the leftover
+         TI-UTA registration. z follows the local skin width at this station. */
+      const fuseL = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.36), fuseMat);
+      fuseL.position.set(-3.45, 1.22, 0.40);
+      root.add(fuseL);
+      const fuseR = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.36), fuseMat);
+      fuseR.position.set(-3.45, 1.22, -0.40);
+      fuseR.rotation.y = Math.PI;
+      root.add(fuseR);
 
-    root.scale.setScalar(MODEL_SCALE);
-    return { root: root, prop: prop, lights: lights, tips: { left: tipMarkerL, right: tipMarkerR } };
+      const discMat = new THREE.MeshStandardMaterial({
+        map: makePropDiscTex(THREE),
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.85,
+        metalness: 0.05,
+        roughness: 0.6,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        envMapIntensity: 0.08
+      });
+      const prop = new THREE.Mesh(new THREE.CircleGeometry(1.12, 32), discMat);
+      prop.rotation.y = Math.PI / 2;
+      prop.position.set(2.90, 1.55, 0);
+      root.add(prop);
+
+      function glow(color, css, size) {
+        const mat = new THREE.SpriteMaterial({
+          map: makeGlowTex(THREE, css, color),
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const spr = new THREE.Sprite(mat);
+        spr.scale.set(size, size, 1);
+        root.add(spr);
+        return spr;
+      }
+      const lights = {
+        red: glow('#ff2a2a', 'rgba(255,40,40,0.85)', 0.95),
+        green: glow('#22f050', 'rgba(40,255,70,0.85)', 0.95),
+        white: glow('#f4f7ff', 'rgba(240,245,255,0.8)', 0.80),
+        strobeL: glow('#ffffff', 'rgba(255,255,255,0.95)', 1.38),
+        strobeR: glow('#ffffff', 'rgba(255,255,255,0.95)', 1.38),
+        beacon: glow('#ff1a1a', 'rgba(255,20,20,0.95)', 0.90)
+      };
+      lights.red.position.set(TIP.x, TIP.y, -TIP.z);
+      lights.green.position.set(TIP.x, TIP.y, TIP.z);
+      lights.strobeL.position.set(TIP.x, TIP.y + 0.06, -TIP.z);
+      lights.strobeR.position.set(TIP.x, TIP.y + 0.06, TIP.z);
+      lights.white.position.set(-6.60, 2.72, 0);
+      lights.beacon.position.set(-5.96, 2.90, 0);
+      lights.strobeL.scale.set(0.01, 0.01, 1);
+      lights.strobeR.scale.set(0.01, 0.01, 1);
+      lights.beacon.scale.set(0.01, 0.01, 1);
+
+      const tipMarkerL = new THREE.Object3D();
+      const tipMarkerR = new THREE.Object3D();
+      tipMarkerL.position.set(TIP.x, TIP.y, -TIP.z);
+      tipMarkerR.position.set(TIP.x, TIP.y, TIP.z);
+      root.add(tipMarkerL);
+      root.add(tipMarkerR);
+
+      root.scale.setScalar(MODEL_SCALE);
+      return { root: root, prop: prop, lights: lights, tips: { left: tipMarkerL, right: tipMarkerR } };
+    });
   }
 
   /* Nested yaw / pitch / bank so each axis stays in body frame. */
@@ -955,14 +689,16 @@
   function applyLights(ms) {
     if (!ac) return;
     const L = ac.lights;
-    setLight(L.red, true, 3.6, 3.6);
-    setLight(L.green, true, 3.6, 3.6);
-    setLight(L.white, true, 3.0, 3.0);
+    /* Sizes are in unscaled model metres, then multiplied by MODEL_SCALE.
+       Chosen to match the v34 on-screen glow (old size * 1.47 / 5.556). */
+    setLight(L.red, true, 0.95, 0.95);
+    setLight(L.green, true, 0.95, 0.95);
+    setLight(L.white, true, 0.80, 0.80);
     const sOn = strobeOn(ms);
     const bOn = beaconOn(ms);
-    setLight(L.strobeL, sOn, 6.0, 0.01);
-    setLight(L.strobeR, sOn, 6.0, 0.01);
-    setLight(L.beacon, bOn, 4.2, 0.01);
+    setLight(L.strobeL, sOn, 1.59, 0.003);
+    setLight(L.strobeR, sOn, 1.59, 0.003);
+    setLight(L.beacon, bOn, 1.11, 0.003);
   }
 
   function fitCamera() {
@@ -1079,7 +815,7 @@
     requestAnimationFrame(tick);
   }
 
-  function initThree(mod) {
+  async function initThree(mod, GLTFLoader) {
     THREE = mod;
     scene = new THREE.Scene();
     scene.fog = null;
@@ -1122,7 +858,7 @@
       if (o.material) o.material.dispose();
     });
     pmrem.dispose();
-    ac = buildMicrolight(THREE);
+    ac = await loadAircraft(THREE, GLTFLoader);
     rig = buildRig(THREE, ac.root);
     scene.add(rig.world);
     measureLayout();
@@ -1134,7 +870,12 @@
     if (reduceMotion.matches) return;
     if (threeFailed || renderer) return;
     const url = new URL('js/vendor/three/three.module.min.js', document.baseURI).href;
-    import(url).then(initThree).catch(function (err) {
+    const loaderUrl = new URL('js/vendor/three/GLTFLoader.js', document.baseURI).href;
+    import(url).then(function (mod) {
+      return import(loaderUrl).then(function (L) {
+        return initThree(mod, L.GLTFLoader);
+      });
+    }).catch(function (err) {
       threeFailed = true;
       console.warn('NPPL plane: three.js failed to load', err);
     });
@@ -1181,6 +922,7 @@
     bankCheck: bankCheck,
     rotateBodyPoint: rotateBodyPoint,
     TIP: TIP,
+    MODEL_SCALE: MODEL_SCALE,
     getWingTipsLive: function () {
       if (!THREE || !ac || !ac.tips) return null;
       const l = new THREE.Vector3();
@@ -1194,33 +936,35 @@
     },
     studioPose: function (side) {
       if (!rig || !ac || !camera || !renderer) return { error: 'not ready' };
-      live.studio = true;
       const W = layout.viewW, H = layout.viewH;
-      const hidden = [];
-      function hide(el) {
-        if (!el) return;
-        hidden.push([el, el.style.visibility]);
-        el.style.visibility = 'hidden';
+      if (!live.studio) {
+        const hidden = [];
+        function hide(el) {
+          if (!el) return;
+          hidden.push([el, el.style.visibility]);
+          el.style.visibility = 'hidden';
+        }
+        hide(document.getElementById('app-fx-over'));
+        hide(document.getElementById('main'));
+        hide(document.getElementById('app-clock'));
+        document.querySelectorAll('#home-head, header, #app-bar, #tab-bar, nav, .app-tabs, .th-grid, #pwa-install-hint, #splash, .app-fx-space, .app-clock').forEach(hide);
+        const fx = document.getElementById('app-fx');
+        if (fx) {
+          hidden.push([fx, null, fx.style.backgroundImage, fx.style.background]);
+          fx.style.backgroundImage = 'none';
+          fx.style.background = '#000';
+        }
+        document.body.style.background = '#000';
+        document.documentElement.style.background = '#000';
+        window.__fxStudioSaved = {
+          scale: ac.root.scale.x,
+          camZ: camera.position.z,
+          camY: camera.position.y,
+          hidden: hidden
+        };
       }
-      hide(document.getElementById('app-fx-over'));
-      hide(document.getElementById('main'));
-      document.querySelectorAll('#home-head, header, #app-bar, #tab-bar, nav, .app-tabs, .th-grid, #pwa-install-hint, #splash').forEach(hide);
-      const fx = document.getElementById('app-fx');
-      if (fx) {
-        hidden.push([fx, null, fx.style.backgroundImage, fx.style.background]);
-        fx.style.backgroundImage = 'none';
-        fx.style.background = '#000';
-      }
-      document.body.style.background = '#000';
-      document.documentElement.style.background = '#000';
-      const saved = {
-        scale: ac.root.scale.x,
-        camZ: camera.position.z,
-        camY: camera.position.y,
-        hidden: hidden
-      };
-      window.__fxStudioSaved = saved;
-      ac.root.scale.setScalar(7.2);
+      live.studio = true;
+      ac.root.scale.setScalar(27.2);
       const fov = camera.fov;
       const dist = (H / 2) / Math.tan((fov * Math.PI / 180) / 2);
       rig.world.position.set(W / 2, H / 2 - 4, 0);

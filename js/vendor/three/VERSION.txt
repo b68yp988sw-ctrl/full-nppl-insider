@@ -2,3 +2,8 @@ three.js r187 (0.187.0)
 Source: https://github.com/mrdoob/three.js
 Files: build/three.module.min.js and build/three.core.min.js (saved as three.core.js to match the module import).
 License: MIT (see LICENSE)
+
+Also vendored from the same three.js r187 release (MIT):
+examples/jsm/loaders/GLTFLoader.js
+examples/jsm/utils/BufferGeometryUtils.js
+examples/jsm/utils/SkeletonUtils.js
