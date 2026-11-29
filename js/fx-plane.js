@@ -1,13 +1,11 @@
-/* Natural flight for the small logo plane on the Home screen.
-   Mostly-level left/right passes with shallow climbs and descents
-   (path angle clamped to ±12° from horizontal), coordinated banks,
-   and a wrap-around after a short gap when it leaves the screen.
-   It only re-enters from the left or right edge, at a varied height,
-   starting fully off-screen and already at full opacity as it comes in.
-   It is never off-screen for more than 3 seconds, and it never leaves
-   through the top or bottom edge.
+/* Wandering flight for the small logo plane on the Home screen.
+   A continuous autopilot steers toward waypoints around the screen at a
+   steady 30 px/s, with wide coordinated turns, a visible wing-dip bank,
+   and gentle climbs and descents. It sometimes crosses the whole screen
+   and sometimes leaves one edge and comes back from another (within 3 s).
    Left-to-right shows the starboard side (green nearer, red far).
    Right-to-left shows the port side (red nearer, green far).
+   When the heading crosses vertical, the artwork cross-fades.
    A faint copy is drawn above the tiles so the plane shows through them.
    Hidden on other routes and when the phone is set to reduce motion.
 
@@ -18,32 +16,27 @@
 (function () {
   const SPEED = 30;
   const MAX_PATH_ANGLE = 12 * Math.PI / 180;
-  const MAX_PITCH = MAX_PATH_ANGLE;
-  const OFF = 26;
-  const Y_PAD = 28;
-  const MAX_BANK = 20;
-  const BOB = 0.9;
+  const MAX_TURN = 30 * Math.PI / 180; /* rad/s, turn radius about 57 px */
+  const MAX_BANK = 28; /* visible bank, degrees */
+  const BANK_TAU = 0.26;
+  const SWAP_DUR = 0.24;
+  const Y_PAD = 64;
+  const OFF = 36;
   const STROBE_PERIOD = 1200;
   const BEACON_PERIOD = 1000;
-  const SEED = 29;
+  const SEED = 20261129;
+  const STEP = 1 / 60;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  let plan = null;
-  let planW = 0;
-  let planH = 0;
+  /* Cached layout — never read from the DOM inside a frame tick. */
+  let viewW = 390;
+  let viewH = 844;
+  let planeEl = null;
+  let ghostEl = null;
+  let live = null;
   let clock = 0;
   let lastNow = null;
   let lastHidden = false;
-
-  function mulberry32(a) {
-    return function () {
-      a |= 0;
-      a = a + 0x6D2B79F5 | 0;
-      let t = Math.imul(a ^ a >>> 15, 1 | a);
-      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
-    };
-  }
 
   function wrapPi(a) {
     while (a > Math.PI) a -= Math.PI * 2;
@@ -51,316 +44,327 @@
     return a;
   }
 
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
   function pathAngleFromHorizontal(tx, ty) {
     if (tx === 0 && ty === 0) return 0;
     const h = Math.atan2(ty, tx);
     return Math.min(Math.abs(h), Math.abs(Math.abs(h) - Math.PI));
   }
 
-  function flattenEnd(p0, p3, maxAng) {
-    const dx = p3.x - p0.x;
-    if (Math.abs(dx) < 8) {
-      return { x: p0.x + (p3.x >= p0.x ? 240 : -240), y: p0.y };
-    }
-    const maxDy = Math.tan(maxAng) * Math.abs(dx);
-    const dy = p3.y - p0.y;
-    if (Math.abs(dy) > maxDy) {
-      return { x: p3.x, y: p0.y + Math.sign(dy) * maxDy };
-    }
-    return { x: p3.x, y: p3.y };
+  function rngNext(s) {
+    let a = (s.rng + 0x6D2B79F5) | 0;
+    s.rng = a;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  function lerp(a, b, t) { return a + (b - a) * t; }
+  function cacheLayout() {
+    const fx = document.getElementById('app-fx');
+    if (!fx) return;
+    const w = fx.clientWidth;
+    const h = fx.clientHeight;
+    if (w > 0) viewW = w;
+    if (h > 0) viewH = h;
+  }
 
-  function bezierPoint(p0, p1, p2, p3, u) {
-    const t = u, mt = 1 - u;
-    const mt2 = mt * mt, t2 = t * t;
+  function yMin() { return Y_PAD; }
+  function yMax() { return Math.max(Y_PAD + 40, viewH - Y_PAD); }
+
+  function initialState() {
+    const W = viewW, H = viewH;
+    const s = {
+      t: 0,
+      x: -OFF,
+      y: Math.min(Math.max(H * 0.33, yMin()), yMax()),
+      hdg: 0.04,
+      bank: 0,
+      turn: 0,
+      side: 'stbd',
+      swap: 0,
+      swapFrom: 'stbd',
+      swapTo: 'stbd',
+      wp: { x: W * 0.78, y: H * 0.35, type: 'wander' },
+      queue: null,
+      rng: SEED,
+      offSince: -1,
+      incoming: true,
+      enterArm: false,
+      turnDir: 0,
+      visit: { top: 0, mid: 0, bot: 0, left: 0, centre: 0, right: 0 }
+    };
+    s.queue = scriptedWaypoints(W, H);
+    s.wp = s.queue.shift();
+    return s;
+  }
+
+  function scriptedWaypoints(W, H) {
+    const lo = yMin(), hi = yMax();
+    const y = function (p) { return clamp(lo + p * (hi - lo), lo, hi); };
+    return [
+      { x: W * 0.80, y: y(0.30), type: 'wander' },
+      { x: W * 0.22, y: y(0.48), type: 'uturn' },
+      { x: W * 0.12, y: y(0.52), type: 'wander' },
+      { x: W * 0.78, y: y(0.70), type: 'uturn' },
+      { x: W * 0.70, y: y(0.72), type: 'wander' },
+      { x: W + OFF, y: y(0.68), type: 'exit' }
+    ];
+  }
+
+  function markVisit(s) {
+    const W = viewW, H = viewH;
+    if (s.x < 0 || s.x > W) return;
+    if (s.y < H * 0.33) s.visit.top++;
+    else if (s.y < H * 0.66) s.visit.mid++;
+    else s.visit.bot++;
+    if (s.x < W * 0.33) s.visit.left++;
+    else if (s.x < W * 0.66) s.visit.centre++;
+    else s.visit.right++;
+  }
+
+  function pickWaypoint(s) {
+    const W = viewW, H = viewH;
+    const lo = yMin(), hi = yMax();
+    if (s.queue && s.queue.length) return s.queue.shift();
+    const r = rngNext(s);
+    /* Occasional edge exit, only if currently on screen. */
+    if (r < 0.10 && s.x > 20 && s.x < W - 20) {
+      const right = s.x > W * 0.5;
+      return {
+        x: right ? W + OFF : -OFF,
+        y: clamp(s.y + (rngNext(s) * 2 - 1) * 70, lo, hi),
+        type: 'exit'
+      };
+    }
+    /* Mid-screen U-turn: a point behind and to one side. */
+    if (r < 0.38) {
+      const behind = 90 + rngNext(s) * 80;
+      const side = rngNext(s) < 0.5 ? 1 : -1;
+      return {
+        x: clamp(s.x - Math.cos(s.hdg) * behind, 36, W - 36),
+        y: clamp(s.y + side * (40 + rngNext(s) * 90), lo, hi),
+        type: 'uturn'
+      };
+    }
+    /* Wander toward a less-visited region. */
+    const regions = [
+      { k: 'top', x: 0.22, y: 0.18 }, { k: 'top', x: 0.50, y: 0.16 }, { k: 'top', x: 0.78, y: 0.18 },
+      { k: 'mid', x: 0.20, y: 0.48 }, { k: 'mid', x: 0.50, y: 0.50 }, { k: 'mid', x: 0.80, y: 0.48 },
+      { k: 'bot', x: 0.22, y: 0.80 }, { k: 'bot', x: 0.50, y: 0.82 }, { k: 'bot', x: 0.78, y: 0.80 }
+    ];
+    let best = regions[0], bestN = Infinity;
+    for (let i = 0; i < regions.length; i++) {
+      const n = s.visit[regions[i].k] + rngNext(s) * 8;
+      if (n < bestN) { bestN = n; best = regions[i]; }
+    }
     return {
-      x: mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
-      y: mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y,
-      tx: 3 * mt2 * (p1.x - p0.x) + 6 * mt * t * (p2.x - p1.x) + 3 * t2 * (p3.x - p2.x),
-      ty: 3 * mt2 * (p1.y - p0.y) + 6 * mt * t * (p2.y - p1.y) + 3 * t2 * (p3.y - p2.y)
+      x: clamp((best.x + (rngNext(s) - 0.5) * 0.16) * W, 36, W - 36),
+      y: clamp(lo + best.y * (hi - lo) + (rngNext(s) - 0.5) * 24, lo, hi),
+      type: 'wander'
     };
   }
 
-  function lengthen(p0, p1, p2, p3, n) {
-    const pts = [];
-    let total = 0;
-    let prev = bezierPoint(p0, p1, p2, p3, 0);
-    pts.push({ u: 0, s: 0, p: prev });
-    for (let i = 1; i <= n; i++) {
-      const u = i / n;
-      const p = bezierPoint(p0, p1, p2, p3, u);
-      total += Math.hypot(p.x - prev.x, p.y - prev.y);
-      pts.push({ u: u, s: total, p: p });
-      prev = p;
+  function arrived(s) {
+    const dx = s.wp.x - s.x, dy = s.wp.y - s.y;
+    if (s.wp.type === 'exit') {
+      return (s.wp.x < 0 && s.x <= -OFF + 2) || (s.wp.x > viewW && s.x >= viewW + OFF - 2);
     }
-    return { pts: pts, total: total || 1 };
+    return (dx * dx + dy * dy) < 22 * 22;
   }
 
-  function atLength(lut, s) {
-    const tot = lut.total;
-    const d = Math.min(Math.max(s, 0), tot);
-    const pts = lut.pts;
-    let lo = 0, hi = pts.length - 1;
-    while (lo < hi - 1) {
-      const mid = (lo + hi) >> 1;
-      if (pts[mid].s < d) lo = mid; else hi = mid;
-    }
-    const a = pts[lo], b = pts[hi];
-    const span = b.s - a.s || 1;
-    const t = (d - a.s) / span;
-    const u = a.u + (b.u - a.u) * t;
-    return bezierPoint(lut.p0, lut.p1, lut.p2, lut.p3, u);
+  function beginEnter(s) {
+    const W = viewW;
+    const lo = yMin(), hi = yMax();
+    const fromLeft = s.x > W * 0.5;
+    const y = clamp(lerp(lo, hi, 0.18 + rngNext(s) * 0.64), lo, hi);
+    s.x = fromLeft ? -OFF : W + OFF;
+    s.y = y;
+    s.hdg = fromLeft ? 0.06 * (rngNext(s) * 2 - 1) : Math.PI + 0.06 * (rngNext(s) * 2 - 1);
+    s.bank = 0;
+    s.turn = 0;
+    s.turnDir = 0;
+    s.side = fromLeft ? 'stbd' : 'port';
+    s.swap = 0;
+    s.swapFrom = s.side;
+    s.swapTo = s.side;
+    s.enterArm = false;
+    s.incoming = true;
+    s.offSince = -1;
+    s.wp = {
+      x: fromLeft ? W * (0.35 + rngNext(s) * 0.3) : W * (0.35 + rngNext(s) * 0.3),
+      y: clamp(y + (rngNext(s) * 2 - 1) * 80, lo, hi),
+      type: 'enter'
+    };
   }
 
-  function maxPitchOf(p0, p1, p2, p3) {
-    let m = 0;
-    for (let i = 0; i <= 48; i++) {
-      const p = bezierPoint(p0, p1, p2, p3, i / 48);
-      const pitch = pathAngleFromHorizontal(p.tx, p.ty);
-      if (pitch > m) m = pitch;
-    }
-    return m;
-  }
+  function step(s, dt) {
+    if (dt <= 0) return s;
+    if (dt > 0.05) dt = 0.05;
+    const W = viewW, H = viewH;
+    const lo = yMin(), hi = yMax();
 
-  function clampY(y, yMin, yMax) {
-    if (yMin == null || yMax == null) return y;
-    return Math.max(yMin, Math.min(yMax, y));
-  }
+    if (!s.wp || arrived(s)) s.wp = pickWaypoint(s);
 
-  function makeFly(p0, p3, bulge, t0, yMin, yMax) {
-    p0 = { x: p0.x, y: clampY(p0.y, yMin, yMax) };
-    p3 = { x: p3.x, y: clampY(p3.y, yMin, yMax) };
-    p3 = flattenEnd(p0, p3, MAX_PATH_ANGLE);
-    p3 = { x: p3.x, y: clampY(p3.y, yMin, yMax) };
-    const dx = p3.x - p0.x, dy = p3.y - p0.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len, ny = dx / len;
-    function ctrls(b) {
-      return [
-        { x: p0.x + dx / 3 + nx * b, y: p0.y + dy / 3 + ny * b },
-        { x: p0.x + 2 * dx / 3 - nx * b * 0.4, y: p0.y + 2 * dy / 3 - ny * b * 0.4 }
-      ];
+    const vx0 = Math.cos(s.hdg);
+    const vy0 = Math.sin(s.hdg);
+    const desired = Math.atan2(s.wp.y - s.y, s.wp.x - s.x);
+    let err = wrapPi(desired - s.hdg);
+
+    /* Soft walls: steer back if close to the top or bottom, no snap. */
+    if (s.y < lo + 28 && vy0 < 0) {
+      err = wrapPi((vx0 >= 0 ? 0.45 : Math.PI - 0.45) - s.hdg);
+    } else if (s.y > hi - 28 && vy0 > 0) {
+      err = wrapPi((vx0 >= 0 ? -0.45 : Math.PI + 0.45) - s.hdg);
     }
-    let p1, p2, guard = 0;
-    [p1, p2] = ctrls(bulge);
-    while (maxPitchOf(p0, p1, p2, p3) > MAX_PATH_ANGLE && guard < 8) {
-      bulge *= 0.5;
-      [p1, p2] = ctrls(bulge);
-      guard++;
+
+    const maxStep = MAX_TURN * dt;
+    const paNow = pathAngleFromHorizontal(Math.cos(s.hdg), Math.sin(s.hdg));
+    /* A large heading change is a held, coordinated U-turn: keep turning
+       in one direction at a steady rate so the wings stay banked until
+       the nose comes around, and we never fly straight up or down. */
+    if (Math.abs(err) > Math.PI * 0.55) {
+      if (!s.turnDir) s.turnDir = err > 0 ? 1 : -1;
+    } else if (Math.abs(err) < Math.PI * 0.28 && paNow < MAX_PATH_ANGLE * 1.2) {
+      s.turnDir = 0;
     }
-    if (maxPitchOf(p0, p1, p2, p3) > MAX_PATH_ANGLE) {
-      bulge = 0;
-      [p1, p2] = ctrls(0);
+    /* Once the U-turn is over, pull the path back to a shallow climb or descent. */
+    if (!s.turnDir && paNow > MAX_PATH_ANGLE) {
+      const signY = Math.sin(s.hdg) >= 0 ? 1 : -1;
+      const signX = Math.cos(s.hdg) >= 0 ? 0 : Math.PI;
+      err = wrapPi((signX + signY * MAX_PATH_ANGLE * 0.9) - s.hdg);
     }
-    if (yMin != null && yMax != null) {
-      let guardY = 0;
-      while (guardY < 8) {
-        let out = false;
-        for (let i = 0; i <= 24; i++) {
-          const q = bezierPoint(p0, p1, p2, p3, i / 24);
-          if (q.y < yMin || q.y > yMax) { out = true; break; }
+    const turnStep = s.turnDir ? s.turnDir * maxStep : clamp(err, -maxStep, maxStep);
+    s.hdg = wrapPi(s.hdg + turnStep);
+    s.turn = dt > 1e-6 ? turnStep / dt : 0;
+
+    /* Bank: 16–28° once a turn is established, 0 when flying straight.
+       Positive turn (clockwise on a y-down screen) is a right-wing-down roll
+       when flying right; the sign is applied later for the facing. */
+    const mag = Math.min(1, Math.abs(s.turn) / MAX_TURN);
+    let bankMag = 0;
+    if (mag > 0.08) bankMag = 16 + 12 * ((mag - 0.08) / 0.92);
+    let bankTarget = (s.turn < 0 ? -1 : (s.turn > 0 ? 1 : 0)) * bankMag;
+    /* Hold a visible bank until the path is shallow again, so the wings
+       are never level in the middle of a climbing or descending turn. */
+    if (paNow > MAX_PATH_ANGLE && Math.abs(bankTarget) < 16) {
+      const dir = s.turnDir || (s.bank !== 0 ? (s.bank > 0 ? 1 : -1) : (s.turn >= 0 ? 1 : -1));
+      bankTarget = dir * 16;
+    }
+    const bankK = 1 - Math.exp(-dt / BANK_TAU);
+    s.bank = s.bank + (bankTarget - s.bank) * bankK;
+
+    s.x += SPEED * Math.cos(s.hdg) * dt;
+    s.y += SPEED * Math.sin(s.hdg) * dt;
+    if (s.y < lo) { s.y = lo; if (Math.sin(s.hdg) < 0) s.hdg = wrapPi(-s.hdg); }
+    if (s.y > hi) { s.y = hi; if (Math.sin(s.hdg) > 0) s.hdg = wrapPi(-s.hdg); }
+
+    const fullyOff = s.x < -16 || s.x > W + 16 || s.y < -16 || s.y > H + 16;
+    if (fullyOff) {
+      if (!s.incoming) {
+        if (s.offSince < 0) s.offSince = s.t;
+        if (!s.enterArm && (s.t - s.offSince) > 0.85) {
+          beginEnter(s);
         }
-        if (!out) break;
-        bulge *= 0.5;
-        [p1, p2] = ctrls(bulge);
-        guardY++;
       }
+    } else {
+      s.offSince = -1;
+      s.enterArm = false;
+      s.incoming = false;
     }
-    const lut = lengthen(p0, p1, p2, p3, 48);
-    lut.p0 = p0; lut.p1 = p1; lut.p2 = p2; lut.p3 = p3;
-    const dur = lut.total / SPEED;
-    const maxAng = maxPitchOf(p0, p1, p2, p3);
-    return { kind: 'fly', t0: t0, dur: dur, lut: lut, p0: p0, p1: p1, p2: p2, p3: p3, maxAng: maxAng };
+
+    /* Artwork side from the direction of travel. Cross-fade when it changes. */
+    const goingLeft = Math.cos(s.hdg) < 0;
+    const want = goingLeft ? 'port' : 'stbd';
+    if (s.swap > 0) {
+      s.swap += dt;
+      if (s.swap >= SWAP_DUR) {
+        s.swap = 0;
+        s.side = s.swapTo;
+        s.swapFrom = s.side;
+      }
+    } else if (want !== s.side) {
+      s.swap = 1e-4;
+      s.swapFrom = s.side;
+      s.swapTo = want;
+    }
+
+    s.t += dt;
+    markVisit(s);
+    return s;
   }
 
-  function makeWait(t0, dur, edge) {
-    return { kind: 'wait', t0: t0, dur: dur, edge: edge };
-  }
-
-  function exitEdge(p, W, H) {
-    const dl = -p.x, dr = p.x - W, dt = -p.y, db = p.y - H;
-    const m = Math.max(dl, dr, dt, db);
-    if (m === dr) return 'right';
-    if (m === dl) return 'left';
-    if (m === db) return 'bottom';
-    return 'top';
-  }
-
-  function pointOnEdge(edge, along, W, H, inward) {
-    const yMin = 100, yMax = Math.max(yMin + 40, H - 80);
-    const xMin = 50, xMax = Math.max(xMin + 40, W - 50);
-    const y = lerp(yMin, yMax, along);
-    const x = lerp(xMin, xMax, along);
-    const off = OFF;
-    if (edge === 'left') return { x: -off, y: y, goingRight: inward !== false };
-    if (edge === 'right') return { x: W + off, y: y, goingRight: inward === true ? true : false };
-    if (edge === 'top') return { x: x, y: -20, goingRight: inward !== 'left' };
-    return { x: x, y: H + 20, goingRight: inward !== 'left' };
-  }
-
-  function endPoint(start, goingRight, W, H, pitch, travel) {
-    const heading = goingRight ? pitch : Math.PI - pitch;
-    const dist = travel || (W + 80);
+  function cloneState(s) {
     return {
-      x: start.x + Math.cos(heading) * dist,
-      y: start.y + Math.sin(heading) * dist
+      t: s.t, x: s.x, y: s.y, hdg: s.hdg, bank: s.bank, turn: s.turn,
+      side: s.side, swap: s.swap, swapFrom: s.swapFrom, swapTo: s.swapTo,
+      wp: s.wp ? { x: s.wp.x, y: s.wp.y, type: s.wp.type } : null,
+      queue: s.queue ? s.queue.map(function (w) { return { x: w.x, y: w.y, type: w.type }; }) : null,
+      rng: s.rng, offSince: s.offSince, enterArm: s.enterArm, incoming: s.incoming, turnDir: s.turnDir,
+      visit: s.visit ? { top: s.visit.top, mid: s.visit.mid, bot: s.visit.bot, left: s.visit.left, centre: s.visit.centre, right: s.visit.right } : null
     };
   }
 
-  function landmarks(W, H) {
-    const fx = document.getElementById('app-fx');
-    const fxBox = fx ? fx.getBoundingClientRect() : { top: 0, left: 0 };
-    const tiles = [];
-    document.querySelectorAll('.th-tile, .th-mini, .th-weather, [data-go="weather"]').forEach((el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width < 8 || r.height < 8) return;
-      tiles.push({
-        l: r.left - fxBox.left,
-        t: r.top - fxBox.top,
-        r: r.right - fxBox.left,
-        b: r.bottom - fxBox.top,
-        cx: (r.left + r.right) / 2 - fxBox.left,
-        cy: (r.top + r.bottom) / 2 - fxBox.top
-      });
-    });
-    tiles.sort((a, b) => a.t - b.t || a.l - b.l);
-    let gapY = Math.min(220, H * 0.26);
-    const divider = document.querySelector('.th-divider, .th-welcome');
-    if (divider && tiles.length) {
-      const d = divider.getBoundingClientRect();
-      gapY = ((d.bottom - fxBox.top) + tiles[0].t) / 2;
-    } else if (tiles.length) {
-      gapY = tiles[0].t - 14;
+  function stateAt(tSec) {
+    const t = Math.max(0, tSec);
+    let s = initialState();
+    let time = 0;
+    while (time + STEP <= t + 1e-10) {
+      step(s, STEP);
+      time += STEP;
     }
-    let row1Y = tiles.length ? tiles[0].cy : H * 0.34;
-    let midGapY = gapY;
-    if (tiles.length >= 4) {
-      const rowA = tiles[0].b;
-      const rowB = tiles[2].t;
-      midGapY = (rowA + rowB) / 2;
-      row1Y = (tiles[0].cy + (tiles[1] ? tiles[1].cy : tiles[0].cy)) / 2;
-    }
-    let row2Y = tiles.length >= 4 ? (tiles[2].cy + tiles[3].cy) / 2 : H * 0.52;
-    return { gapY: gapY, row1Y: row1Y, midGapY: midGapY, row2Y: row2Y, tiles: tiles };
+    if (t - time > 1e-8) step(s, t - time);
+    return decorate(s);
   }
 
-  function buildPlan(W, H) {
-    const rng = mulberry32(SEED);
-    const lm = landmarks(W, H);
-    const legs = [];
-    let t = 0;
-
-    const yMin = Y_PAD;
-    const yMax = Math.max(Y_PAD + 40, H - Y_PAD);
-    function addFly(p0, p3, bulge) {
-      const fly = makeFly(p0, p3, bulge, t, yMin, yMax);
-      legs.push(fly);
-      t += fly.dur;
-      return fly;
-    }
-    function addWait(min, max, edge) {
-      const dur = min + rng() * (max - min);
-      legs.push(makeWait(t, dur, edge));
-      t += dur;
-    }
-
-    // 1. Left to right, through the first row of tiles (Study / Exams).
-    addFly({ x: -OFF, y: lm.row1Y - 6 }, { x: W + OFF, y: lm.row1Y + 8 }, 8);
-    addWait(0.95, 1.2, 'right');
-
-    // 2. Right to left, through the gap under the heading.
-    addFly({ x: W + OFF, y: lm.gapY + 4 }, { x: -OFF, y: lm.gapY - 6 }, -6);
-    addWait(0.95, 1.15, 'left');
-
-    // 3. Left to right through the same heading gap, starboard side in the open.
-    addFly({ x: -OFF, y: lm.gapY - 4 }, { x: W + OFF, y: lm.gapY + 6 }, 6);
-    addWait(0.95, 1.2, 'right');
-
-    // 4. Left to right through the second row of tiles.
-    addFly({ x: -OFF, y: lm.row2Y - 4 }, { x: W + OFF, y: lm.row2Y + 10 }, 7);
-    addWait(0.95, 1.2, 'right');
-
-    // 5. Right to left through the gap between the first two rows.
-    addFly({ x: W + OFF, y: lm.midGapY + 6 }, { x: -OFF, y: lm.midGapY - 6 }, -6);
-    addWait(0.95, 1.15, 'left');
-
-    // 6. Right to left, lower third, shallow climb. Left/right only — no top or bottom entry.
-    addFly({ x: W + OFF, y: Math.min(H - 120, lm.row2Y + 80) }, { x: -OFF, y: lm.row2Y + 30 }, 6);
-    addWait(0.95, 1.2, 'left');
-
-    // Further legs: seeded, left and right edges only, path angle ±12°.
-    let lastEdge = 'left';
-    for (let i = 0; i < 40; i++) {
-      const startEdge = rng() < 0.55
-        ? (lastEdge === 'left' ? 'right' : 'left')
-        : lastEdge;
-      const goingRight = startEdge === 'left';
-      const along = 0.12 + rng() * 0.76;
-      const start = pointOnEdge(startEdge, along, W, H, goingRight ? 'right' : 'left');
-      const spanX = W + OFF * 2;
-      const maxDy = Math.tan(MAX_PATH_ANGLE) * spanX * 0.9;
-      let endY = start.y + (rng() * 2 - 1) * maxDy;
-      const yMin = 100, yMax = Math.max(yMin + 40, H - 80);
-      if (endY < yMin) endY = yMin;
-      if (endY > yMax) endY = yMax;
-      const dest = { x: goingRight ? W + OFF : -OFF, y: endY };
-      const bulge = (rng() * 2 - 1) * 10;
-      const fly = addFly({ x: start.x, y: start.y }, dest, bulge);
-      lastEdge = goingRight ? 'right' : 'left';
-      addWait(0.95, 1.2, lastEdge);
-    }
-    return { legs: legs, tMax: t };
-  }
-
-  function layout() {
-    const fx = document.getElementById('app-fx');
+  function decorate(s) {
+    const goingLeft = Math.cos(s.hdg) < 0;
+    /* Pitch follows a shallow path angle. During a banked U-turn the nose
+       stays near the horizon and the roll shows the turn. */
+    let pitch = goingLeft ? wrapPi(s.hdg - Math.PI) : s.hdg;
+    const horiz = Math.abs(Math.cos(s.hdg));
+    if (horiz < 0.55) pitch = pitch * (horiz / 0.55);
+    pitch = clamp(wrapPi(pitch), -MAX_PATH_ANGLE, MAX_PATH_ANGLE);
+    /* Bank sign: when flying right, a clockwise (positive) turn dips the
+       near (starboard) wing — a roll that shows more of the belly, which
+       is a negative rotateX in CSS. Flip when the nose points left so the
+       inside wing still dips. */
+    let bankVis = -s.bank;
+    if (goingLeft) bankVis = s.bank;
+    const vx = SPEED * Math.cos(s.hdg);
+    const vy = SPEED * Math.sin(s.hdg);
+    const pathAng = pathAngleFromHorizontal(vx, vy);
+    const W = viewW, H = viewH;
+    const gone = s.x < -16 || s.x > W + 16 || s.y < -16 || s.y > H + 16;
+    const sideNow = (s.swap > 0 && s.swap / SWAP_DUR >= 0.5) ? s.swapTo : (s.swap > 0 ? s.swapFrom : s.side);
     return {
-      W: fx ? fx.clientWidth : window.innerWidth,
-      H: fx ? fx.clientHeight : window.innerHeight
+      gone: gone,
+      fade: gone ? 0 : 1,
+      x: s.x,
+      y: s.y,
+      heading: s.hdg,
+      bank: s.bank,
+      bankVis: bankVis,
+      pitch: pitch,
+      pitchDeg: pitch * 180 / Math.PI,
+      turn: s.turn,
+      tx: vx,
+      ty: vy,
+      speed: SPEED,
+      pathAng: pathAng,
+      goingLeft: goingLeft,
+      side: sideNow,
+      swap: s.swap,
+      swapFrom: s.swapFrom,
+      swapTo: s.swapTo,
+      visit: s.visit,
+      t: s.t,
+      wp: s.wp
     };
-  }
-
-  function ensurePlan(W, H) {
-    if (!plan || planW !== W || planH !== H) {
-      const rebuilt = plan != null;
-      plan = buildPlan(W, H);
-      planW = W;
-      planH = H;
-      if (rebuilt) {
-        const wait = plan.legs.find(function (g) { return g.kind === 'wait'; });
-        clock = wait ? wait.t0 + 0.05 : 0;
-      }
-    }
-    return plan;
-  }
-
-  function stateAt(tSec, W, H) {
-    const p = ensurePlan(W, H);
-    const cycle = p.tMax || 1;
-    let t = tSec % cycle;
-    if (t < 0) t += cycle;
-    const legs = p.legs;
-    for (let i = 0; i < legs.length; i++) {
-      const g = legs[i];
-      if (t > g.t0 + g.dur + 1e-6) continue;
-      const u = Math.min(Math.max((t - g.t0) / (g.dur || 1), 0), 1);
-      if (g.kind === 'wait') {
-        return { gone: true, fade: 0, x: 0, y: 0, heading: 0, bank: 0 };
-      }
-      const pt = atLength(g.lut, u * g.lut.total);
-      const heading = Math.atan2(pt.ty, pt.tx);
-      // Bank from heading change over a short look-ahead.
-      const look = 12;
-      const p0 = atLength(g.lut, Math.max(0, u * g.lut.total - look));
-      const p1 = atLength(g.lut, Math.min(g.lut.total, u * g.lut.total + look));
-      const dh = wrapPi(Math.atan2(p1.ty, p1.tx) - Math.atan2(p0.ty, p0.tx));
-      const bank = Math.max(-MAX_BANK, Math.min(MAX_BANK, dh * (180 / Math.PI) * 1.1));
-      const goingLeft = g.p3.x < g.p0.x;
-      return { gone: false, fade: 1, x: pt.x, y: pt.y, heading: heading, bank: bank, tx: pt.tx, ty: pt.ty, goingLeft: goingLeft };
-    }
-    return { gone: true, fade: 0, x: 0, y: 0, heading: 0, bank: 0 };
   }
 
   function strobeOn(t) {
@@ -375,52 +379,78 @@
 
   function applyLights(el, strobe, beacon) {
     if (!el) return;
-    el.querySelectorAll('.fx-strobe').forEach((n) => n.classList.toggle('is-on', strobe));
+    el.querySelectorAll('.fx-strobe').forEach(function (n) { n.classList.toggle('is-on', strobe); });
     const be = el.querySelector('.fx-beacon');
     if (be) be.classList.toggle('is-on', beacon);
     el.dataset.fxStrobe = strobe ? '1' : '0';
     el.dataset.fxBeacon = beacon ? '1' : '0';
   }
 
-  function ensureGhost() {
-    const over = document.getElementById('app-fx-over');
-    const src = document.querySelector('#app-fx .app-fx-plane');
-    if (!over || !src) return null;
-    let g = over.querySelector('.app-fx-plane');
-    if (!g) {
-      g = src.cloneNode(true);
-      g.classList.add('app-fx-plane-ghost');
-      over.appendChild(g);
+  function applySwapImages(el, st, isGhost) {
+    const base = isGhost ? 0.32 : 0.6;
+    const port = el.querySelector('.fx-plane-port');
+    const stbd = el.querySelector('.fx-plane-stbd');
+    if (!port || !stbd) return;
+    if (st.swap > 0) {
+      const k = Math.min(1, st.swap / SWAP_DUR);
+      /* Cross-fade: from-side at k=0, to-side at k=1. */
+      const fromPort = st.swapFrom === 'stbd'; /* stbd view uses the nose-right (port) image */
+      const toPort = st.swapTo === 'stbd';
+      const fromOp = (1 - k) * base;
+      const toOp = k * base;
+      port.style.opacity = String((fromPort ? fromOp : 0) + (toPort ? toOp : 0));
+      stbd.style.opacity = String((fromPort ? 0 : fromOp) + (toPort ? 0 : toOp));
+    } else {
+      port.style.opacity = '';
+      stbd.style.opacity = '';
     }
-    return g;
   }
 
-  function place(el, st, visual, side, bobX, bobY) {
+  function place(el, st, isGhost) {
     if (!el) return;
-    if (st.gone || st.fade <= 0.01) {
+    if (st.gone) {
       el.style.visibility = 'hidden';
       el.style.opacity = '0';
+      el.style.transform = 'translate3d(' + st.x + 'px,' + st.y + 'px,0) translate(-50%,-50%)';
+      el.dataset.fxGone = '1';
       return;
     }
     el.style.visibility = 'visible';
-    el.style.opacity = String(st.fade);
+    el.style.opacity = '1';
     el.style.transform =
-      'translate(' + (st.x + bobX).toFixed(2) + 'px,' + (st.y + bobY).toFixed(2) + 'px) ' +
-      'translate(-50%,-50%) rotate(' + visual.toFixed(2) + 'deg) ' +
-      'perspective(140px) rotateX(' + st.bank.toFixed(2) + 'deg)';
-    el.classList.toggle('is-port', side === 'port');
-    el.classList.toggle('is-stbd', side === 'stbd');
+      'translate3d(' + st.x + 'px,' + st.y + 'px,0) translate(-50%,-50%) rotate(' +
+      st.pitchDeg + 'deg) perspective(90px) rotateX(' + st.bankVis + 'deg)';
+    el.classList.toggle('is-port', st.side === 'port');
+    el.classList.toggle('is-stbd', st.side === 'stbd');
+    applySwapImages(el, st, isGhost);
     el.dataset.fxX = String(st.x);
     el.dataset.fxY = String(st.y);
-    el.dataset.fxH = String((st.heading * 180 / Math.PI).toFixed(1));
-    el.dataset.fxSide = side;
-    el.dataset.fxBank = String(st.bank.toFixed(1));
+    el.dataset.fxH = String(st.heading * 180 / Math.PI);
+    el.dataset.fxSide = st.side;
+    el.dataset.fxBank = String(st.bankVis);
     el.dataset.fxGone = '0';
   }
 
+  function ensureEls() {
+    if (!planeEl) planeEl = document.querySelector('#app-fx .app-fx-plane');
+    if (!ghostEl) {
+      const over = document.getElementById('app-fx-over');
+      const src = planeEl;
+      if (over && src) {
+        ghostEl = over.querySelector('.app-fx-plane');
+        if (!ghostEl) {
+          ghostEl = src.cloneNode(true);
+          ghostEl.classList.add('app-fx-plane-ghost');
+          over.appendChild(ghostEl);
+        }
+      }
+    }
+    return planeEl;
+  }
+
   function tick(now) {
-    const p = document.querySelector('#app-fx .app-fx-plane');
-    const g = ensureGhost();
+    const p = ensureEls();
+    const g = ghostEl;
     if (!p) { requestAnimationFrame(tick); return; }
     const home = document.body && document.body.dataset.route === 'home';
     if (reduce.matches || !home) {
@@ -431,8 +461,7 @@
       return;
     }
 
-    const hidden = !!document.hidden;
-    if (hidden) {
+    if (document.hidden) {
       lastNow = null;
       lastHidden = true;
       requestAnimationFrame(tick);
@@ -441,9 +470,7 @@
     if (lastHidden) { lastNow = now; lastHidden = false; }
 
     const forcedL = document.documentElement.dataset.fxLightsT;
-    const tLights = (forcedL !== undefined && forcedL !== '')
-      ? parseFloat(forcedL)
-      : now;
+    const tLights = (forcedL !== undefined && forcedL !== '') ? parseFloat(forcedL) : now;
     const strobe = strobeOn(tLights);
     const beacon = beaconOn(tLights);
     applyLights(p, strobe, beacon);
@@ -455,63 +482,60 @@
     }
 
     const forced = document.documentElement.dataset.fxPlaneT;
+    let st;
     if (forced !== undefined && forced !== '') {
       clock = parseFloat(forced) || 0;
       lastNow = now;
+      st = stateAt(clock);
+      live = null;
     } else {
       if (lastNow == null) lastNow = now;
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       clock += dt;
+      if (!live) live = initialState();
+      step(live, dt);
+      st = decorate(live);
     }
 
-    const box = layout();
-    const st = stateAt(clock, box.W, box.H);
-    if (st.gone) {
-      p.style.visibility = 'hidden';
-      p.style.opacity = '0';
-      p.dataset.fxGone = '1';
-      if (g) {
-        g.style.visibility = 'hidden';
-        g.style.opacity = '0';
-        g.dataset.fxGone = '1';
-      }
-      requestAnimationFrame(tick);
-      return;
-    }
-
-    /* Side follows the leg's overall direction, not a momentary heading wobble.
-       LTR = starboard view (nose-right, green nearer). RTL = port view (nose-left, red nearer). */
-    const goingLeft = st.goingLeft != null ? st.goingLeft : (Math.cos(st.heading) < 0);
-    const side = goingLeft ? 'port' : 'stbd';
-    let visual = goingLeft ? st.heading - Math.PI : st.heading;
-    visual = wrapPi(visual);
-    if (visual > MAX_PATH_ANGLE) visual = MAX_PATH_ANGLE;
-    if (visual < -MAX_PATH_ANGLE) visual = -MAX_PATH_ANGLE;
-    visual = visual * 180 / Math.PI;
-    let bank = st.bank;
-    if (goingLeft) bank = -bank;
-
-    const len = Math.hypot(st.tx, st.ty) || 1;
-    const bob = Math.sin(clock * 0.7) * BOB;
-    const bobX = (-st.ty / len) * bob;
-    const bobY = (st.tx / len) * bob;
-
-    place(p, st, visual, side, bobX, bobY);
-    place(g, st, visual, side, bobX, bobY);
-    p.dataset.fxT = clock.toFixed(2);
+    /* Paint both copies in this same frame, no layout reads. */
+    place(p, st, false);
+    place(g, st, true);
+    p.dataset.fxT = String(clock);
     requestAnimationFrame(tick);
   }
+
+  function onResize() { cacheLayout(); }
 
   window.__fxPlane = {
     SPEED: SPEED,
     MAX_PATH_ANGLE: MAX_PATH_ANGLE,
+    MAX_BANK: MAX_BANK,
+    MAX_TURN: MAX_TURN,
     OFF: OFF,
     pathAngleFromHorizontal: pathAngleFromHorizontal,
-    getPlan: function () { return plan; },
-    stateAt: stateAt,
-    layout: layout
+    stateAt: function (t, W, H) {
+      if (W && W > 0) viewW = W;
+      if (H && H > 0) viewH = H;
+      return stateAt(t);
+    },
+    layout: function () { return { W: viewW, H: viewH }; },
+    getClock: function () { return clock; }
   };
 
-  requestAnimationFrame(tick);
+  function start() {
+    cacheLayout();
+    planeEl = document.querySelector('#app-fx .app-fx-plane');
+    ensureEls();
+    live = initialState();
+    window.addEventListener('resize', onResize);
+    requestAnimationFrame(tick);
+  }
+
+  if (reduce.matches) {
+    /* Elements stay hidden via CSS as well. */
+    return;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();

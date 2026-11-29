@@ -3182,11 +3182,17 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   top: 0; left: 0;
   width: 32px;
   aspect-ratio: 216 / 106;
-  transform: translate(-80px, -80px);
+  transform: translate3d(-80px, -80px, 0);
   transform-origin: 50% 50%;
   transform-style: preserve-3d;
-  will-change: transform, opacity;
+  will-change: transform;
+  transition: none;
+  backface-visibility: hidden;
   visibility: hidden;
+}
+.app-fx-plane img,
+.app-fx-plane .fx-light {
+  transition: none;
 }
 .app-fx-plane img {
   width: 100%;
