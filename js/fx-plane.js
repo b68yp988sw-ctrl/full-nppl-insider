@@ -1,7 +1,8 @@
-/* Home background light aircraft. A Cessna 172 glTF (KOG_THORNS, CC BY 4.0)
-   is flown with heading independent of climb angle: a 180 is a banked yaw at
-   nearly constant height, and climbs/descents use a shallow 5° path with a
-   5–10° pitch attitude. three.js is not loaded if the user prefers reduced motion. */
+/* Home background light aircraft. An original Comco Ikarus C42 glTF, built to
+   match the NPPL INSIDER logo, is flown with heading independent of climb angle:
+   a 180 is a banked yaw at nearly constant height, and climbs/descents use a
+   shallow 5° path with a 5–10° pitch attitude. three.js is not loaded if the
+   user prefers reduced motion. */
 (function () {
   const SPEED = 30;
   const CLIMB_PATH = 5 * Math.PI / 180;
@@ -25,11 +26,16 @@
   const DEG = Math.PI / 180;
   const Z_MAX = 80;
   const PIXEL_RATIO_CAP = 2;
-  /* Imported Cessna 172 is 12.598 m in span. 5.556 puts it at about
-     70 CSS pixels, the same on-screen size as v34. */
-  const MODEL_SCALE = 5.556;
+  /* C42 half-span is 4.715 m in model space. 7.388 puts the full span at about
+     70 CSS pixels, the same on-screen size as v35. */
+  const MODEL_SCALE = 7.388;
 
-  const TIP = { x: 0.171, y: 2.267, z: 6.271 };
+  const TIP = { x: 0.132, y: 0.832, z: 4.715 };
+  const LIGHT_POS = {
+    tail: { x: -4.018, y: -0.168, z: 0 },
+    beacon: { x: -3.231, y: 1.058, z: 0 },
+    prop: { x: 2.245, y: -0.200, z: 0 }
+  };
 
   /* Body +X nose, +Y up, +Z right. Attitude is yaw about Y by -hdg,
      then pitch about Z, then roll about the nose-tail axis X. That is
@@ -561,20 +567,23 @@
 
   function loadAircraft(THREE, GLTFLoader) {
     const root = new THREE.Group();
-    const url = new URL('assets/models/c172-kog-thorns.glb', document.baseURI).href;
+    const url = new URL('assets/models/c42-ikarus.glb?v=v36-20261129-plane-c42', document.baseURI).href;
     const loader = new GLTFLoader();
     return loader.loadAsync(url).then(function (gltf) {
       const model = gltf.scene;
+      let glbProp = null;
       model.traverse(function (o) {
+        if (o.name === 'PropDisc') glbProp = o;
         if (o.isMesh) {
           o.castShadow = false;
           o.receiveShadow = false;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           mats.forEach(function (m) {
             if (!m) return;
-            if (m.name === 'PolishedMetal') {
+            if (m.name === 'PolishedMetal' || m.name === 'SpatMetal') {
               m.color.set('#c2c5cb');
               m.metalness = 1;
+              m.roughness = Math.min(m.roughness != null ? m.roughness : 0.2, 0.22);
               m.envMapIntensity = 1.4;
               m.needsUpdate = true;
             }
@@ -583,36 +592,29 @@
       });
       root.add(model);
 
-      const fuseTex = makeFinTexture(THREE);
-      const fuseMat = new THREE.MeshStandardMaterial({
-        map: fuseTex, transparent: false, metalness: 0.85, roughness: 0.28,
-        side: THREE.FrontSide, depthWrite: true, envMapIntensity: 0.9
-      });
-      /* Flat plates sit on the rear-fuselage cheatline and cover the leftover
-         TI-UTA registration. z follows the local skin width at this station. */
-      const fuseL = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.36), fuseMat);
-      fuseL.position.set(-3.45, 1.22, 0.40);
-      root.add(fuseL);
-      const fuseR = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 0.36), fuseMat);
-      fuseR.position.set(-3.45, 1.22, -0.40);
-      fuseR.rotation.y = Math.PI;
-      root.add(fuseR);
-
-      const discMat = new THREE.MeshStandardMaterial({
-        map: makePropDiscTex(THREE),
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.85,
-        metalness: 0.05,
-        roughness: 0.6,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        envMapIntensity: 0.08
-      });
-      const prop = new THREE.Mesh(new THREE.CircleGeometry(1.12, 32), discMat);
-      prop.rotation.y = Math.PI / 2;
-      prop.position.set(2.90, 1.55, 0);
-      root.add(prop);
+      let prop = glbProp;
+      if (!prop) {
+        const discMat = new THREE.MeshStandardMaterial({
+          map: makePropDiscTex(THREE),
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.7,
+          metalness: 0.05,
+          roughness: 0.6,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          envMapIntensity: 0.08
+        });
+        prop = new THREE.Mesh(new THREE.CircleGeometry(0.86, 32), discMat);
+        prop.rotation.y = Math.PI / 2;
+        prop.position.set(LIGHT_POS.prop.x, LIGHT_POS.prop.y, LIGHT_POS.prop.z);
+        root.add(prop);
+      } else if (prop.material) {
+        prop.material.transparent = true;
+        prop.material.depthWrite = false;
+        if (prop.material.opacity == null || prop.material.opacity > 0.7) prop.material.opacity = 0.55;
+        prop.material.needsUpdate = true;
+      }
 
       function glow(color, css, size) {
         const mat = new THREE.SpriteMaterial({
@@ -638,8 +640,8 @@
       lights.green.position.set(TIP.x, TIP.y, TIP.z);
       lights.strobeL.position.set(TIP.x, TIP.y + 0.06, -TIP.z);
       lights.strobeR.position.set(TIP.x, TIP.y + 0.06, TIP.z);
-      lights.white.position.set(-6.60, 2.72, 0);
-      lights.beacon.position.set(-5.96, 2.90, 0);
+      lights.white.position.set(LIGHT_POS.tail.x, LIGHT_POS.tail.y, LIGHT_POS.tail.z);
+      lights.beacon.position.set(LIGHT_POS.beacon.x, LIGHT_POS.beacon.y, LIGHT_POS.beacon.z);
       lights.strobeL.scale.set(0.01, 0.01, 1);
       lights.strobeR.scale.set(0.01, 0.01, 1);
       lights.beacon.scale.set(0.01, 0.01, 1);
@@ -691,14 +693,14 @@
     const L = ac.lights;
     /* Sizes are in unscaled model metres, then multiplied by MODEL_SCALE.
        Chosen to match the v34 on-screen glow (old size * 1.47 / 5.556). */
-    setLight(L.red, true, 0.95, 0.95);
-    setLight(L.green, true, 0.95, 0.95);
-    setLight(L.white, true, 0.80, 0.80);
+    setLight(L.red, true, 0.72, 0.72);
+    setLight(L.green, true, 0.72, 0.72);
+    setLight(L.white, true, 0.60, 0.60);
     const sOn = strobeOn(ms);
     const bOn = beaconOn(ms);
-    setLight(L.strobeL, sOn, 1.59, 0.003);
-    setLight(L.strobeR, sOn, 1.59, 0.003);
-    setLight(L.beacon, bOn, 1.11, 0.003);
+    setLight(L.strobeL, sOn, 1.20, 0.003);
+    setLight(L.strobeR, sOn, 1.20, 0.003);
+    setLight(L.beacon, bOn, 0.84, 0.003);
   }
 
   function fitCamera() {

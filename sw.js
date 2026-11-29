@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v35-20261129-plane-model';
+const CACHE_VERSION = CACHE_PREFIX + 'v36-20261129-plane-c42';
 const SHELL = [
   './',
   './index.html',
@@ -68,7 +68,7 @@ const SHELL = [
   './js/vendor/three/GLTFLoader.js',
   './js/vendor/three/BufferGeometryUtils.js',
   './js/vendor/three/SkeletonUtils.js',
-  './assets/models/c172-kog-thorns.glb',
+  './assets/models/c42-ikarus.glb',
   './js/airfield-hours.js',
   './js/glossary.js',
   './js/airfield-weather.js',

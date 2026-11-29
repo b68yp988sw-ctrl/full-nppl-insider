@@ -1007,7 +1007,7 @@
 
   /* ---------- SETTINGS ---------- */
     function planeModelCredit() {
-    return 'The Home aircraft is based on “Cessna172” by KOG_THORNS, licensed under Creative Commons Attribution 4.0 (CC BY 4.0). The interior was removed, the model was reoriented, and it was rematerialed as polished natural metal, with NPPL lettering added. Source: https://sketchfab.com/3d-models/cessna172-d1b15841c29c43d0862667300bad55a4 — licence: https://creativecommons.org/licenses/by/4.0/';
+    return 'The Home aircraft is an original 3D model of a Comco Ikarus C42, built to match the NPPL INSIDER logo. It uses the manufacturer’s published dimensions (span 9.45 m, length 6.25 m, height 2.20 m) and three-view, finished in polished natural metal with NPPL lettering on the rear fuselage.';
   }
   function spaceBgCredit() {
     return 'A still photograph of the Milky Way with a stronger purple and magenta core. Photo: Robert Gruszecki (Pexels). Free to use under the Pexels licence. Trees cropped out, then darkened so the tiles and text stay readable.';
@@ -1039,7 +1039,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v35-20261129-plane-model</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v36-20261129-plane-c42</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>Background photograph</h3>
