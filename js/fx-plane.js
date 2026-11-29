@@ -3,7 +3,9 @@
    (path angle clamped to ±12° from horizontal), coordinated banks,
    and a wrap-around after a short gap when it leaves the screen.
    It only re-enters from the left or right edge, at a varied height,
-   and is fully visible again within about 3 seconds of leaving.
+   starting fully off-screen and already at full opacity as it comes in.
+   It is never off-screen for more than 3 seconds, and it never leaves
+   through the top or bottom edge.
    Left-to-right shows the starboard side (green nearer, red far).
    Right-to-left shows the port side (red nearer, green far).
    A faint copy is drawn above the tiles so the plane shows through them.
@@ -17,10 +19,10 @@
   const SPEED = 30;
   const MAX_PATH_ANGLE = 12 * Math.PI / 180;
   const MAX_PITCH = MAX_PATH_ANGLE;
-  const OFF = 20;
+  const OFF = 26;
+  const Y_PAD = 28;
   const MAX_BANK = 20;
   const BOB = 0.9;
-  const FADE = 0.28;
   const STROBE_PERIOD = 1200;
   const BEACON_PERIOD = 1000;
   const SEED = 29;
@@ -122,8 +124,16 @@
     return m;
   }
 
-  function makeFly(p0, p3, bulge, t0) {
+  function clampY(y, yMin, yMax) {
+    if (yMin == null || yMax == null) return y;
+    return Math.max(yMin, Math.min(yMax, y));
+  }
+
+  function makeFly(p0, p3, bulge, t0, yMin, yMax) {
+    p0 = { x: p0.x, y: clampY(p0.y, yMin, yMax) };
+    p3 = { x: p3.x, y: clampY(p3.y, yMin, yMax) };
     p3 = flattenEnd(p0, p3, MAX_PATH_ANGLE);
+    p3 = { x: p3.x, y: clampY(p3.y, yMin, yMax) };
     const dx = p3.x - p0.x, dy = p3.y - p0.y;
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len, ny = dx / len;
@@ -143,6 +153,20 @@
     if (maxPitchOf(p0, p1, p2, p3) > MAX_PATH_ANGLE) {
       bulge = 0;
       [p1, p2] = ctrls(0);
+    }
+    if (yMin != null && yMax != null) {
+      let guardY = 0;
+      while (guardY < 8) {
+        let out = false;
+        for (let i = 0; i <= 24; i++) {
+          const q = bezierPoint(p0, p1, p2, p3, i / 24);
+          if (q.y < yMin || q.y > yMax) { out = true; break; }
+        }
+        if (!out) break;
+        bulge *= 0.5;
+        [p1, p2] = ctrls(bulge);
+        guardY++;
+      }
     }
     const lut = lengthen(p0, p1, p2, p3, 48);
     lut.p0 = p0; lut.p1 = p1; lut.p2 = p2; lut.p3 = p3;
@@ -228,8 +252,10 @@
     const legs = [];
     let t = 0;
 
+    const yMin = Y_PAD;
+    const yMax = Math.max(Y_PAD + 40, H - Y_PAD);
     function addFly(p0, p3, bulge) {
-      const fly = makeFly(p0, p3, bulge, t);
+      const fly = makeFly(p0, p3, bulge, t, yMin, yMax);
       legs.push(fly);
       t += fly.dur;
       return fly;
@@ -242,27 +268,27 @@
 
     // 1. Left to right, through the first row of tiles (Study / Exams).
     addFly({ x: -OFF, y: lm.row1Y - 6 }, { x: W + OFF, y: lm.row1Y + 8 }, 8);
-    addWait(1.1, 1.35, 'right');
+    addWait(0.95, 1.2, 'right');
 
     // 2. Right to left, through the gap under the heading.
     addFly({ x: W + OFF, y: lm.gapY + 4 }, { x: -OFF, y: lm.gapY - 6 }, -6);
-    addWait(1.05, 1.3, 'left');
+    addWait(0.95, 1.15, 'left');
 
     // 3. Left to right through the same heading gap, starboard side in the open.
     addFly({ x: -OFF, y: lm.gapY - 4 }, { x: W + OFF, y: lm.gapY + 6 }, 6);
-    addWait(1.1, 1.35, 'right');
+    addWait(0.95, 1.2, 'right');
 
     // 4. Left to right through the second row of tiles.
     addFly({ x: -OFF, y: lm.row2Y - 4 }, { x: W + OFF, y: lm.row2Y + 10 }, 7);
-    addWait(1.1, 1.4, 'right');
+    addWait(0.95, 1.2, 'right');
 
     // 5. Right to left through the gap between the first two rows.
     addFly({ x: W + OFF, y: lm.midGapY + 6 }, { x: -OFF, y: lm.midGapY - 6 }, -6);
-    addWait(1.05, 1.3, 'left');
+    addWait(0.95, 1.15, 'left');
 
     // 6. Right to left, lower third, shallow climb. Left/right only — no top or bottom entry.
     addFly({ x: W + OFF, y: Math.min(H - 120, lm.row2Y + 80) }, { x: -OFF, y: lm.row2Y + 30 }, 6);
-    addWait(1.1, 1.4, 'left');
+    addWait(0.95, 1.2, 'left');
 
     // Further legs: seeded, left and right edges only, path angle ±12°.
     let lastEdge = 'left';
@@ -283,7 +309,7 @@
       const bulge = (rng() * 2 - 1) * 10;
       const fly = addFly({ x: start.x, y: start.y }, dest, bulge);
       lastEdge = goingRight ? 'right' : 'left';
-      addWait(1.05, 1.45, lastEdge);
+      addWait(0.95, 1.2, lastEdge);
     }
     return { legs: legs, tMax: t };
   }
@@ -298,9 +324,14 @@
 
   function ensurePlan(W, H) {
     if (!plan || planW !== W || planH !== H) {
+      const rebuilt = plan != null;
       plan = buildPlan(W, H);
       planW = W;
       planH = H;
+      if (rebuilt) {
+        const wait = plan.legs.find(function (g) { return g.kind === 'wait'; });
+        clock = wait ? wait.t0 + 0.05 : 0;
+      }
     }
     return plan;
   }
@@ -326,12 +357,8 @@
       const p1 = atLength(g.lut, Math.min(g.lut.total, u * g.lut.total + look));
       const dh = wrapPi(Math.atan2(p1.ty, p1.tx) - Math.atan2(p0.ty, p0.tx));
       const bank = Math.max(-MAX_BANK, Math.min(MAX_BANK, dh * (180 / Math.PI) * 1.1));
-      let fade = 1;
-      const onto = t - g.t0;
-      const left = g.dur - onto;
-      if (onto < FADE) fade = onto / FADE;
-      if (left < FADE) fade = Math.min(fade, Math.max(0, left / FADE));
-      return { gone: false, fade: fade, x: pt.x, y: pt.y, heading: heading, bank: bank, tx: pt.tx, ty: pt.ty };
+      const goingLeft = g.p3.x < g.p0.x;
+      return { gone: false, fade: 1, x: pt.x, y: pt.y, heading: heading, bank: bank, tx: pt.tx, ty: pt.ty, goingLeft: goingLeft };
     }
     return { gone: true, fade: 0, x: 0, y: 0, heading: 0, bank: 0 };
   }
@@ -453,8 +480,9 @@
       return;
     }
 
-    const goingLeft = Math.cos(st.heading) < 0;
-    /* LTR = starboard view (nose-right, green nearer). RTL = port view (nose-left, red nearer). */
+    /* Side follows the leg's overall direction, not a momentary heading wobble.
+       LTR = starboard view (nose-right, green nearer). RTL = port view (nose-left, red nearer). */
+    const goingLeft = st.goingLeft != null ? st.goingLeft : (Math.cos(st.heading) < 0);
     const side = goingLeft ? 'port' : 'stbd';
     let visual = goingLeft ? st.heading - Math.PI : st.heading;
     visual = wrapPi(visual);
