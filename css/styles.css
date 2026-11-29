@@ -3197,13 +3197,15 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   opacity: 0;
   filter: drop-shadow(0 0 2px rgba(255,255,255,.2));
 }
-.app-fx-plane.is-port .fx-plane-port,
-.app-fx-plane.is-stbd .fx-plane-stbd { opacity: .6; }
-.app-fx-plane.is-port .fx-plane-stbd,
-.app-fx-plane.is-stbd .fx-plane-port { opacity: 0; }
+/* is-stbd = left-to-right, nose-right artwork, starboard side (green nearer).
+   is-port = right-to-left, nose-left artwork, port side (red nearer). */
+.app-fx-plane.is-stbd .fx-plane-port,
+.app-fx-plane.is-port .fx-plane-stbd { opacity: .6; }
+.app-fx-plane.is-stbd .fx-plane-stbd,
+.app-fx-plane.is-port .fx-plane-port { opacity: 0; }
 /* Faint copy above the tiles, so the plane shows through them. */
-#app-fx-over .app-fx-plane.is-port .fx-plane-port,
-#app-fx-over .app-fx-plane.is-stbd .fx-plane-stbd { opacity: .32; }
+#app-fx-over .app-fx-plane.is-stbd .fx-plane-port,
+#app-fx-over .app-fx-plane.is-port .fx-plane-stbd { opacity: .32; }
 #app-fx-over .fx-light { opacity: .7; }
 #app-fx-over .fx-strobe { opacity: 0; }
 #app-fx-over .fx-strobe.is-on { opacity: .7; }
@@ -3217,19 +3219,20 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
-.fx-nav-red {
+/* Default / starboard (LTR, nose-right): green on the near wing, red on the far tip. */
+.fx-nav-green {
   left: 6.48%;
   top: 9.43%;
-  background: #ff2a2a;
-  box-shadow: 0 0 3px 1px rgba(255,40,40,.9), 0 0 6px 2px rgba(255,40,40,.4);
+  background: #22f050;
+  box-shadow: 0 0 3px 1px rgba(40,255,70,.9), 0 0 5px 2px rgba(40,255,70,.4);
 }
-.fx-nav-green {
+.fx-nav-red {
   left: 97.22%;
   top: 62.26%;
   width: 1.5px;
   height: 1.5px;
-  background: #22f050;
-  box-shadow: 0 0 3px 1px rgba(40,255,70,.9), 0 0 5px 2px rgba(40,255,70,.4);
+  background: #ff2a2a;
+  box-shadow: 0 0 3px 1px rgba(255,40,40,.9), 0 0 6px 2px rgba(255,40,40,.4);
 }
 .fx-nav-white {
   left: 2.31%;
@@ -3271,17 +3274,18 @@ body[data-layout="A"] .nav-item.active::before { background: linear-gradient(90d
   opacity: 1;
   box-shadow: 0 0 4px 1px rgba(255,20,20,.95), 0 0 8px 2px rgba(255,30,30,.5);
 }
-/* Starboard view: the artwork is already nose-left, so light positions are mirrored. */
-.app-fx-plane.is-stbd .fx-nav-red,
-.app-fx-plane.is-stbd .fx-strobe-far { left: 2.78%; top: 62.26%; }
-.app-fx-plane.is-stbd .fx-nav-green,
-.app-fx-plane.is-stbd .fx-strobe-near { left: 93.52%; top: 9.43%; }
-.app-fx-plane.is-stbd .fx-nav-white { left: 97.69%; top: 75.47%; }
-.app-fx-plane.is-stbd .fx-beacon { left: 82.87%; top: 50.94%; }
-.app-fx-plane.is-stbd .fx-nav-red { width: 1.5px; height: 1.5px; }
-.app-fx-plane.is-stbd .fx-nav-green { width: 2px; height: 2px; }
-.app-fx-plane.is-stbd .fx-strobe-far { width: 2px; height: 2px; }
-.app-fx-plane.is-stbd .fx-strobe-near { width: 2.4px; height: 2.4px; }
+/* Port view (RTL, nose-left artwork): red on the near wing, green on the far tip.
+   White tail and beacon stay at the tail, now on the right of the flipped art. */
+.app-fx-plane.is-port .fx-nav-red,
+.app-fx-plane.is-port .fx-strobe-near { left: 93.52%; top: 9.43%; }
+.app-fx-plane.is-port .fx-nav-green,
+.app-fx-plane.is-port .fx-strobe-far { left: 2.78%; top: 62.26%; }
+.app-fx-plane.is-port .fx-nav-white { left: 97.69%; top: 75.47%; }
+.app-fx-plane.is-port .fx-beacon { left: 82.87%; top: 50.94%; }
+.app-fx-plane.is-port .fx-nav-red { width: 2px; height: 2px; }
+.app-fx-plane.is-port .fx-nav-green { width: 1.5px; height: 1.5px; }
+.app-fx-plane.is-port .fx-strobe-near { width: 2.4px; height: 2.4px; }
+.app-fx-plane.is-port .fx-strobe-far { width: 2px; height: 2px; }
 #app > .main { position: relative; z-index: 1; }
 body:not([data-route="home"]) .app-fx-plane { display: none; }
 @media (prefers-reduced-motion: reduce) {

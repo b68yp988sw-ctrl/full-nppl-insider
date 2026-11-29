@@ -1,6 +1,11 @@
 /* Natural flight for the small logo plane on the Home screen.
-   Mostly-level passes with shallow climbs and descents, coordinated
-   banks, and a wrap-around after a short gap when it leaves the screen.
+   Mostly-level left/right passes with shallow climbs and descents
+   (path angle clamped to ±12° from horizontal), coordinated banks,
+   and a wrap-around after a short gap when it leaves the screen.
+   It only re-enters from the left or right edge, at a varied height,
+   and is fully visible again within about 3 seconds of leaving.
+   Left-to-right shows the starboard side (green nearer, red far).
+   Right-to-left shows the port side (red nearer, green far).
    A faint copy is drawn above the tiles so the plane shows through them.
    Hidden on other routes and when the phone is set to reduce motion.
 
@@ -10,7 +15,9 @@
    to "1" to keep the current transform. */
 (function () {
   const SPEED = 30;
-  const MAX_PITCH = 10 * Math.PI / 180;
+  const MAX_PATH_ANGLE = 12 * Math.PI / 180;
+  const MAX_PITCH = MAX_PATH_ANGLE;
+  const OFF = 20;
   const MAX_BANK = 20;
   const BOB = 0.9;
   const FADE = 0.28;
@@ -40,6 +47,25 @@
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
     return a;
+  }
+
+  function pathAngleFromHorizontal(tx, ty) {
+    if (tx === 0 && ty === 0) return 0;
+    const h = Math.atan2(ty, tx);
+    return Math.min(Math.abs(h), Math.abs(Math.abs(h) - Math.PI));
+  }
+
+  function flattenEnd(p0, p3, maxAng) {
+    const dx = p3.x - p0.x;
+    if (Math.abs(dx) < 8) {
+      return { x: p0.x + (p3.x >= p0.x ? 240 : -240), y: p0.y };
+    }
+    const maxDy = Math.tan(maxAng) * Math.abs(dx);
+    const dy = p3.y - p0.y;
+    if (Math.abs(dy) > maxDy) {
+      return { x: p3.x, y: p0.y + Math.sign(dy) * maxDy };
+    }
+    return { x: p3.x, y: p3.y };
   }
 
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -88,32 +114,41 @@
 
   function maxPitchOf(p0, p1, p2, p3) {
     let m = 0;
-    for (let i = 0; i <= 24; i++) {
-      const p = bezierPoint(p0, p1, p2, p3, i / 24);
-      const h = Math.atan2(p.ty, p.tx);
-      const pitch = Math.abs(wrapPi(Math.cos(h) >= 0 ? h : h - Math.PI));
+    for (let i = 0; i <= 48; i++) {
+      const p = bezierPoint(p0, p1, p2, p3, i / 48);
+      const pitch = pathAngleFromHorizontal(p.tx, p.ty);
       if (pitch > m) m = pitch;
     }
     return m;
   }
 
   function makeFly(p0, p3, bulge, t0) {
+    p3 = flattenEnd(p0, p3, MAX_PATH_ANGLE);
     const dx = p3.x - p0.x, dy = p3.y - p0.y;
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len, ny = dx / len;
-    let p1 = { x: p0.x + dx / 3 + nx * bulge, y: p0.y + dy / 3 + ny * bulge };
-    let p2 = { x: p0.x + 2 * dx / 3 - nx * bulge * 0.4, y: p0.y + 2 * dy / 3 - ny * bulge * 0.4 };
-    let guard = 0;
-    while (maxPitchOf(p0, p1, p2, p3) > MAX_PITCH && guard < 8) {
-      bulge *= 0.6;
-      p1 = { x: p0.x + dx / 3 + nx * bulge, y: p0.y + dy / 3 + ny * bulge };
-      p2 = { x: p0.x + 2 * dx / 3 - nx * bulge * 0.4, y: p0.y + 2 * dy / 3 - ny * bulge * 0.4 };
+    function ctrls(b) {
+      return [
+        { x: p0.x + dx / 3 + nx * b, y: p0.y + dy / 3 + ny * b },
+        { x: p0.x + 2 * dx / 3 - nx * b * 0.4, y: p0.y + 2 * dy / 3 - ny * b * 0.4 }
+      ];
+    }
+    let p1, p2, guard = 0;
+    [p1, p2] = ctrls(bulge);
+    while (maxPitchOf(p0, p1, p2, p3) > MAX_PATH_ANGLE && guard < 8) {
+      bulge *= 0.5;
+      [p1, p2] = ctrls(bulge);
       guard++;
     }
-    const lut = lengthen(p0, p1, p2, p3, 40);
+    if (maxPitchOf(p0, p1, p2, p3) > MAX_PATH_ANGLE) {
+      bulge = 0;
+      [p1, p2] = ctrls(0);
+    }
+    const lut = lengthen(p0, p1, p2, p3, 48);
     lut.p0 = p0; lut.p1 = p1; lut.p2 = p2; lut.p3 = p3;
     const dur = lut.total / SPEED;
-    return { kind: 'fly', t0: t0, dur: dur, lut: lut, p0: p0, p3: p3 };
+    const maxAng = maxPitchOf(p0, p1, p2, p3);
+    return { kind: 'fly', t0: t0, dur: dur, lut: lut, p0: p0, p1: p1, p2: p2, p3: p3, maxAng: maxAng };
   }
 
   function makeWait(t0, dur, edge) {
@@ -134,7 +169,7 @@
     const xMin = 50, xMax = Math.max(xMin + 40, W - 50);
     const y = lerp(yMin, yMax, along);
     const x = lerp(xMin, xMax, along);
-    const off = 36;
+    const off = OFF;
     if (edge === 'left') return { x: -off, y: y, goingRight: inward !== false };
     if (edge === 'right') return { x: W + off, y: y, goingRight: inward === true ? true : false };
     if (edge === 'top') return { x: x, y: -20, goingRight: inward !== 'left' };
@@ -206,58 +241,49 @@
     }
 
     // 1. Left to right, through the first row of tiles (Study / Exams).
-    addFly({ x: -36, y: lm.row1Y - 6 }, { x: W + 36, y: lm.row1Y + 8 }, 22);
-    addWait(1.4, 2.2, 'right');
+    addFly({ x: -OFF, y: lm.row1Y - 6 }, { x: W + OFF, y: lm.row1Y + 8 }, 8);
+    addWait(1.1, 1.35, 'right');
 
     // 2. Right to left, through the gap under the heading.
-    addFly({ x: W + 36, y: lm.gapY + 4 }, { x: -36, y: lm.gapY - 6 }, -18);
-    addWait(1.2, 2.0, 'left');
+    addFly({ x: W + OFF, y: lm.gapY + 4 }, { x: -OFF, y: lm.gapY - 6 }, -6);
+    addWait(1.05, 1.3, 'left');
 
-    // 3. Left to right through the same heading gap, so the port side is seen in the open.
-    addFly({ x: -36, y: lm.gapY - 4 }, { x: W + 36, y: lm.gapY + 6 }, 14);
-    addWait(1.3, 2.1, 'right');
+    // 3. Left to right through the same heading gap, starboard side in the open.
+    addFly({ x: -OFF, y: lm.gapY - 4 }, { x: W + OFF, y: lm.gapY + 6 }, 6);
+    addWait(1.1, 1.35, 'right');
 
     // 4. Left to right through the second row of tiles.
-    addFly({ x: -36, y: lm.row2Y - 4 }, { x: W + 36, y: lm.row2Y + 10 }, 18);
-    addWait(1.8, 2.6, 'right');
+    addFly({ x: -OFF, y: lm.row2Y - 4 }, { x: W + OFF, y: lm.row2Y + 10 }, 7);
+    addWait(1.1, 1.4, 'right');
 
-    // 4. Right to left through the gap between the first two rows.
-    addFly({ x: W + 36, y: lm.midGapY + 6 }, { x: -36, y: lm.midGapY - 6 }, -16);
-    addWait(1.5, 2.4, 'left');
+    // 5. Right to left through the gap between the first two rows.
+    addFly({ x: W + OFF, y: lm.midGapY + 6 }, { x: -OFF, y: lm.midGapY - 6 }, -6);
+    addWait(1.05, 1.3, 'left');
 
-    // 5. Enter from the top at a shallow angle, clip the upper sky, exit right.
-    const topEndY = -18 + (W + 80) * Math.tan(MAX_PITCH * 0.8);
-    addFly({ x: 30, y: -22 }, { x: W + 40, y: topEndY }, 10);
-    addWait(1.6, 2.4, 'right');
+    // 6. Right to left, lower third, shallow climb. Left/right only — no top or bottom entry.
+    addFly({ x: W + OFF, y: Math.min(H - 120, lm.row2Y + 80) }, { x: -OFF, y: lm.row2Y + 30 }, 6);
+    addWait(1.1, 1.4, 'left');
 
-    // 6. Right to left, lower third, shallow climb.
-    addFly({ x: W + 36, y: Math.min(H - 120, lm.row2Y + 80) }, { x: -36, y: lm.row2Y + 30 }, 18);
-    addWait(2.0, 2.8, 'left');
-
-    // Further legs: seeded, never the same edge, mostly left-right, pitch ±10°.
+    // Further legs: seeded, left and right edges only, path angle ±12°.
     let lastEdge = 'left';
-    const all = ['left', 'right', 'top', 'bottom'];
     for (let i = 0; i < 40; i++) {
-      const preferOpp = (lastEdge === 'left' || lastEdge === 'right') && rng() < 0.7;
-      let startEdge;
-      if (preferOpp) startEdge = lastEdge === 'left' ? 'right' : 'left';
-      else {
-        const opts = all.filter((e) => e !== lastEdge);
-        startEdge = opts[Math.floor(rng() * opts.length)];
-      }
-      let goingRight;
-      if (startEdge === 'left') goingRight = true;
-      else if (startEdge === 'right') goingRight = false;
-      else goingRight = rng() < 0.5;
-      const along = 0.15 + rng() * 0.7;
+      const startEdge = rng() < 0.55
+        ? (lastEdge === 'left' ? 'right' : 'left')
+        : lastEdge;
+      const goingRight = startEdge === 'left';
+      const along = 0.12 + rng() * 0.76;
       const start = pointOnEdge(startEdge, along, W, H, goingRight ? 'right' : 'left');
-      const pitch = (rng() * 2 - 1) * (MAX_PITCH * 0.85);
-      const travel = W + 70 + rng() * 80;
-      const dest = endPoint(start, goingRight, W, H, pitch, travel);
-      const bulge = (rng() * 2 - 1) * 26;
+      const spanX = W + OFF * 2;
+      const maxDy = Math.tan(MAX_PATH_ANGLE) * spanX * 0.9;
+      let endY = start.y + (rng() * 2 - 1) * maxDy;
+      const yMin = 100, yMax = Math.max(yMin + 40, H - 80);
+      if (endY < yMin) endY = yMin;
+      if (endY > yMax) endY = yMax;
+      const dest = { x: goingRight ? W + OFF : -OFF, y: endY };
+      const bulge = (rng() * 2 - 1) * 10;
       const fly = addFly({ x: start.x, y: start.y }, dest, bulge);
-      lastEdge = exitEdge(fly.p3, W, H);
-      addWait(1.1, 2.8, lastEdge);
+      lastEdge = goingRight ? 'right' : 'left';
+      addWait(1.05, 1.45, lastEdge);
     }
     return { legs: legs, tMax: t };
   }
@@ -428,9 +454,13 @@
     }
 
     const goingLeft = Math.cos(st.heading) < 0;
-    const side = goingLeft ? 'stbd' : 'port';
+    /* LTR = starboard view (nose-right, green nearer). RTL = port view (nose-left, red nearer). */
+    const side = goingLeft ? 'port' : 'stbd';
     let visual = goingLeft ? st.heading - Math.PI : st.heading;
-    visual = wrapPi(visual) * 180 / Math.PI;
+    visual = wrapPi(visual);
+    if (visual > MAX_PATH_ANGLE) visual = MAX_PATH_ANGLE;
+    if (visual < -MAX_PATH_ANGLE) visual = -MAX_PATH_ANGLE;
+    visual = visual * 180 / Math.PI;
     let bank = st.bank;
     if (goingLeft) bank = -bank;
 
@@ -444,6 +474,16 @@
     p.dataset.fxT = clock.toFixed(2);
     requestAnimationFrame(tick);
   }
+
+  window.__fxPlane = {
+    SPEED: SPEED,
+    MAX_PATH_ANGLE: MAX_PATH_ANGLE,
+    OFF: OFF,
+    pathAngleFromHorizontal: pathAngleFromHorizontal,
+    getPlan: function () { return plan; },
+    stateAt: stateAt,
+    layout: layout
+  };
 
   requestAnimationFrame(tick);
 })();
