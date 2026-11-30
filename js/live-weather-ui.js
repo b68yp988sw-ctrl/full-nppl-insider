@@ -262,12 +262,13 @@
    * Temperature and pressure keep the street map under a light wash so towns stay readable. */
   function setFieldBase(f, force) {
     const S = state, map = S && S.map; if (!map) return;
-    const want = f === 'wind' || f === 'cld' ? 'dark' : 'maps';
+    const want = f === 'cld' ? 'sat' : f === 'wind' ? 'dark' : 'maps';
     if (!force && S.fbase === want) return;
-    ['dark', 'maps'].forEach(k => { if (k !== want) { map.removeLayer(S.base[k]); map.removeLayer(S.lab[k]); } });
+    ['dark', 'maps', 'sat'].forEach(k => { if (k !== want) { map.removeLayer(S.base[k]); map.removeLayer(S.lab[k]); } });
     S.base[want].addTo(map); S.lab[want].addTo(map);
     S.fbase = want;
     map.getContainer().classList.toggle('lw-windy', f === 'wind' || f === 'cld');
+    map.getContainer().classList.toggle('lw-cloudy', f === 'cld');
   }
 
   /* ---------- satellite (v39) ----------
@@ -359,7 +360,7 @@
       if (satReady(k) || fr[k].err) reveal(); else S.simg[k].once('load error', reveal);
     } else {
       (S.simg || []).forEach(o => { if (o && map.hasLayer(o)) o.setOpacity(0); });
-      const url = cloudImage(S.sgrid, f.k);
+      const url = satCloud(S.sgrid, f.k, 'cld');
       const L = window.L, gb = L.latLngBounds([[WG.LA0, WG.LO0], [WG.LA1, WG.LO1]]);
       if (!S.scloud) S.scloud = L.imageOverlay(url, gb, { opacity: 1, interactive: false, pane: 'lw-heat', className: 'lw-heat' });
       else S.scloud.setUrl(url);
@@ -382,25 +383,65 @@
   }
   // Soft edge for the data area, so the wash fades out at the edge of the model grid instead of stopping in a hard line.
   const feather = (i, j, W, H, n) => Math.min(1, (Math.min(i, j, W - 1 - i, H - 1 - j) + 0.5) / n);
-  /* Forecast cloud: white, more solid where the model has more cloud. Clear sky is fully see-through. */
-  function cloudImage(g, k) {
-    const W = 140, y0 = mercY(g.LA1), y1 = mercY(g.LA0);
+  /* Satellite-style forecast cloud (v41). Used by the Cloud tab and by the forecast part of the Satellite timeline.
+   * 1. Cover (%) is sampled from the model grid with bilinear blending at 300 pixels across, then softened with a
+   *    two-pass box blur so no grid blocks show. Nothing is drawn outside the model grid; its edge fades out softly.
+   * 2. A fixed cloud texture (fractal value noise tied to latitude and longitude, so it does not jump between frames)
+   *    breaks the cover into natural-looking cloud edges. The texture only shapes how cloud looks inside an area;
+   *    how much cloud there is comes from the model value (more cover: more and brighter cloud, 100%: solid cloud).
+   *    It is a picture of the forecast amount, not a forecast of where each cloud will be. */
+  const vhash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  function vnoise(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), tx = x - xi, ty = y - yi;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const a = vhash(xi, yi), b = vhash(xi + 1, yi), c = vhash(xi, yi + 1), d = vhash(xi + 1, yi + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
+  const fbm = (x, y) => (vnoise(x, y) * 0.5 + vnoise(x * 2.03, y * 2.03) * 0.25 + vnoise(x * 4.1, y * 4.1) * 0.15 + vnoise(x * 8.3, y * 8.3) * 0.1);
+  function boxBlur(src, W, H, r) {
+    const tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const x = i + d; if (x < 0 || x >= W) continue; const v = src[j * W + x]; if (v === v) { s += v; n++; } } tmp[j * W + i] = n ? s / n : NaN; }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const y = j + d; if (y < 0 || y >= H) continue; const v = tmp[y * W + i]; if (v === v) { s += v; n++; } } out[j * W + i] = n ? s / n : NaN; }
+    return out;
+  }
+  function satCloud(g, k, key) {
+    const S = state; S.scache = S.scache || new Map();
+    const ck = `${g.LA0},${g.LO0},${g.times[k]},${key}`;
+    if (S.scache.has(ck)) return S.scache.get(ck);
+    const W = 300, y0 = mercY(g.LA1), y1 = mercY(g.LA0);
     const H = Math.max(2, Math.round(W * (y0 - y1) / ((g.LO1 - g.LO0) * Math.PI / 180)));
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H);
+    let cov = new Float32Array(W * H), lats = new Float32Array(H);
     for (let j = 0; j < H; j++) {
-      const lat = latFromMercY(y0 - (y0 - y1) * (j + 0.5) / H);
+      const lat = lats[j] = latFromMercY(y0 - (y0 - y1) * (j + 0.5) / H);
       for (let i = 0; i < W; i++) {
-        const lon = g.LO0 + (g.LO1 - g.LO0) * (i + 0.5) / W, p = (j * W + i) * 4;
-        const w = fieldAt(g, k, lat, lon); const c = w && w.cld;
-        if (c == null) { img.data[p + 3] = 0; continue; }
-        const a = Math.max(0, Math.min(1, c / 100));
-        const grey = 236 - Math.round(a * 26);
-        img.data[p] = grey; img.data[p + 1] = grey; img.data[p + 2] = grey + 4; img.data[p + 3] = Math.round(235 * Math.pow(a, 1.15) * feather(i, j, W, H, 7));
+        const w = fieldAt(g, k, lat, g.LO0 + (g.LO1 - g.LO0) * (i + 0.5) / W);
+        cov[j * W + i] = w && w[key] != null ? w[key] : NaN;
       }
     }
+    cov = boxBlur(boxBlur(cov, W, H, 5), W, H, 5);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H), D = img.data;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const c = cov[j * W + i], p = (j * W + i) * 4;
+      if (c !== c) { D[p + 3] = 0; continue; }
+      const lon = g.LO0 + (g.LO1 - g.LO0) * (i + 0.5) / W, f = Math.max(0, Math.min(1, c / 100));
+      const n = fbm(lon * 1.6, lats[j] * 2.6); // about 0.6 degrees for the largest cloud shapes
+      // threshold falls as cover rises: 0% gives nothing, 100% gives solid cloud
+      let a = (f * 1.25 - 0.35 + (n - 0.5) * 0.9 * (1 - f * f)) * 1.6;
+      a = Math.max(0, Math.min(1, a));
+      a = a * a * (3 - 2 * a);
+      // brightness varies like cloud tops in a real picture; thin cloud is greyer and more see-through
+      const n2 = fbm(lon * 1.9 + 17.3, lats[j] * 3.1 - 4.1);
+      const shade = 0.6 + 0.42 * Math.pow(n2, 1.2) + 0.08 * a;
+      const v = Math.round(255 * Math.min(1, shade));
+      D[p] = v; D[p + 1] = v; D[p + 2] = Math.min(255, v + 5);
+      D[p + 3] = Math.round(255 * Math.min(0.94, 0.5 + 0.3 * a + 0.25 * n2) * a * feather(i, j, W, H, 30));
+    }
     ctx.putImageData(img, 0, 0);
-    return cv.toDataURL('image/png');
+    const url = cv.toDataURL('image/png');
+    if (S.scache.size > 120) S.scache.clear();
+    S.scache.set(ck, url);
+    return url;
   }
   function toggleSatPlay() { const S = state; if (!S) return; if (S.stimer) stopSatPlay(); else startSatPlay(); }
   function startSatPlay() {
@@ -567,6 +608,7 @@
   function scheduleFine() { const S = state; if (!S) return; clearTimeout(S.fineT); S.fineT = setTimeout(loadFine, 350); }
   async function loadFine() {
     const S = state; if (!S || !S.map || S.tab !== 'wind' || !S.grid) return;
+    if (S.mode === 'cld') { if (S.fine) { S.fine = null; redrawField(); } return; } // cloud uses the smoothed whole-UK grid
     const spec = fineSpec(S.map);
     const tok = (S.fineTok = (S.fineTok || 0) + 1);
     if (!spec) { if (S.fine) { S.fine = null; redrawField(); } return; }
@@ -602,7 +644,7 @@
 
   /* Colour wash is more see-through when you zoom in, so towns and roads stay visible. */
   // Whole-UK (zoom ~4.75): keep the wash light so the country stays visible. Zoomed in: a little stronger, still see-through.
-  const heatOp = z => (state && state.mode === 'cld') ? 0.92 : (state && state.mode === 'wind') ? (z < 7.5 ? 0.82 : 0.74) : z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
+  const heatOp = z => (state && state.mode === 'cld') ? 1 : (state && state.mode === 'wind') ? (z < 7.5 ? 0.82 : 0.74) : z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
   function applyHeatOp() {
     const S = state; if (!S || !S.map) return;
     const op = heatOp(S.map.getZoom());
@@ -754,11 +796,11 @@
     const L = window.L, map = S.map, k = S.wk;
     const gb = L.latLngBounds([[WG.LA0, WG.LO0], [WG.LA1, WG.LO1]]);
     const op = heatOp(map.getZoom()), heatOpts = { opacity: op, className: 'lw-heat', interactive: false, pane: 'lw-heat' };
-    const u1 = fieldImage(S.grid, k, S.mode, true);
+    const u1 = S.mode === 'cld' ? satCloud(S.grid, k, S.ck) : fieldImage(S.grid, k, S.mode, true);
     if (!S.heat) S.heat = L.imageOverlay(u1, gb, heatOpts);
     else { S.heat.setUrl(u1); S.heat.setOpacity(op); }
     if (!map.hasLayer(S.heat)) S.heat.addTo(map);
-    if (S.fine) {
+    if (S.fine && S.mode !== 'cld') {
       const f = S.fine, fb = L.latLngBounds([[f.LA0, f.LO0], [f.LA1, f.LO1]]), u2 = fieldImage(f, k, S.mode, false);
       if (!S.heatF) S.heatF = L.imageOverlay(u2, fb, Object.assign({}, heatOpts, { className: 'lw-heat lw-heat-f' }));
       else { S.heatF.setUrl(u2); S.heatF.setBounds(fb); S.heatF.setOpacity(op); }
@@ -1052,7 +1094,7 @@
   }
   function noteText() {
     const S = state, under = lvlOf(S.lvl).p ? ' Blank areas: the ground there is higher than this height.' : '';
-    if (S.mode === 'cld') return `Met Office model forecast of ${CLD_LAYERS[S.ck].long}. White shows cloud: the brighter, the more of the sky is covered. Numbers are the percentage (%) of the sky covered at the exact spot under each number. Low, middle and high are the model's own layers, measured above sea level. Cloud base is not in this forecast data, so for cloud base check the METAR (meteorological aerodrome report) or check with the airfield. Tap anywhere for that spot's forecast.`;
+    if (S.mode === 'cld') return `Met Office model forecast of ${CLD_LAYERS[S.ck].long}. It is drawn to look like a satellite picture over satellite imagery, but it is a forecast, not a photograph: the more of the sky covered, the more solid and white the cloud. The cloud texture is for looks only; the amount comes from the forecast. Numbers are the percentage (%) of the sky covered at the exact spot under each number. Low, middle and high are the model's own layers, measured above sea level. Cloud base is not in this forecast data, so for cloud base check the METAR (meteorological aerodrome report) or check with the airfield. Tap anywhere for that spot's forecast.`;
     if (S.mode === 'pres') return 'Colours and lines show air pressure at mean sea level, in hectopascals (hPa). Lines are drawn every 4 hPa. H and L appear only where a high or a low stands out clearly. Zoom in for more numbers. Tap anywhere for that spot\'s pressure and its winds and temperatures at height.';
     return S.mode === 'tmp'
       ? `Numbers are degrees Celsius (°C): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`
