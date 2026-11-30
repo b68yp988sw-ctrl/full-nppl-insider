@@ -45,7 +45,7 @@
     return `<div class="lw">
       ${hasWarn ? '<div id="wxw-banner" class="wxw-banner" hidden></div>' : ''}
       <div class="lw-tabs lw-tabs7" role="tablist" aria-label="Weather map">
-        ${tab('sat', 'Satellite')}${tab('rain', 'Rain')}${tab('wind', 'Wind')}${tab('tmp', 'Temperature')}${tab('pres', 'Pressure')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
+        ${tab('sat', 'Satellite')}${tab('rain', 'Rain')}${tab('wind', 'Wind')}${tab('tmp', 'Temperature')}${tab('pres', 'Pressure')}${hasWarn ? tab('warn', 'Warnings') : ''}${tab('fc', '5 days')}${hasGo ? tab('go', 'Go / no-go') : ''}
       </div>
       <div class="lw-mapwrap" id="lw-mapwrap">
         <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
