@@ -8,6 +8,12 @@
  *   Cloud: Met Office model cloud cover (Open-Meteo), total, low (up to 3 km), mid (3 to 8 km) and high (from 8 km), on the
  *   same 5-day timeline. Open-Meteo does not list cloud base for the Met Office models, so the Cloud tab has no cloud base.
  *   Wind lines move at a speed that grows with the wind speed (a little faster than in proportion), with no minimum speed.
+ * v42 (30 Nov 2026): the Cloud tab is gone (the Satellite timeline already shows forecast cloud); Rain takes its place:
+ *   tab order Satellite, Rain, Wind, Temperature, Pressure, 5 days, Warnings, Go / no-go. Rain is the Met Office model's
+ *   precipitation (rain, showers and snow as water) in each hour, millimetres per hour (mm/h), from Open-Meteo.
+ *   Hourly timeline: every map steps hourly while the Met Office data is really hourly (UK 2 km model, and the global
+ *   10 km model up to 54 hours after its run), then every 3 hours (the global model's own steps; Open-Meteo only fills the
+ *   hours in between by interpolation, so those filled-in hours are not shown). Satellite pictures: hourly for the last 24 hours.
  * Wind: moving white streak lines (particle trails with fading tails) over a speed-coloured wash, in the style of Windy.
  * Wind, temperature and pressure (v5): Open-Meteo (keyless), Met Office seamless model, 5 days in 3-hour steps, at the
  *   surface or a pressure level (wind and temperature). Whole-UK 14 x 13 grid; zoomed in, a fine lattice so each number is
@@ -39,7 +45,7 @@
     return `<div class="lw">
       ${hasWarn ? '<div id="wxw-banner" class="wxw-banner" hidden></div>' : ''}
       <div class="lw-tabs lw-tabs7" role="tablist" aria-label="Weather map">
-        ${tab('sat', 'Satellite')}${tab('cld', 'Cloud')}${tab('wind', 'Wind')}${tab('tmp', 'Temperature')}${tab('pres', 'Pressure')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
+        ${tab('sat', 'Satellite')}${tab('rain', 'Rain')}${tab('wind', 'Wind')}${tab('tmp', 'Temperature')}${tab('pres', 'Pressure')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
       </div>
       <div class="lw-mapwrap" id="lw-mapwrap">
         <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
@@ -54,15 +60,9 @@
           <input type="range" id="lw-sslider" class="lw-slider" min="0" max="0" value="0" step="1" aria-label="Satellite and cloud forecast time">
         </div>
         <div class="lw-time" id="lw-sat-time">Loading satellite pictures…</div>
-        <p class="lw-note" id="lw-snote">Up to now: real satellite pictures (EUMETSAT Meteosat). After now: the Met Office model's forecast cloud cover drawn over the map, because a satellite cannot photograph the future.</p>
+        <p class="lw-note" id="lw-snote">Up to now: real satellite pictures (EUMETSAT Meteosat), one every hour for the last 24 hours. After now: the Met Office model's forecast cloud cover drawn over the map, because a satellite cannot photograph the future.</p>
       </div>
       <div id="lw-ctl-wind" class="lw-ctl lw-ctl-col" hidden>
-        <div class="lw-seg lw-cseg" id="lw-cseg" role="group" aria-label="Which cloud" hidden>
-          <button type="button" class="lw-segb on" data-lw-ck="cld" aria-pressed="true">Total</button>
-          <button type="button" class="lw-segb" data-lw-ck="cl" aria-pressed="false">Low</button>
-          <button type="button" class="lw-segb" data-lw-ck="cm" aria-pressed="false">Middle</button>
-          <button type="button" class="lw-segb" data-lw-ck="ch" aria-pressed="false">High</button>
-        </div>
         <div class="lw-hts" role="group" aria-label="Height">
           <div class="lw-hts-h"><b>Height</b> · feet (ft) above mean sea level (AMSL), approximate</div>
           <div class="lw-hts-b">${LEVELS.map(l => `<button type="button" class="lw-htb${l.id === 'sfc' ? ' on' : ''}" data-lw-lvl="${l.id}" aria-pressed="${l.id === 'sfc'}">${l.btn}</button>`).join('')}</div>
@@ -100,7 +100,7 @@
       <section class="lw-card" id="lw-metar"><div id="lw-metar-body"><p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p></div></section>
 
       <div class="lw-disc">${hasGo ? esc(FlyCheck.DISCLAIMER) + ' ' : ''}For awareness only. Always get an official briefing (Met Office / NATS) before flight.</div>
-      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Satellite pictures: © EUMETSAT (Meteosat Third Generation, GeoColour), through EUMETView. Background imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Wind, temperature, pressure, forecast cloud, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
+      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Satellite pictures: © EUMETSAT (Meteosat Third Generation, GeoColour), through EUMETView. Background imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Wind, rain, temperature, pressure, forecast cloud, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
     </div>`;
   }
 
@@ -140,12 +140,11 @@
   /* ---------- mount / unmount ---------- */
   function mount() {
     unmount();
-    const S = state = { alive: true, tab: 'wind', ui: 'sat', ck: 'cld', sframes: [], sk: 0, stimer: null, raf: 0, tileErr: 0, mode: 'tmp', lvl: 'sfc' };
+    const S = state = { alive: true, tab: 'wind', ui: 'sat', sframes: [], sk: 0, stimer: null, raf: 0, tileErr: 0, mode: 'tmp', lvl: 'sfc' };
     document.querySelectorAll('[data-lw-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.lwTab)));
     document.getElementById('lw-refresh').addEventListener('click', () => { loadNow(true); });
     document.getElementById('lw-fc-refresh').addEventListener('click', () => { loadForecast(true); loadBookerAloft(true); });
     document.querySelectorAll('[data-lw-lvl]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.lwLvl)));
-    document.querySelectorAll('[data-lw-ck]').forEach(b => b.addEventListener('click', () => { const S2 = state; if (!S2 || S2.ck === b.dataset.lwCk) return; S2.ck = b.dataset.lwCk; if (S2.grid) showWindStep(S2.wk); }));
     document.getElementById('lw-aloft-time').addEventListener('change', renderBookerAloft);
     // The popup button sits inside Leaflet, which stops clicks bubbling, so listen in the capture phase.
     document.getElementById('lw-mapwrap').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-lw-goto]'); if (b) { const el = document.getElementById(b.dataset.lwGoto); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, true);
@@ -212,8 +211,8 @@
   /* ---------- tabs ----------
    * Temperature, Wind and Pressure are one forecast map (S.tab 'wind') shown in three ways (S.mode).
    * S.ui is the tab button that is lit. */
-  const FIELD_TABS = { cld: 'cld', tmp: 'tmp', wind: 'wind', pres: 'pres' };
-  const sfcOnly = m => m === 'pres' || m === 'cld'; // these maps exist only at the surface / mean sea level
+  const FIELD_TABS = { rain: 'rain', tmp: 'tmp', wind: 'wind', pres: 'pres' };
+  const sfcOnly = m => m === 'pres' || m === 'rain'; // these maps exist only at the surface / mean sea level
   function setTab(ui) {
     const S = state; if (!S) return;
     const f = FIELD_TABS[ui], id = f ? 'wind' : ui;
@@ -262,24 +261,24 @@
    * Temperature and pressure keep the street map under a light wash so towns stay readable. */
   function setFieldBase(f, force) {
     const S = state, map = S && S.map; if (!map) return;
-    const want = f === 'cld' ? 'sat' : f === 'wind' ? 'dark' : 'maps';
+    const want = f === 'wind' || f === 'rain' ? 'dark' : 'maps';
     if (!force && S.fbase === want) return;
-    ['dark', 'maps', 'sat'].forEach(k => { if (k !== want) { map.removeLayer(S.base[k]); map.removeLayer(S.lab[k]); } });
+    ['dark', 'maps'].forEach(k => { if (k !== want) { map.removeLayer(S.base[k]); map.removeLayer(S.lab[k]); } });
     S.base[want].addTo(map); S.lab[want].addTo(map);
     S.fbase = want;
-    map.getContainer().classList.toggle('lw-windy', f === 'wind' || f === 'cld');
-    map.getContainer().classList.toggle('lw-cloudy', f === 'cld');
+    map.getContainer().classList.toggle('lw-windy', f === 'wind' || f === 'rain');
   }
 
   /* ---------- satellite (v39) ----------
    * Past 24 hours: EUMETSAT EUMETView WMS, layer mtg_fd:rgb_geocolour (Meteosat Third Generation full disc, GeoColour:
-   * true colour by day, infrared cloud with city lights by night), one picture every 3 hours, plus the latest one.
-   * After the latest picture: the Met Office model's total cloud cover (Open-Meteo, same 3-hourly grid as the other maps),
+   * true colour by day, infrared cloud with city lights by night). EUMETView has a picture every 10 minutes (kept since
+   * 23 Sep 2024); v42 shows one every hour for the last 24 hours, plus the latest one.
+   * After the latest picture: the Met Office model's total cloud cover (Open-Meteo, same hourly/3-hourly steps as the other maps),
    * drawn white over the Esri satellite background. Always labelled "Forecast cloud, not a satellite picture". */
   const EUMV = 'https://view.eumetsat.int/geoserver/wms';
   const SAT_LAYER = 'mtg_fd:rgb_geocolour';
   const SAT_B = [[46.5, -15], [62.5, 7]];
-  const H3 = 3 * 3600000;
+  const H1 = 3600000;
   const mercX = lon => lon * 20037508.34 / 180;
   const mercM = lat => Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
   function satUrl(ms) {
@@ -295,7 +294,7 @@
       // Newest picture: EUMETView usually has it within about 20 minutes; step back to a 10-minute slot 30 minutes ago.
       const latest = Math.floor((Date.now() - 30 * 60000) / 600000) * 600000;
       const past = [];
-      for (let m = Math.floor(latest / H3) * H3, n = 0; n < 8; n++, m -= H3) if (m !== latest) past.unshift(m);
+      for (let m = Math.floor(latest / H1) * H1, n = 0; n < 24; n++, m -= H1) if (m !== latest) past.unshift(m);
       past.push(latest);
       S.sframes = past.map(ms => ({ ms, obs: true }));
       S.slatest = latest;
@@ -377,13 +376,13 @@
     const ago = Math.round((Date.now() - f.ms) / 3600000);
     if (el) el.innerHTML = f.obs
       ? `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · satellite picture (EUMETSAT Meteosat)${f.ms === S.slatest ? ', the latest' : `, about ${ago} hour${ago === 1 ? '' : 's'} ago`}${f.err ? '<br>This picture did not load. Try again later.' : ''}${S.sgrid ? '' : '<br>Loading the cloud forecast…'}`
-      : `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · <b>forecast cloud, not a satellite picture</b> · Met Office model total cloud cover, ${esc(modelAt(f.ms))}`;
+      : `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · <b>forecast cloud, not a satellite picture</b> · Met Office model total cloud cover, ${esc(modelAt(f.ms))}${stepNote(f.ms)}`;
     const bd = document.getElementById('lw-wbadge');
     if (bd) { bd.hidden = false; bd.innerHTML = `<b>${esc(ukDay(t))}</b><small>${esc(ukTime(t))} UK time</small><small>${f.obs ? 'Satellite picture' : 'Forecast cloud (model)'}</small>`; }
   }
   // Soft edge for the data area, so the wash fades out at the edge of the model grid instead of stopping in a hard line.
   const feather = (i, j, W, H, n) => Math.min(1, (Math.min(i, j, W - 1 - i, H - 1 - j) + 0.5) / n);
-  /* Satellite-style forecast cloud (v41). Used by the Cloud tab and by the forecast part of the Satellite timeline.
+  /* Satellite-style forecast cloud (v41). Used by the forecast part of the Satellite timeline.
    * 1. Cover (%) is sampled from the model grid with bilinear blending at 300 pixels across, then softened with a
    *    two-pass box blur so no grid blocks show. Nothing is drawn outside the model grid; its edge fades out softly.
    * 2. A fixed cloud texture (fractal value noise tied to latitude and longitude, so it does not jump between frames)
@@ -443,6 +442,61 @@
     S.scache.set(ck, url);
     return url;
   }
+
+  /* Rain (v42): Met Office model precipitation in the hour up to each time (Open-Meteo `precipitation`, mm, which is the
+   * same as mm per hour), with snow (`snowfall`, cm, 0.7 cm of snow per mm of water on Open-Meteo) tinted pale violet.
+   * Colours in the style of Windy's rain layer, on a log scale; under 0.1 mm/h is fully see-through. Values are blended
+   * between forecast points, then softened, so the grid does not show as blocks. */
+  const RSTOPS = [[0.1, [120, 175, 230]], [0.5, [70, 135, 220]], [1, [40, 100, 205]], [2, [40, 165, 120]], [4, [225, 210, 50]], [8, [240, 140, 40]], [16, [220, 40, 40]], [32, [175, 40, 170]]];
+  const RTICKS = [0.1, 0.5, 1, 2, 4, 8, 16, 32];
+  const SNOW_RGB = [222, 208, 255];
+  const rainPos = v => (Math.log2(v / 0.1) / Math.log2(320)) * 100;
+  const rainScaleCSS = () => 'linear-gradient(90deg,' + RSTOPS.map(([v, c]) => `rgb(${c.join(',')}) ${rainPos(v).toFixed(1)}%`).join(',') + ')';
+  function rainRGB(v) {
+    const lv = Math.log2(Math.max(0.1, v));
+    for (let i = 1; i < RSTOPS.length; i++) {
+      if (v <= RSTOPS[i][0]) {
+        const [a, ca] = RSTOPS[i - 1], [b, cb] = RSTOPS[i], t = (lv - Math.log2(a)) / (Math.log2(b) - Math.log2(a));
+        return [0, 1, 2].map(n => ca[n] + (cb[n] - ca[n]) * t);
+      }
+    }
+    return RSTOPS[RSTOPS.length - 1][1];
+  }
+  function rainImage(g, k, maskFine) {
+    const S = state; S.rcache = S.rcache || new Map();
+    const ck = `${g.LA0},${g.LO0},${g.LA1},${g.LO1},${S.grid.times[k]},${maskFine && S.fine ? 'm' + S.fine.LA0 + ',' + S.fine.LO0 + ',' + S.fine.LA1 + ',' + S.fine.LO1 : ''}`;
+    if (S.rcache.has(ck)) return S.rcache.get(ck);
+    const W = maskFine ? 300 : 220, y0 = mercY(g.LA1), y1 = mercY(g.LA0);
+    const H = Math.max(2, Math.round(W * (y0 - y1) / ((g.LO1 - g.LO0) * Math.PI / 180)));
+    let pr = new Float32Array(W * H), sf = new Float32Array(W * H);
+    for (let j = 0; j < H; j++) {
+      const lat = latFromMercY(y0 - (y0 - y1) * (j + 0.5) / H);
+      for (let i = 0; i < W; i++) {
+        const lon = g.LO0 + (g.LO1 - g.LO0) * (i + 0.5) / W, n = j * W + i;
+        if (maskFine && S.fine && fieldAt(S.fine, k, lat, lon)) { pr[n] = NaN; sf[n] = NaN; continue; }
+        const w = fieldAt(g, k, lat, lon);
+        if (!w || w.pr == null) { pr[n] = NaN; sf[n] = NaN; continue; }
+        pr[n] = w.pr; sf[n] = w.pr > 0 ? Math.min(1, (w.sn || 0) / 0.7 / w.pr) : 0;
+      }
+    }
+    const r = maskFine ? 8 : 3; // about 0.4° on the whole-UK picture
+    pr = boxBlur(boxBlur(pr, W, H, r), W, H, r); sf = boxBlur(sf, W, H, r);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), D = img.data;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const n = j * W + i, v = pr[n], p = n * 4;
+      if (!(v >= 0.05)) { D[p + 3] = 0; continue; }
+      const c = rainRGB(v), sn = sf[n] > 0 ? Math.min(1, sf[n]) : 0;
+      for (let q = 0; q < 3; q++) D[p + q] = Math.round(c[q] + (SNOW_RGB[q] - c[q]) * sn);
+      const a = Math.min(1, (v - 0.05) / 0.25); // fades in from 0.05 to 0.3 mm/h
+      D[p + 3] = Math.round(255 * (0.55 + 0.35 * Math.min(1, v / 2)) * a * feather(i, j, W, H, maskFine ? 18 : 8));
+    }
+    ctx.putImageData(img, 0, 0);
+    const url = cv.toDataURL('image/png');
+    if (S.rcache.size > 200) S.rcache.clear();
+    S.rcache.set(ck, url);
+    return url;
+  }
   function toggleSatPlay() { const S = state; if (!S) return; if (S.stimer) stopSatPlay(); else startSatPlay(); }
   function startSatPlay() {
     const S = state; if (!S || !S.sframes.length) return;
@@ -453,7 +507,7 @@
       if (n >= S.sframes.length) { stopSatPlay(); return; }
       if (S.sframes[n].obs && !S.sframes[n].err && !satReady(n)) return; // wait for the picture rather than flash
       showSatStep(n);
-    }, 800);
+    }, 600);
   }
   function stopSatPlay() {
     const S = state; if (!S) return;
@@ -463,7 +517,7 @@
 
   /* ---------- wind, temperature and pressure maps (v5, 27 Nov 2026) ----------
    * Data: Open-Meteo, Met Office seamless model (UK 2 km model for about the first 2 days, then the Met Office
-   * global 10 km model), 3-hourly steps for 5 days, cell_selection=nearest so each value is the model cell at that spot.
+   * global 10 km model), hourly data for 5 days shown hourly while it is really hourly, then 3-hourly (see frameOk), cell_selection=nearest so each value is the model cell at that spot.
    * Whole-UK view: 14 x 13 coarse grid (1° x 1.25°). Zoomed in (zoom 6.5 or more): a fine lattice on fixed spacings
    * (0.8° down to 0.05° of longitude) fetched for the visible area only and cached per point, so every number shown
    * is the model's own forecast for that exact point. Colour and lines are blended smoothly between points.
@@ -482,11 +536,11 @@
   const ALOFT_P = [1000, 975, 950, 925, 900, 850, 800, 700];
   const FINE_Z = 6.5, FINE_MAX = 260, FINE_DLON = [0.05, 0.1, 0.2, 0.4, 0.8];
   const OM = 'https://api.open-meteo.com/v1/forecast';
-  const OMQ = '&models=ukmo_seamless&wind_speed_unit=kn&timezone=Europe%2FLondon&forecast_days=5&temporal_resolution=hourly_3&cell_selection=nearest';
+  const OMQ = '&models=ukmo_seamless&wind_speed_unit=kn&timezone=Europe%2FLondon&forecast_days=5&cell_selection=nearest';
   const lvlOf = id => LEVELS.find(l => l.id === id) || LEVELS[0];
   const lvlVars = id => { const l = lvlOf(id); return l.p
     ? [`wind_speed_${l.p}hPa`, `wind_direction_${l.p}hPa`, `temperature_${l.p}hPa`, `geopotential_height_${l.p}hPa`]
-    : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', null, 'pressure_msl', 'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high']; };
+    : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', null, 'pressure_msl', 'cloud_cover', 'precipitation', 'snowfall']; };
   const M2FT = 3.28084;
   const ft100 = m => (Math.round(m * M2FT / 100) * 100).toLocaleString('en-GB');
   const degC = t => { if (t == null) return '–'; const n = Math.round(t); return `${n < 0 ? '−' : n > 0 ? '+' : ''}${Math.abs(n)} °C`; };
@@ -528,18 +582,18 @@
   function toRec(o, vars, ref) {
     const h = o.hourly, tt = timesOf(o), pos = new Map(tt.map((t, i) => [t, i]));
     const pick = v => v && h[v] ? ref.map(t => { const i = pos.get(t); return i == null ? null : h[v][i]; }) : null;
-    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), msl: pick(vars[4] || 'pressure_msl'), cld: pick(vars[5]), cl: pick(vars[6]), cm: pick(vars[7]), ch: pick(vars[8]), elev: o.elevation };
+    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), msl: pick(vars[4] || 'pressure_msl'), cld: pick(vars[5]), pr: pick(vars[6]), sn: pick(vars[7]), elev: o.elevation };
   }
   // The model values at one point and time, or null (no data, or this pressure level is below the ground there).
   function ptVal(r, k) {
     if (!r) return null;
     const msl = r.msl ? r.msl[k] : null, cld = r.cld ? r.cld[k] : null;
-    const cl = r.cl ? r.cl[k] : null, cm = r.cm ? r.cm[k] : null, ch = r.ch ? r.ch[k] : null;
+    const pr = r.pr ? r.pr[k] : null, sn = r.sn ? r.sn[k] : null;
     const below = !!(r.gph && (r.gph[k] == null || (r.elev != null && r.gph[k] < r.elev)));
     const s = r.spd ? r.spd[k] : null, d = r.dir ? r.dir[k] : null, t = r.tmp ? r.tmp[k] : null;
     if (below) return msl != null ? { msl, below: true } : null;
-    if (s == null || d == null || t == null) return (msl != null || cld != null) ? { msl, cld, cl, cm, ch } : null;
-    return { spd: s, from: d, tmp: t, msl, cld, cl, cm, ch };
+    if (s == null || d == null || t == null) return (msl != null || cld != null || pr != null) ? { msl, cld, pr, sn } : null;
+    return { spd: s, from: d, tmp: t, msl, cld, pr, sn };
   }
   /* Smooth value between grid points (used only for the colour and the moving lines, never for the numbers).
    * Speed and temperature are blended directly; direction through the u/v wind components so that 350° and 010°
@@ -549,8 +603,7 @@
     const fy = (lat - g.LA0) / (g.LA1 - g.LA0) * (g.NR - 1), fx = (lon - g.LO0) / (g.LO1 - g.LO0) * (g.NC - 1);
     if (!(fx >= 0 && fy >= 0 && fx <= g.NC - 1 && fy <= g.NR - 1)) return null;
     const x0 = Math.min(g.NC - 2, Math.floor(fx)), y0 = Math.min(g.NR - 2, Math.floor(fy)), tx = fx - x0, ty = fy - y0;
-    let s = 0, u = 0, v = 0, t = 0, p = 0, cl = 0, nw = 0, np = 0, nc = 0;
-    const lay = { cl: 0, cm: 0, ch: 0 }, nl = { cl: 0, cm: 0, ch: 0 };
+    let s = 0, u = 0, v = 0, t = 0, p = 0, cl = 0, pr = 0, sn = 0, nw = 0, np = 0, nc = 0, nr = 0;
     for (const [r, c, w] of [[y0, x0, (1 - tx) * (1 - ty)], [y0, x0 + 1, tx * (1 - ty)], [y0 + 1, x0, (1 - tx) * ty], [y0 + 1, x0 + 1, tx * ty]]) {
       const q = ptVal(g.recs[r * g.NC + c], k); if (!q) return null;
       if (q.spd != null) {
@@ -559,21 +612,39 @@
       }
       if (q.msl != null) { p += q.msl * w; np++; }
       if (q.cld != null) { cl += q.cld * w; nc++; }
-      for (const c of ['cl', 'cm', 'ch']) if (q[c] != null) { lay[c] += q[c] * w; nl[c]++; }
+      if (q.pr != null) { pr += q.pr * w; sn += (q.sn || 0) * w; nr++; }
     }
     const out = {};
     if (nw === 4) { out.spd = s; out.from = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360; out.tmp = t; }
     if (np === 4) out.msl = p;
     if (nc === 4) out.cld = cl;
-    for (const c of ['cl', 'cm', 'ch']) if (nl[c] === 4) out[c] = lay[c];
-    return (out.spd != null || out.msl != null || out.cld != null) ? out : null;
+    if (nr === 4) { out.pr = pr; out.sn = sn; }
+    return (out.spd != null || out.msl != null || out.cld != null || out.pr != null) ? out : null;
   }
   const fieldAny = (k, lat, lon) => { const S = state; return (S && S.fine && fieldAt(S.fine, k, lat, lon)) || (S && fieldAt(S.grid, k, lat, lon)); };
 
+  /* Hourly or 3-hourly (v42). Open-Meteo returns every hour, but the Met Office global 10 km model is only hourly up to
+   * 54 hours after its run; after that Open-Meteo fills the hours between its 3-hourly values by interpolation
+   * (Open-Meteo UK Met Office API page). So frames are hourly up to the global run time + 54 hours, then only the
+   * model's own 3-hourly times (00, 03, 06 … UTC). The run time comes from Open-Meteo's model metadata file. */
+  let HOURLY_END = null;
+  async function loadHourlyEnd() {
+    if (HOURLY_END) return HOURLY_END;
+    try {
+      const m = await getJSON('https://api.open-meteo.com/data/ukmo_global_deterministic_10km/static/meta.json', 8000);
+      if (m && m.last_run_initialisation_time) HOURLY_END = m.last_run_initialisation_time * 1000 + 54 * 3600000;
+    } catch (_) {}
+    // Without the file: the newest global run is never more than about 14 hours old, so 40 hours ahead is still hourly.
+    if (!HOURLY_END) HOURLY_END = Math.floor(Date.now() / 3600000) * 3600000 + 40 * 3600000;
+    return HOURLY_END;
+  }
+  const frameOk = ms => ms <= HOURLY_END || new Date(ms).getUTCHours() % 3 === 0;
+  const stepNote = ms => HOURLY_END && ms > HOURLY_END ? ' · 3-hourly steps from here: the Met Office global model gives a value every 3 hours after its first 54 hours' : ' · hourly steps';
   async function loadGrid(id) {
     const S = state; S.grids = S.grids || {};
     if (S.grids[id]) return S.grids[id];
-    const key = 'nppl_lw_g7_' + id;
+    await loadHourlyEnd();
+    const key = 'nppl_lw_g8_' + id + '_' + HOURLY_END;
     try {
       const c = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (c && Date.now() - c.at < 30 * 60000) return (S.grids[id] = c.g);
@@ -585,7 +656,7 @@
     }
     const vars = lvlVars(id);
     const arr = await fetchPoints(lats, lons, vars);
-    const times = timesOf(arr[0]);
+    const times = timesOf(arr[0]).filter(frameOk);
     const g = Object.assign({}, WG, { times, recs: arr.map(o => toRec(o, vars, times)), lats, lons });
     S.grids[id] = g;
     try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), g })); } catch (_) {}
@@ -608,7 +679,6 @@
   function scheduleFine() { const S = state; if (!S) return; clearTimeout(S.fineT); S.fineT = setTimeout(loadFine, 350); }
   async function loadFine() {
     const S = state; if (!S || !S.map || S.tab !== 'wind' || !S.grid) return;
-    if (S.mode === 'cld') { if (S.fine) { S.fine = null; redrawField(); } return; } // cloud uses the smoothed whole-UK grid
     const spec = fineSpec(S.map);
     const tok = (S.fineTok = (S.fineTok || 0) + 1);
     if (!spec) { if (S.fine) { S.fine = null; redrawField(); } return; }
@@ -644,7 +714,7 @@
 
   /* Colour wash is more see-through when you zoom in, so towns and roads stay visible. */
   // Whole-UK (zoom ~4.75): keep the wash light so the country stays visible. Zoomed in: a little stronger, still see-through.
-  const heatOp = z => (state && state.mode === 'cld') ? 1 : (state && state.mode === 'wind') ? (z < 7.5 ? 0.82 : 0.74) : z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
+  const heatOp = z => (state && state.mode === 'rain') ? 1 : (state && state.mode === 'wind') ? (z < 7.5 ? 0.82 : 0.74) : z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
   function applyHeatOp() {
     const S = state; if (!S || !S.map) return;
     const op = heatOp(S.map.getZoom());
@@ -778,13 +848,8 @@
         if (maskFine && S.fine && fieldAt(S.fine, k, lat, lon)) { img.data[p + 3] = 0; continue; }
         const w = fieldAt(g, k, lat, lon);
         if (!w) { img.data[p + 3] = 0; continue; }
-        const val = mode === 'tmp' ? w.tmp : mode === 'pres' ? w.msl : mode === 'cld' ? w[S.ck] : w.spd;
+        const val = mode === 'tmp' ? w.tmp : mode === 'pres' ? w.msl : w.spd;
         if (val == null) { img.data[p + 3] = 0; continue; }
-        if (mode === 'cld') { // white cloud on the dark map; clear sky fully see-through
-          const a = Math.max(0, Math.min(1, val / 100)), g = 245 - Math.round(a * 20);
-          img.data[p] = g; img.data[p + 1] = g; img.data[p + 2] = g + 6;
-          img.data[p + 3] = Math.round(250 * Math.pow(a, 1.1) * (maskFine ? feather(i, j, W, H, 7) : 1)); continue;
-        }
         const c = rampRGB(st, val); img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = maskFine ? Math.round(255 * feather(i, j, W, H, 7)) : 255;
       }
     }
@@ -796,12 +861,12 @@
     const L = window.L, map = S.map, k = S.wk;
     const gb = L.latLngBounds([[WG.LA0, WG.LO0], [WG.LA1, WG.LO1]]);
     const op = heatOp(map.getZoom()), heatOpts = { opacity: op, className: 'lw-heat', interactive: false, pane: 'lw-heat' };
-    const u1 = S.mode === 'cld' ? satCloud(S.grid, k, S.ck) : fieldImage(S.grid, k, S.mode, true);
+    const u1 = S.mode === 'rain' ? rainImage(S.grid, k, true) : fieldImage(S.grid, k, S.mode, true);
     if (!S.heat) S.heat = L.imageOverlay(u1, gb, heatOpts);
     else { S.heat.setUrl(u1); S.heat.setOpacity(op); }
     if (!map.hasLayer(S.heat)) S.heat.addTo(map);
-    if (S.fine && S.mode !== 'cld') {
-      const f = S.fine, fb = L.latLngBounds([[f.LA0, f.LO0], [f.LA1, f.LO1]]), u2 = fieldImage(f, k, S.mode, false);
+    if (S.fine) {
+      const f = S.fine, fb = L.latLngBounds([[f.LA0, f.LO0], [f.LA1, f.LO1]]), u2 = S.mode === 'rain' ? rainImage(f, k, false) : fieldImage(f, k, S.mode, false);
       if (!S.heatF) S.heatF = L.imageOverlay(u2, fb, Object.assign({}, heatOpts, { className: 'lw-heat lw-heat-f' }));
       else { S.heatF.setUrl(u2); S.heatF.setBounds(fb); S.heatF.setOpacity(op); }
       if (!map.hasLayer(S.heatF)) S.heatF.addTo(map);
@@ -829,13 +894,13 @@
     const taken = [];
     const add = (lat, lon, p) => {
       if (S.mode === 'pres' && p.msl == null) return;
-      if (S.mode === 'cld' && p[S.ck] == null) return;
-      if (S.mode !== 'pres' && S.mode !== 'cld' && p.spd == null) return;
+      if (S.mode === 'rain' && (p.pr == null || p.pr < 0.1)) return; // dry spots get no number
+      if (S.mode !== 'pres' && S.mode !== 'rain' && p.spd == null) return;
       const uk = z < 6;
       let txt, raw, iw;
       if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = uk ? 36 : 46; }
       else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = uk ? 50 : 64; }
-      else if (S.mode === 'cld') { txt = `${Math.round(p[S.ck])}%`; raw = p[S.ck]; iw = uk ? 36 : 46; }
+      else if (S.mode === 'rain') { txt = `${p.pr < 9.95 ? p.pr.toFixed(1) : Math.round(p.pr)}${uk ? '' : ' mm'}`; raw = p.pr; iw = uk ? 32 : 50; }
       else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = uk ? 36 : 46; }
       const hw = iw / 2, origin = map.latLngToContainerPoint([lat, lon]);
       const offs = [[0,0],[0,-16],[0,16],[20,0],[-20,0],[18,-14],[-18,-14],[18,14],[-18,14],
@@ -1058,7 +1123,7 @@
   function heightText(k, short) {
     const S = state, l = lvlOf(S.lvl);
     if (S.mode === 'pres') return short ? 'Mean sea level' : 'pressure at mean sea level, in hectopascals (hPa)';
-    if (S.mode === 'cld') return short ? CLD_LAYERS[S.ck].short : CLD_LAYERS[S.ck].long;
+    if (S.mode === 'rain') return short ? 'Rain, mm per hour' : 'rain, showers and snow (as water) in the hour up to this time, millimetres per hour (mm/h)';
     if (!l.p) return short ? 'Surface' : 'surface (wind at 10 metres (m), temperature at 2 m above the ground)';
     const m = levelFt(k);
     if (short) return m != null ? `≈${ft100(m)} ft AMSL` : l.btn;
@@ -1071,20 +1136,15 @@
     bd.hidden = S.tab !== 'wind';
     bd.innerHTML = `<b>${esc(ukDay(tt))}</b><small>${esc(ukTime(tt))} UK time</small><small>${esc(heightText(S.wk, true))}</small>${S.busy ? '<small class="lw-busy">Loading exact values…</small>' : S.fineFail ? '<small class="lw-busy">Detail not loaded</small>' : ''}`;
   }
-  const CLD_LAYERS = {
-    cld: { short: 'Total cloud', long: 'total cloud cover, all heights' },
-    cl: { short: 'Low cloud', long: 'low cloud and fog, up to 3 kilometres (km), about 9,800 feet (ft), above sea level' },
-    cm: { short: 'Middle cloud', long: 'middle cloud, 3 to 8 kilometres (km), about 9,800 to 26,000 feet (ft), above sea level' },
-    ch: { short: 'High cloud', long: 'high cloud, above 8 kilometres (km), about 26,000 feet (ft), above sea level' }
-  };
   function legendHTML() {
     const S = state, hl = lvlOf(S.lvl).p ? 'at the chosen height' : 'at 10 metres';
     if (S.mode === 'pres') return `<div class="lw-wlegend-h"><b>Air pressure at mean sea level</b>, hectopascals (hPa)</div>
       <i class="lw-pres-scale"></i>
       <div class="lw-wticks"><span style="left:0%">980</span><span style="left:20%">992</span><span style="left:40%">1004</span><span style="left:60%">1016</span><span style="left:80%">1028</span><span style="left:100%">1040</span></div>`;
-    if (S.mode === 'cld') return `<div class="lw-wlegend-h"><b>${esc(CLD_LAYERS[S.ck].short)}</b>, percentage of the sky covered (%)</div>
-      <i class="lw-cloud-scale"></i>
-      <div class="lw-wticks"><span style="left:0%">0% clear</span><span style="left:50%">50%</span><span style="left:100%">100% overcast</span></div>`;
+    if (S.mode === 'rain') return `<div class="lw-wlegend-h"><b>Rain</b> in each hour, millimetres per hour (mm/h)</div>
+      <i class="lw-rain-scale" style="background:${rainScaleCSS()}"></i>
+      <div class="lw-wticks">${RTICKS.filter(v => v !== 16).map(v => `<span style="left:${rainPos(v).toFixed(1)}%">${v}${v === 32 ? '+' : ''}</span>`).join('')}</div>
+      <div class="lw-wlegend-h lw-snowkey"><i style="background:rgb(${SNOW_RGB.join(',')})"></i> Pale violet: falling as snow</div>`;
     if (S.mode === 'tmp') return `<div class="lw-wlegend-h"><b>Temperature</b> ${lvlOf(S.lvl).p ? 'at the chosen height' : 'at 2 metres'}, degrees Celsius (°C)</div>
       <i class="lw-temp-scale"></i>
       <div class="lw-wticks"><span style="left:0%">−20 °C</span><span style="left:20%">−10</span><span style="left:40%">0</span><span style="left:60%">10</span><span style="left:80%">20</span><span style="left:100%">30 °C</span></div>`;
@@ -1094,7 +1154,7 @@
   }
   function noteText() {
     const S = state, under = lvlOf(S.lvl).p ? ' Blank areas: the ground there is higher than this height.' : '';
-    if (S.mode === 'cld') return `Met Office model forecast of ${CLD_LAYERS[S.ck].long}. It is drawn to look like a satellite picture over satellite imagery, but it is a forecast, not a photograph: the more of the sky covered, the more solid and white the cloud. The cloud texture is for looks only; the amount comes from the forecast. Numbers are the percentage (%) of the sky covered at the exact spot under each number. Low, middle and high are the model's own layers, measured above sea level. Cloud base is not in this forecast data, so for cloud base check the METAR (meteorological aerodrome report) or check with the airfield. Tap anywhere for that spot's forecast.`;
+    if (S.mode === 'rain') return 'Met Office model forecast of rain, showers and snow (melted, as water) falling in the hour up to the time shown, in millimetres per hour (mm/h). This is a forecast, not rain radar. No colour means less than 0.1 mm/h. Rough guide: under 1 mm/h is light, 1 to 4 mm/h moderate, over 4 mm/h heavy. On the whole-UK view the colours are smoothed between forecast points about 100 kilometres (km) apart, so a small shower between them may not show; zoom in for closer points. Numbers are mm/h at the exact spot under each number; dry spots have no number. Tap anywhere for that spot\'s forecast.';
     if (S.mode === 'pres') return 'Colours and lines show air pressure at mean sea level, in hectopascals (hPa). Lines are drawn every 4 hPa. H and L appear only where a high or a low stands out clearly. Zoom in for more numbers. Tap anywhere for that spot\'s pressure and its winds and temperatures at height.';
     return S.mode === 'tmp'
       ? `Numbers are degrees Celsius (°C): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`
@@ -1104,13 +1164,11 @@
     const S = state; if (!S || !S.grid) return;
     const g = S.grid, k = S.wk, t = new Date(g.times[k]);
     const el = document.getElementById('lw-wind-time');
-    if (el) el.innerHTML = `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · ${heightText(k)} · forecast, ${modelAt(g.times[k])}`;
+    if (el) el.innerHTML = `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · ${heightText(k)} · forecast, ${modelAt(g.times[k])}${stepNote(g.times[k])}`;
     const lg = document.getElementById('lw-wlegend'); if (lg) lg.innerHTML = legendHTML();
     const nt = document.getElementById('lw-wnote'); if (nt) nt.textContent = noteText();
     document.querySelectorAll('[data-lw-lvl]').forEach(b => { const on = b.dataset.lwLvl === S.lvl; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = sfcOnly(S.mode);
-    const cs = document.getElementById('lw-cseg'); if (cs) cs.hidden = S.mode !== 'cld';
-    document.querySelectorAll('[data-lw-ck]').forEach(b => { const on = b.dataset.lwCk === S.ck; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     updateBadge();
   }
   function showWindStep(k) {
@@ -1127,7 +1185,7 @@
   const ukHour = ms => +new Date(ms).toLocaleString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false });
 
   /* ---- exact forecast for one spot: surface + every pressure level, freezing level ---- */
-  const ALOFT_VARS = ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', 'relative_humidity_2m', 'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'freezing_level_height', 'pressure_msl']
+  const ALOFT_VARS = ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', 'relative_humidity_2m', 'cloud_cover', 'precipitation', 'snowfall', 'freezing_level_height', 'pressure_msl']
     .concat(...ALOFT_P.map(p => [`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `relative_humidity_${p}hPa`, `geopotential_height_${p}hPa`]));
   const aloftCache = new Map();
   async function loadAloft(lat, lon) {
@@ -1221,8 +1279,8 @@
     }
     const msl = h.pressure_msl ? h.pressure_msl[k] : null;
     let body;
-    const cv = c => h[c] && h[c][k] != null ? `${Math.round(h[c][k])}%` : 'not forecast';
-    if (S.mode === 'cld') body = `<b>Cloud cover</b><br>Total <b>${cv('cloud_cover')}</b><br>Low (up to 3 km) <b>${cv('cloud_cover_low')}</b><br>Middle (3 to 8 km) <b>${cv('cloud_cover_mid')}</b><br>High (above 8 km) <b>${cv('cloud_cover_high')}</b>`;
+    const pr = h.precipitation ? h.precipitation[k] : null, sn = h.snowfall ? h.snowfall[k] : null;
+    if (S.mode === 'rain') body = pr == null ? '<b>No rain forecast for this spot.</b>' : `<b>Rain in the hour up to ${esc(ukTime(new Date(ms)))}:</b><br><b>${pr < 0.1 ? 'none (under 0.1 mm)' : `${pr.toFixed(1)} mm`}</b>${sn != null && sn > 0 ? `<br>Of which snow: <b>${sn.toFixed(1)} centimetres (cm)</b> of snowfall` : ''}`;
     else if (S.mode === 'pres') body = msl != null ? `<b>Pressure at mean sea level:</b><br><b>${Math.round(msl)} hPa</b>` : '<b>No pressure forecast for this spot.</b>';
     else if (head == null) body = '<b>This height is below the ground here.</b>';
     else body = `<b>${head}</b><br>Wind from <b>${p3(dir)}° true</b> (the ${esc(compass(dir))}), <b>${Math.round(spd)} knots (kt)</b><br>Temperature <b>${degC(tmp)}</b>${msl != null ? `<br>Pressure at mean sea level: <b>${Math.round(msl)} hPa</b>` : ''}`;
@@ -1292,7 +1350,7 @@
     const S = state; if (!S || !S.grid) return;
     const b = document.getElementById('lw-wplay'); b.textContent = '❚❚'; b.setAttribute('aria-label', 'Pause forecast');
     if (S.wk >= S.grid.times.length - 1) showWindStep(S.wnow);
-    S.wtimer = setInterval(() => { if (!state || !state.grid) return; const n = S.wk + 1; if (n >= S.grid.times.length) stopWindPlay(); else showWindStep(n); }, 900);
+    S.wtimer = setInterval(() => { if (!state || !state.grid) return; const n = S.wk + 1; if (n >= S.grid.times.length) stopWindPlay(); else showWindStep(n); }, 600);
   }
   function stopWindPlay() {
     const S = state; if (!S) return;
@@ -1353,8 +1411,10 @@
       S.bAloft = o;
       const sel = document.getElementById('lw-aloft-time'), now = Date.now();
       let k0 = 0; o.ms.forEach((t, k) => { if (t <= now) k0 = k; });
-      sel.innerHTML = o.ms.map((t, k) => k < k0 ? '' : `<option value="${t}">${esc(ukDay(new Date(t)))}, ${esc(ukTime(new Date(t)))} UK time</option>`).join('');
+      await loadHourlyEnd();
+      sel.innerHTML = o.ms.map((t, k) => k < k0 || !frameOk(t) ? '' : `<option value="${t}">${esc(ukDay(new Date(t)))}, ${esc(ukTime(new Date(t)))} UK time</option>`).join('');
       sel.value = String(o.ms[k0 + 1 < o.ms.length && o.ms[k0 + 1] - now < now - o.ms[k0] ? k0 + 1 : k0]);
+      if (!sel.value && sel.options.length) sel.selectedIndex = 0;
       renderBookerAloft();
     } catch (e) {
       if (state) body.innerHTML = '<p class="lw-err">Couldn\'t load winds and temperatures at height. Check your connection and tap Refresh.</p>';
