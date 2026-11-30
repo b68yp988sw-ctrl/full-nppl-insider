@@ -331,20 +331,22 @@
     }
     return S.simg[k];
   }
+  const satReady = k => { const o = state.simg && state.simg[k], im = o && o.getElement && o.getElement(); return !!(im && im.complete && im.naturalWidth); };
   function showSatStep(k) {
     const S = state; if (!S || !S.map || S.tab !== 'sat' || !S.sframes.length) return;
     const map = S.map, fr = S.sframes;
     k = Math.max(0, Math.min(fr.length - 1, k)); S.sk = k;
     const f = fr[k];
+    if (!map.hasLayer(S.base.sat)) S.base.sat.addTo(map); // background while a picture loads; the pictures cover it
     if (f.obs) {
-      if (map.hasLayer(S.base.sat)) map.removeLayer(S.base.sat);
       if (S.scloud && map.hasLayer(S.scloud)) map.removeLayer(S.scloud);
-      // keep this picture and the next one loaded so playback is smooth
-      [k, k + 1].forEach(n => { if (fr[n] && fr[n].obs) { const o = satImg(n); if (!map.hasLayer(o)) o.addTo(map); } });
-      (S.simg || []).forEach((o, n) => { if (o && map.hasLayer(o)) o.setOpacity(n === k ? 1 : 0); });
+      // All past pictures load at once (hidden), so playback never flashes an empty map. Until the chosen picture has
+      // arrived, the one already on screen stays.
+      fr.forEach((x, n) => { if (x.obs) { const o = satImg(n); if (!map.hasLayer(o)) o.addTo(map); } });
+      const reveal = () => { if (state && S.sk === k && S.tab === 'sat') (S.simg || []).forEach((o, n) => { if (o && map.hasLayer(o)) o.setOpacity(n === k ? 1 : 0); }); };
+      if (satReady(k) || fr[k].err) reveal(); else S.simg[k].once('load error', reveal);
     } else {
       (S.simg || []).forEach(o => { if (o && map.hasLayer(o)) o.setOpacity(0); });
-      if (!map.hasLayer(S.base.sat)) S.base.sat.addTo(map);
       const url = cloudImage(S.sgrid, f.k);
       const L = window.L, gb = L.latLngBounds([[WG.LA0, WG.LO0], [WG.LA1, WG.LO1]]);
       if (!S.scloud) S.scloud = L.imageOverlay(url, gb, { opacity: 1, interactive: false, pane: 'lw-heat', className: 'lw-heat' });
@@ -366,6 +368,8 @@
     const bd = document.getElementById('lw-wbadge');
     if (bd) { bd.hidden = false; bd.innerHTML = `<b>${esc(ukDay(t))}</b><small>${esc(ukTime(t))} UK time</small><small>${f.obs ? 'Satellite picture' : 'Forecast cloud (model)'}</small>`; }
   }
+  // Soft edge for the data area, so the wash fades out at the edge of the model grid instead of stopping in a hard line.
+  const feather = (i, j, W, H, n) => Math.min(1, (Math.min(i, j, W - 1 - i, H - 1 - j) + 0.5) / n);
   /* Forecast cloud: white, more solid where the model has more cloud. Clear sky is fully see-through. */
   function cloudImage(g, k) {
     const W = 140, y0 = mercY(g.LA1), y1 = mercY(g.LA0);
@@ -380,7 +384,7 @@
         if (c == null) { img.data[p + 3] = 0; continue; }
         const a = Math.max(0, Math.min(1, c / 100));
         const grey = 236 - Math.round(a * 26);
-        img.data[p] = grey; img.data[p + 1] = grey; img.data[p + 2] = grey + 4; img.data[p + 3] = Math.round(235 * Math.pow(a, 1.15));
+        img.data[p] = grey; img.data[p + 1] = grey; img.data[p + 2] = grey + 4; img.data[p + 3] = Math.round(235 * Math.pow(a, 1.15) * feather(i, j, W, H, 7));
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -391,7 +395,12 @@
     const S = state; if (!S || !S.sframes.length) return;
     const b = document.getElementById('lw-splay'); b.textContent = '❚❚'; b.setAttribute('aria-label', 'Pause');
     if (S.sk >= S.sframes.length - 1) showSatStep(0);
-    S.stimer = setInterval(() => { if (!state) return; const n = S.sk + 1; if (n >= S.sframes.length) stopSatPlay(); else showSatStep(n); }, 800);
+    S.stimer = setInterval(() => {
+      if (!state) return; const n = S.sk + 1;
+      if (n >= S.sframes.length) { stopSatPlay(); return; }
+      if (S.sframes[n].obs && !S.sframes[n].err && !satReady(n)) return; // wait for the picture rather than flash
+      showSatStep(n);
+    }, 800);
   }
   function stopSatPlay() {
     const S = state; if (!S) return;
@@ -713,7 +722,7 @@
         if (!w) { img.data[p + 3] = 0; continue; }
         const val = mode === 'tmp' ? w.tmp : mode === 'pres' ? w.msl : w.spd;
         if (val == null) { img.data[p + 3] = 0; continue; }
-        const c = rampRGB(st, val); img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = 255;
+        const c = rampRGB(st, val); img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = maskFine ? Math.round(255 * feather(i, j, W, H, 7)) : 255;
       }
     }
     ctx.putImageData(img, 0, 0);

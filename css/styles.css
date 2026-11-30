@@ -3208,3 +3208,5 @@ body[data-layout="A"][data-route="home"] #app::after { display: none !important;
 .wxw-day i { position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--lv, transparent); box-shadow: 0 0 0 1.5px rgba(0,0,0,.5); }
 .wxw-none { font-size: 18px; font-weight: 800; color: #bbf7d0; margin: 6px 0; }
 .wxw-checked { font-size: 13px; color: #cbd5e1; margin: 2px 0 6px; }
+/* Wind tab: thin, light coastline like Windy, so it does not fight the flowing lines */
+.lw-windy .leaflet-lw-coast-pane path { stroke: rgba(255,255,255,.6) !important; stroke-width: 1.1px !important; }
