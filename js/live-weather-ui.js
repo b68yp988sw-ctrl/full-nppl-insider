@@ -900,7 +900,7 @@
       let txt, raw, iw;
       if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = uk ? 36 : 46; }
       else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = uk ? 50 : 64; }
-      else if (S.mode === 'rain') { txt = `${p.pr < 9.95 ? p.pr.toFixed(1) : Math.round(p.pr)}${uk ? '' : ' mm'}`; raw = p.pr; iw = uk ? 32 : 50; }
+      else if (S.mode === 'rain') { txt = `${p.pr < 9.95 ? p.pr.toFixed(1) : Math.round(p.pr)} mm`; raw = p.pr; iw = uk ? 46 : 50; }
       else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = uk ? 36 : 46; }
       const hw = iw / 2, origin = map.latLngToContainerPoint([lat, lon]);
       const offs = [[0,0],[0,-16],[0,16],[20,0],[-20,0],[18,-14],[-18,-14],[18,14],[-18,14],
@@ -1154,7 +1154,7 @@
   }
   function noteText() {
     const S = state, under = lvlOf(S.lvl).p ? ' Blank areas: the ground there is higher than this height.' : '';
-    if (S.mode === 'rain') return 'Met Office model forecast of rain, showers and snow (melted, as water) falling in the hour up to the time shown, in millimetres per hour (mm/h). This is a forecast, not rain radar. No colour means less than 0.1 mm/h. Rough guide: under 1 mm/h is light, 1 to 4 mm/h moderate, over 4 mm/h heavy. On the whole-UK view the colours are smoothed between forecast points about 100 kilometres (km) apart, so a small shower between them may not show; zoom in for closer points. Numbers are mm/h at the exact spot under each number; dry spots have no number. Tap anywhere for that spot\'s forecast.';
+    if (S.mode === 'rain') return 'Met Office model forecast of rain, showers and snow (melted, as water) falling in the hour up to the time shown, in millimetres per hour (mm/h). This is a forecast, not rain radar. No colour means less than 0.1 mm/h. Rough guide: under 1 mm/h is light, 1 to 4 mm/h moderate, over 4 mm/h heavy. On the whole-UK view the colours are smoothed between forecast points about 100 kilometres (km) apart, so a small shower between them may not show; zoom in for closer points. Numbers show millimetres (mm) of rain in that hour, at the exact spot under each number; dry spots have no number. Tap anywhere for that spot\'s forecast.';
     if (S.mode === 'pres') return 'Colours and lines show air pressure at mean sea level, in hectopascals (hPa). Lines are drawn every 4 hPa. H and L appear only where a high or a low stands out clearly. Zoom in for more numbers. Tap anywhere for that spot\'s pressure and its winds and temperatures at height.';
     return S.mode === 'tmp'
       ? `Numbers are degrees Celsius (°C): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`
@@ -1280,7 +1280,7 @@
     const msl = h.pressure_msl ? h.pressure_msl[k] : null;
     let body;
     const pr = h.precipitation ? h.precipitation[k] : null, sn = h.snowfall ? h.snowfall[k] : null;
-    if (S.mode === 'rain') body = pr == null ? '<b>No rain forecast for this spot.</b>' : `<b>Rain in the hour up to ${esc(ukTime(new Date(ms)))}:</b><br><b>${pr < 0.1 ? 'none (under 0.1 mm)' : `${pr.toFixed(1)} mm`}</b>${sn != null && sn > 0 ? `<br>Of which snow: <b>${sn.toFixed(1)} centimetres (cm)</b> of snowfall` : ''}`;
+    if (S.mode === 'rain') body = pr == null ? '<b>No rain forecast for this spot.</b>' : `<b>Rain in the hour up to ${esc(ukTime(new Date(ms)))}:</b><br><b>${pr < 0.1 ? 'none (under 0.1 millimetres (mm))' : `${pr.toFixed(1)} millimetres (mm)`}</b>${sn != null && sn > 0 ? `<br>Of which snow: <b>${sn.toFixed(1)} centimetres (cm)</b> of snowfall` : ''}`;
     else if (S.mode === 'pres') body = msl != null ? `<b>Pressure at mean sea level:</b><br><b>${Math.round(msl)} hPa</b>` : '<b>No pressure forecast for this spot.</b>';
     else if (head == null) body = '<b>This height is below the ground here.</b>';
     else body = `<b>${head}</b><br>Wind from <b>${p3(dir)}° true</b> (the ${esc(compass(dir))}), <b>${Math.round(spd)} knots (kt)</b><br>Temperature <b>${degC(tmp)}</b>${msl != null ? `<br>Pressure at mean sea level: <b>${Math.round(msl)} hPa</b>` : ''}`;
