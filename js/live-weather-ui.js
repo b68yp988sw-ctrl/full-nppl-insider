@@ -4,6 +4,10 @@
  * Satellite: real pictures from EUMETSAT EUMETView (keyless WMS, Meteosat Third Generation GeoColour RGB, CORS open) for the
  *   last 24 hours, then the Met Office model's forecast cloud cover (Open-Meteo) for the rest of the 5 days, clearly
  *   labelled as a forecast, not a satellite picture. Satellites can only photograph the past.
+ * v40 (30 Nov 2026): tab order Satellite, Cloud, Wind, Temperature, Pressure, 5 days, Warnings, Go / no-go; opens on Satellite.
+ *   Cloud: Met Office model cloud cover (Open-Meteo), total, low (up to 3 km), mid (3 to 8 km) and high (from 8 km), on the
+ *   same 5-day timeline. Open-Meteo does not list cloud base for the Met Office models, so the Cloud tab has no cloud base.
+ *   Wind lines move at a speed that grows with the wind speed (a little faster than in proportion), with no minimum speed.
  * Wind: moving white streak lines (particle trails with fading tails) over a speed-coloured wash, in the style of Windy.
  * Wind, temperature and pressure (v5): Open-Meteo (keyless), Met Office seamless model, 5 days in 3-hour steps, at the
  *   surface or a pressure level (wind and temperature). Whole-UK 14 x 13 grid; zoomed in, a fine lattice so each number is
@@ -30,12 +34,12 @@
     ctx.setNav('home');
     ctx.titleEl.textContent = 'Live weather';
     ctx.btnBack.hidden = false;
-    const tab = (id, label) => `<button type="button" class="lw-tab${id === 'tmp' ? ' on' : ''}" data-lw-tab="${id}" role="tab" aria-selected="${id === 'tmp'}">${label}</button>`;
+    const tab = (id, label) => `<button type="button" class="lw-tab${id === 'sat' ? ' on' : ''}" data-lw-tab="${id}" role="tab" aria-selected="${id === 'sat'}">${label}</button>`;
     const hasWarn = typeof WxWarnings !== 'undefined', hasGo = typeof FlyCheck !== 'undefined';
     return `<div class="lw">
       ${hasWarn ? '<div id="wxw-banner" class="wxw-banner" hidden></div>' : ''}
       <div class="lw-tabs lw-tabs7" role="tablist" aria-label="Weather map">
-        ${tab('tmp', 'Temperature')}${tab('sat', 'Satellite')}${tab('wind', 'Wind')}${tab('pres', 'Pressure')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
+        ${tab('sat', 'Satellite')}${tab('cld', 'Cloud')}${tab('wind', 'Wind')}${tab('tmp', 'Temperature')}${tab('pres', 'Pressure')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
       </div>
       <div class="lw-mapwrap" id="lw-mapwrap">
         <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
@@ -53,6 +57,12 @@
         <p class="lw-note" id="lw-snote">Up to now: real satellite pictures (EUMETSAT Meteosat). After now: the Met Office model's forecast cloud cover drawn over the map, because a satellite cannot photograph the future.</p>
       </div>
       <div id="lw-ctl-wind" class="lw-ctl lw-ctl-col" hidden>
+        <div class="lw-seg lw-cseg" id="lw-cseg" role="group" aria-label="Which cloud" hidden>
+          <button type="button" class="lw-segb on" data-lw-ck="cld" aria-pressed="true">Total</button>
+          <button type="button" class="lw-segb" data-lw-ck="cl" aria-pressed="false">Low</button>
+          <button type="button" class="lw-segb" data-lw-ck="cm" aria-pressed="false">Middle</button>
+          <button type="button" class="lw-segb" data-lw-ck="ch" aria-pressed="false">High</button>
+        </div>
         <div class="lw-hts" role="group" aria-label="Height">
           <div class="lw-hts-h"><b>Height</b> · feet (ft) above mean sea level (AMSL), approximate</div>
           <div class="lw-hts-b">${LEVELS.map(l => `<button type="button" class="lw-htb${l.id === 'sfc' ? ' on' : ''}" data-lw-lvl="${l.id}" aria-pressed="${l.id === 'sfc'}">${l.btn}</button>`).join('')}</div>
@@ -130,11 +140,12 @@
   /* ---------- mount / unmount ---------- */
   function mount() {
     unmount();
-    const S = state = { alive: true, tab: 'wind', ui: 'tmp', sframes: [], sk: 0, stimer: null, raf: 0, tileErr: 0, mode: 'tmp', lvl: 'sfc' };
+    const S = state = { alive: true, tab: 'wind', ui: 'sat', ck: 'cld', sframes: [], sk: 0, stimer: null, raf: 0, tileErr: 0, mode: 'tmp', lvl: 'sfc' };
     document.querySelectorAll('[data-lw-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.lwTab)));
     document.getElementById('lw-refresh').addEventListener('click', () => { loadNow(true); });
     document.getElementById('lw-fc-refresh').addEventListener('click', () => { loadForecast(true); loadBookerAloft(true); });
     document.querySelectorAll('[data-lw-lvl]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.lwLvl)));
+    document.querySelectorAll('[data-lw-ck]').forEach(b => b.addEventListener('click', () => { const S2 = state; if (!S2 || S2.ck === b.dataset.lwCk) return; S2.ck = b.dataset.lwCk; if (S2.grid) showWindStep(S2.wk); }));
     document.getElementById('lw-aloft-time').addEventListener('change', renderBookerAloft);
     // The popup button sits inside Leaflet, which stops clicks bubbling, so listen in the capture phase.
     document.getElementById('lw-mapwrap').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-lw-goto]'); if (b) { const el = document.getElementById(b.dataset.lwGoto); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, true);
@@ -182,7 +193,7 @@
       map.on('zoomend', updatePinLabels);
       map.on('moveend zoomend popupopen popupclose', () => { if (S.tab === 'wind') { applyHeatOp(); if (S.mode === 'wind') startLines(); drawLabels(); if (S.mode === 'pres') drawIso(); scheduleFine(); } });
       map.on('click', e => { if (S.tab === 'wind') spotTap(e.latlng); });
-      S.tab = ''; setTab(S.ui || 'tmp');
+      S.tab = ''; setTab(S.ui || 'sat');
     }).catch(() => msg('The map could not load. Check your connection and open this page again.'));
   }
 
@@ -201,7 +212,8 @@
   /* ---------- tabs ----------
    * Temperature, Wind and Pressure are one forecast map (S.tab 'wind') shown in three ways (S.mode).
    * S.ui is the tab button that is lit. */
-  const FIELD_TABS = { tmp: 'tmp', wind: 'wind', pres: 'pres' };
+  const FIELD_TABS = { cld: 'cld', tmp: 'tmp', wind: 'wind', pres: 'pres' };
+  const sfcOnly = m => m === 'pres' || m === 'cld'; // these maps exist only at the surface / mean sea level
   function setTab(ui) {
     const S = state; if (!S) return;
     const f = FIELD_TABS[ui], id = f ? 'wind' : ui;
@@ -229,8 +241,8 @@
     clearWind(); clearSat();
     map.invalidateSize();
     if (id === 'wind') {
-      if (f === 'pres' && S.lvl !== 'sfc') { S.preLvl = S.lvl; S.lvl = 'sfc'; }
-      else if (f !== 'pres' && S.preLvl) { S.lvl = S.preLvl; S.preLvl = null; }
+      if (sfcOnly(f) && S.lvl !== 'sfc') { S.preLvl = S.lvl; S.lvl = 'sfc'; }
+      else if (!sfcOnly(f) && S.preLvl) { S.lvl = S.preLvl; S.preLvl = null; }
       S.mode = f; S.fine = null;
       setFieldBase(f, true);
       map.fitBounds(UK_VIEW, { paddingTopLeft: [8, 22], paddingBottomRight: [8, 52], animate: false });
@@ -250,12 +262,12 @@
    * Temperature and pressure keep the street map under a light wash so towns stay readable. */
   function setFieldBase(f, force) {
     const S = state, map = S && S.map; if (!map) return;
-    const want = f === 'wind' ? 'dark' : 'maps';
+    const want = f === 'wind' || f === 'cld' ? 'dark' : 'maps';
     if (!force && S.fbase === want) return;
     ['dark', 'maps'].forEach(k => { if (k !== want) { map.removeLayer(S.base[k]); map.removeLayer(S.lab[k]); } });
     S.base[want].addTo(map); S.lab[want].addTo(map);
     S.fbase = want;
-    map.getContainer().classList.toggle('lw-windy', f === 'wind');
+    map.getContainer().classList.toggle('lw-windy', f === 'wind' || f === 'cld');
   }
 
   /* ---------- satellite (v39) ----------
@@ -433,7 +445,7 @@
   const lvlOf = id => LEVELS.find(l => l.id === id) || LEVELS[0];
   const lvlVars = id => { const l = lvlOf(id); return l.p
     ? [`wind_speed_${l.p}hPa`, `wind_direction_${l.p}hPa`, `temperature_${l.p}hPa`, `geopotential_height_${l.p}hPa`]
-    : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', null, 'pressure_msl', 'cloud_cover']; };
+    : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', null, 'pressure_msl', 'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high']; };
   const M2FT = 3.28084;
   const ft100 = m => (Math.round(m * M2FT / 100) * 100).toLocaleString('en-GB');
   const degC = t => { if (t == null) return '–'; const n = Math.round(t); return `${n < 0 ? '−' : n > 0 ? '+' : ''}${Math.abs(n)} °C`; };
@@ -475,17 +487,18 @@
   function toRec(o, vars, ref) {
     const h = o.hourly, tt = timesOf(o), pos = new Map(tt.map((t, i) => [t, i]));
     const pick = v => v && h[v] ? ref.map(t => { const i = pos.get(t); return i == null ? null : h[v][i]; }) : null;
-    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), msl: pick(vars[4] || 'pressure_msl'), cld: pick(vars[5]), elev: o.elevation };
+    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), msl: pick(vars[4] || 'pressure_msl'), cld: pick(vars[5]), cl: pick(vars[6]), cm: pick(vars[7]), ch: pick(vars[8]), elev: o.elevation };
   }
   // The model values at one point and time, or null (no data, or this pressure level is below the ground there).
   function ptVal(r, k) {
     if (!r) return null;
     const msl = r.msl ? r.msl[k] : null, cld = r.cld ? r.cld[k] : null;
+    const cl = r.cl ? r.cl[k] : null, cm = r.cm ? r.cm[k] : null, ch = r.ch ? r.ch[k] : null;
     const below = !!(r.gph && (r.gph[k] == null || (r.elev != null && r.gph[k] < r.elev)));
     const s = r.spd ? r.spd[k] : null, d = r.dir ? r.dir[k] : null, t = r.tmp ? r.tmp[k] : null;
     if (below) return msl != null ? { msl, below: true } : null;
-    if (s == null || d == null || t == null) return msl != null ? { msl, cld } : null;
-    return { spd: s, from: d, tmp: t, msl, cld };
+    if (s == null || d == null || t == null) return (msl != null || cld != null) ? { msl, cld, cl, cm, ch } : null;
+    return { spd: s, from: d, tmp: t, msl, cld, cl, cm, ch };
   }
   /* Smooth value between grid points (used only for the colour and the moving lines, never for the numbers).
    * Speed and temperature are blended directly; direction through the u/v wind components so that 350° and 010°
@@ -496,6 +509,7 @@
     if (!(fx >= 0 && fy >= 0 && fx <= g.NC - 1 && fy <= g.NR - 1)) return null;
     const x0 = Math.min(g.NC - 2, Math.floor(fx)), y0 = Math.min(g.NR - 2, Math.floor(fy)), tx = fx - x0, ty = fy - y0;
     let s = 0, u = 0, v = 0, t = 0, p = 0, cl = 0, nw = 0, np = 0, nc = 0;
+    const lay = { cl: 0, cm: 0, ch: 0 }, nl = { cl: 0, cm: 0, ch: 0 };
     for (const [r, c, w] of [[y0, x0, (1 - tx) * (1 - ty)], [y0, x0 + 1, tx * (1 - ty)], [y0 + 1, x0, (1 - tx) * ty], [y0 + 1, x0 + 1, tx * ty]]) {
       const q = ptVal(g.recs[r * g.NC + c], k); if (!q) return null;
       if (q.spd != null) {
@@ -504,11 +518,13 @@
       }
       if (q.msl != null) { p += q.msl * w; np++; }
       if (q.cld != null) { cl += q.cld * w; nc++; }
+      for (const c of ['cl', 'cm', 'ch']) if (q[c] != null) { lay[c] += q[c] * w; nl[c]++; }
     }
     const out = {};
     if (nw === 4) { out.spd = s; out.from = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360; out.tmp = t; }
     if (np === 4) out.msl = p;
     if (nc === 4) out.cld = cl;
+    for (const c of ['cl', 'cm', 'ch']) if (nl[c] === 4) out[c] = lay[c];
     return (out.spd != null || out.msl != null || out.cld != null) ? out : null;
   }
   const fieldAny = (k, lat, lon) => { const S = state; return (S && S.fine && fieldAt(S.fine, k, lat, lon)) || (S && fieldAt(S.grid, k, lat, lon)); };
@@ -516,7 +532,7 @@
   async function loadGrid(id) {
     const S = state; S.grids = S.grids || {};
     if (S.grids[id]) return S.grids[id];
-    const key = 'nppl_lw_g6_' + id;
+    const key = 'nppl_lw_g7_' + id;
     try {
       const c = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (c && Date.now() - c.at < 30 * 60000) return (S.grids[id] = c.g);
@@ -554,7 +570,7 @@
     const spec = fineSpec(S.map);
     const tok = (S.fineTok = (S.fineTok || 0) + 1);
     if (!spec) { if (S.fine) { S.fine = null; redrawField(); } return; }
-    const id = S.mode === 'pres' ? 'sfc' : S.lvl; S.fcache = S.fcache || {};
+    const id = sfcOnly(S.mode) ? 'sfc' : S.lvl; S.fcache = S.fcache || {};
     const cache = (S.fcache[id] = S.fcache[id] || new Map());
     const need = [];
     for (let j = spec.j0; j <= spec.j1; j++) for (let i = spec.i0; i <= spec.i1; i++) { const k = fineKey(spec, j, i); if (!cache.has(k)) need.push(k); }
@@ -586,7 +602,7 @@
 
   /* Colour wash is more see-through when you zoom in, so towns and roads stay visible. */
   // Whole-UK (zoom ~4.75): keep the wash light so the country stays visible. Zoomed in: a little stronger, still see-through.
-  const heatOp = z => (state && state.mode === 'wind') ? (z < 7.5 ? 0.82 : 0.74) : z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
+  const heatOp = z => (state && state.mode === 'cld') ? 0.92 : (state && state.mode === 'wind') ? (z < 7.5 ? 0.82 : 0.74) : z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
   function applyHeatOp() {
     const S = state; if (!S || !S.map) return;
     const op = heatOp(S.map.getZoom());
@@ -720,8 +736,13 @@
         if (maskFine && S.fine && fieldAt(S.fine, k, lat, lon)) { img.data[p + 3] = 0; continue; }
         const w = fieldAt(g, k, lat, lon);
         if (!w) { img.data[p + 3] = 0; continue; }
-        const val = mode === 'tmp' ? w.tmp : mode === 'pres' ? w.msl : w.spd;
+        const val = mode === 'tmp' ? w.tmp : mode === 'pres' ? w.msl : mode === 'cld' ? w[S.ck] : w.spd;
         if (val == null) { img.data[p + 3] = 0; continue; }
+        if (mode === 'cld') { // white cloud on the dark map; clear sky fully see-through
+          const a = Math.max(0, Math.min(1, val / 100)), g = 245 - Math.round(a * 20);
+          img.data[p] = g; img.data[p + 1] = g; img.data[p + 2] = g + 6;
+          img.data[p + 3] = Math.round(250 * Math.pow(a, 1.1) * (maskFine ? feather(i, j, W, H, 7) : 1)); continue;
+        }
         const c = rampRGB(st, val); img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = maskFine ? Math.round(255 * feather(i, j, W, H, 7)) : 255;
       }
     }
@@ -766,11 +787,13 @@
     const taken = [];
     const add = (lat, lon, p) => {
       if (S.mode === 'pres' && p.msl == null) return;
-      if (S.mode !== 'pres' && p.spd == null) return;
+      if (S.mode === 'cld' && p[S.ck] == null) return;
+      if (S.mode !== 'pres' && S.mode !== 'cld' && p.spd == null) return;
       const uk = z < 6;
       let txt, raw, iw;
       if (S.mode === 'tmp') { const n = Math.round(p.tmp); txt = `${n < 0 ? '−' : ''}${Math.abs(n)}°C`; raw = p.tmp; iw = uk ? 36 : 46; }
       else if (S.mode === 'pres') { txt = `${Math.round(p.msl)} hPa`; raw = p.msl; iw = uk ? 50 : 64; }
+      else if (S.mode === 'cld') { txt = `${Math.round(p[S.ck])}%`; raw = p[S.ck]; iw = uk ? 36 : 46; }
       else { txt = `${Math.round(p.spd)} kt`; raw = p.spd; iw = uk ? 36 : 46; }
       const hw = iw / 2, origin = map.latLngToContainerPoint([lat, lon]);
       const offs = [[0,0],[0,-16],[0,16],[20,0],[-20,0],[18,-14],[-18,-14],[18,14],[-18,14],
@@ -839,7 +862,7 @@
       ctx.fillStyle = 'rgba(0,0,0,0.93)';
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-      const px = 0.045 * Math.pow(2, Math.min(z, 8) - 5); // pixels per knot, each frame
+      const px = 0.045 * Math.pow(2, Math.min(z, 8) - 5); // pixels per knot, each frame, at 15 kt
       ctx.beginPath();
       for (const p of S.parts) {
         const ll = map.containerPointToLatLng([p[0], p[1]]);
@@ -847,7 +870,10 @@
         if (!w || w.spd == null || p[2]-- <= 0) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; continue; }
         const a = w.from * Math.PI / 180;
         const u = -w.spd * Math.sin(a), v = -w.spd * Math.cos(a); // where the air is going, east and north
-        const nx = p[0] + u * px, ny = p[1] - v * px;
+        // Like Windy: calm air barely drifts, strong wind races. Screen speed = px x 15 x (speed / 15 kt) ^ 1.35, so
+        // 3 kt moves about a ninth as fast as 15 kt and 40 kt about 3.8 times as fast. No minimum speed.
+        const sp = w.spd > 0 ? 15 * Math.pow(w.spd / 15, 1.35) / w.spd : 0;
+        const nx = p[0] + u * px * sp, ny = p[1] - v * px * sp;
         ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny);
         p[0] = nx; p[1] = ny;
         if (nx < -4 || ny < -4 || nx > W + 4 || ny > H + 4) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; }
@@ -990,6 +1016,7 @@
   function heightText(k, short) {
     const S = state, l = lvlOf(S.lvl);
     if (S.mode === 'pres') return short ? 'Mean sea level' : 'pressure at mean sea level, in hectopascals (hPa)';
+    if (S.mode === 'cld') return short ? CLD_LAYERS[S.ck].short : CLD_LAYERS[S.ck].long;
     if (!l.p) return short ? 'Surface' : 'surface (wind at 10 metres (m), temperature at 2 m above the ground)';
     const m = levelFt(k);
     if (short) return m != null ? `≈${ft100(m)} ft AMSL` : l.btn;
@@ -1002,11 +1029,20 @@
     bd.hidden = S.tab !== 'wind';
     bd.innerHTML = `<b>${esc(ukDay(tt))}</b><small>${esc(ukTime(tt))} UK time</small><small>${esc(heightText(S.wk, true))}</small>${S.busy ? '<small class="lw-busy">Loading exact values…</small>' : S.fineFail ? '<small class="lw-busy">Detail not loaded</small>' : ''}`;
   }
+  const CLD_LAYERS = {
+    cld: { short: 'Total cloud', long: 'total cloud cover, all heights' },
+    cl: { short: 'Low cloud', long: 'low cloud and fog, up to 3 kilometres (km), about 9,800 feet (ft), above sea level' },
+    cm: { short: 'Middle cloud', long: 'middle cloud, 3 to 8 kilometres (km), about 9,800 to 26,000 feet (ft), above sea level' },
+    ch: { short: 'High cloud', long: 'high cloud, above 8 kilometres (km), about 26,000 feet (ft), above sea level' }
+  };
   function legendHTML() {
     const S = state, hl = lvlOf(S.lvl).p ? 'at the chosen height' : 'at 10 metres';
     if (S.mode === 'pres') return `<div class="lw-wlegend-h"><b>Air pressure at mean sea level</b>, hectopascals (hPa)</div>
       <i class="lw-pres-scale"></i>
       <div class="lw-wticks"><span style="left:0%">980</span><span style="left:20%">992</span><span style="left:40%">1004</span><span style="left:60%">1016</span><span style="left:80%">1028</span><span style="left:100%">1040</span></div>`;
+    if (S.mode === 'cld') return `<div class="lw-wlegend-h"><b>${esc(CLD_LAYERS[S.ck].short)}</b>, percentage of the sky covered (%)</div>
+      <i class="lw-cloud-scale"></i>
+      <div class="lw-wticks"><span style="left:0%">0% clear</span><span style="left:50%">50%</span><span style="left:100%">100% overcast</span></div>`;
     if (S.mode === 'tmp') return `<div class="lw-wlegend-h"><b>Temperature</b> ${lvlOf(S.lvl).p ? 'at the chosen height' : 'at 2 metres'}, degrees Celsius (°C)</div>
       <i class="lw-temp-scale"></i>
       <div class="lw-wticks"><span style="left:0%">−20 °C</span><span style="left:20%">−10</span><span style="left:40%">0</span><span style="left:60%">10</span><span style="left:80%">20</span><span style="left:100%">30 °C</span></div>`;
@@ -1016,6 +1052,7 @@
   }
   function noteText() {
     const S = state, under = lvlOf(S.lvl).p ? ' Blank areas: the ground there is higher than this height.' : '';
+    if (S.mode === 'cld') return `Met Office model forecast of ${CLD_LAYERS[S.ck].long}. White shows cloud: the brighter, the more of the sky is covered. Numbers are the percentage (%) of the sky covered at the exact spot under each number. Low, middle and high are the model's own layers, measured above sea level. Cloud base is not in this forecast data, so for cloud base check the METAR (meteorological aerodrome report) or check with the airfield. Tap anywhere for that spot's forecast.`;
     if (S.mode === 'pres') return 'Colours and lines show air pressure at mean sea level, in hectopascals (hPa). Lines are drawn every 4 hPa. H and L appear only where a high or a low stands out clearly. Zoom in for more numbers. Tap anywhere for that spot\'s pressure and its winds and temperatures at height.';
     return S.mode === 'tmp'
       ? `Numbers are degrees Celsius (°C): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`
@@ -1029,7 +1066,9 @@
     const lg = document.getElementById('lw-wlegend'); if (lg) lg.innerHTML = legendHTML();
     const nt = document.getElementById('lw-wnote'); if (nt) nt.textContent = noteText();
     document.querySelectorAll('[data-lw-lvl]').forEach(b => { const on = b.dataset.lwLvl === S.lvl; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = S.mode === 'pres';
+    const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = sfcOnly(S.mode);
+    const cs = document.getElementById('lw-cseg'); if (cs) cs.hidden = S.mode !== 'cld';
+    document.querySelectorAll('[data-lw-ck]').forEach(b => { const on = b.dataset.lwCk === S.ck; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     updateBadge();
   }
   function showWindStep(k) {
@@ -1046,7 +1085,7 @@
   const ukHour = ms => +new Date(ms).toLocaleString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false });
 
   /* ---- exact forecast for one spot: surface + every pressure level, freezing level ---- */
-  const ALOFT_VARS = ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', 'relative_humidity_2m', 'cloud_cover', 'freezing_level_height', 'pressure_msl']
+  const ALOFT_VARS = ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', 'relative_humidity_2m', 'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'freezing_level_height', 'pressure_msl']
     .concat(...ALOFT_P.map(p => [`wind_speed_${p}hPa`, `wind_direction_${p}hPa`, `temperature_${p}hPa`, `relative_humidity_${p}hPa`, `geopotential_height_${p}hPa`]));
   const aloftCache = new Map();
   async function loadAloft(lat, lon) {
@@ -1140,7 +1179,9 @@
     }
     const msl = h.pressure_msl ? h.pressure_msl[k] : null;
     let body;
-    if (S.mode === 'pres') body = msl != null ? `<b>Pressure at mean sea level:</b><br><b>${Math.round(msl)} hPa</b>` : '<b>No pressure forecast for this spot.</b>';
+    const cv = c => h[c] && h[c][k] != null ? `${Math.round(h[c][k])}%` : 'not forecast';
+    if (S.mode === 'cld') body = `<b>Cloud cover</b><br>Total <b>${cv('cloud_cover')}</b><br>Low (up to 3 km) <b>${cv('cloud_cover_low')}</b><br>Middle (3 to 8 km) <b>${cv('cloud_cover_mid')}</b><br>High (above 8 km) <b>${cv('cloud_cover_high')}</b>`;
+    else if (S.mode === 'pres') body = msl != null ? `<b>Pressure at mean sea level:</b><br><b>${Math.round(msl)} hPa</b>` : '<b>No pressure forecast for this spot.</b>';
     else if (head == null) body = '<b>This height is below the ground here.</b>';
     else body = `<b>${head}</b><br>Wind from <b>${p3(dir)}° true</b> (the ${esc(compass(dir))}), <b>${Math.round(spd)} knots (kt)</b><br>Temperature <b>${degC(tmp)}</b>${msl != null ? `<br>Pressure at mean sea level: <b>${Math.round(msl)} hPa</b>` : ''}`;
     S.pop.setContent(`<div class="lw-pop">${body}<br><span>Forecast for this exact spot (${esc(ns)}), ${esc(modelAt(ms))}.</span><br><button type="button" class="lw-popbtn" data-lw-goto="lw-spot">Heights table below ↓</button></div>`);
@@ -1178,13 +1219,13 @@
     const S = state; if (!S || S.mode === m) return;
     const was = S.mode;
     S.mode = m;
-    const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = m === 'pres';
-    if (m === 'pres' && S.lvl !== 'sfc') {
+    const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = sfcOnly(m);
+    if (sfcOnly(m) && S.lvl !== 'sfc') {
       S.preLvl = S.lvl;
       setLevel('sfc');
       return;
     }
-    if (was === 'pres' && S.preLvl && S.preLvl !== 'sfc') {
+    if (sfcOnly(was) && !sfcOnly(m) && S.preLvl && S.preLvl !== 'sfc') {
       const back = S.preLvl; S.preLvl = null;
       setLevel(back);
       return;

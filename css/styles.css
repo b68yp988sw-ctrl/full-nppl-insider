@@ -3210,3 +3210,7 @@ body[data-layout="A"][data-route="home"] #app::after { display: none !important;
 .wxw-checked { font-size: 13px; color: #cbd5e1; margin: 2px 0 6px; }
 /* Wind tab: thin, light coastline like Windy, so it does not fight the flowing lines */
 .lw-windy .leaflet-lw-coast-pane path { stroke: rgba(255,255,255,.6) !important; stroke-width: 1.1px !important; }
+/* Live weather v40: eight tabs in two rows; Cloud tab */
+.lw-cseg { grid-template-columns: repeat(4, 1fr); }
+.lw-cseg[hidden] { display: none; }
+.lw-cloud-scale { display: block; height: 14px; border-radius: 99px; background: linear-gradient(90deg, #1f2433 0%, #6b7280 40%, #d1d5db 75%, #f8fafc 100%); border: 1px solid rgba(255,255,255,.25); }

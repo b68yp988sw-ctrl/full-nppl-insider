@@ -406,7 +406,7 @@
         ${T.map(tile).join('')}
         <button type="button" class="th-tile th-wide th-sky" data-go="weather">
           <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/weather.webp" alt="" width="256" height="256" decoding="async"></span>
-          <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Temperature, satellite, wind and pressure</span></span>
+          <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Satellite, cloud, wind, temperature and pressure</span></span>
           <span class="th-wide-chev" aria-hidden="true">›</span>
         </button>
       </nav>
@@ -491,7 +491,7 @@
       ${hubSection(tr('hub.before', 'Before you go'), [
         { go: 'flight-prep', icon: '📋', title: tr('home.flight_prep', 'Flight preparation'), meta: tr('hub.fp_meta', 'Aircraft & destination brief') },
         { go: 'trip', icon: '🗺️', title: tr('home.trip', 'Plan a trip'), meta: 'Weather, notices to airmen (NOTAMs), permission, fuel' },
-        { go: 'weather', icon: '🌦️', title: 'Live weather', meta: 'Temperature, satellite, wind and pressure maps' },
+        { go: 'weather', icon: '🌦️', title: 'Live weather', meta: 'Satellite, cloud, wind, temperature and pressure maps' },
         { go: 'airfields', icon: '🛬', title: tr('home.airfields', 'Airfields'), meta: tr('hub.af_meta', 'Quick cards for UK airfields') }
       ])}
       ${hubSection('Aircraft and checks', [
@@ -1039,7 +1039,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v39-20261130-weather-5day</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v40-20261130-weather-cloud</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>Background photograph</h3>
