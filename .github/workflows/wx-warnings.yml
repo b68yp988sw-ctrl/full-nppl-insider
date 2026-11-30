@@ -1,0 +1,28 @@
+# Refreshes data/wx-warnings.json (Met Office warnings through MeteoAlarm) for the Live weather Warnings tab.
+# The app only says "No weather warning" when this file was checked in the last 3 hours.
+name: Weather warnings
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: wx-warnings, cancel-in-progress: false }
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: node server/fetch-warnings.mjs data/wx-warnings.json
+      - name: Commit if changed
+        run: |
+          if [ -n "$(git status --porcelain data/wx-warnings.json)" ]; then
+            git config user.name 'NPPL INSIDER warnings bot'
+            git config user.email 'b68yp988sw-ctrl@users.noreply.github.com'
+            git add data/wx-warnings.json
+            git commit -m 'Refresh Met Office weather warnings'
+            git push
+          fi

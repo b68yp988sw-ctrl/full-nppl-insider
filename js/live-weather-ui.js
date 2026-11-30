@@ -1,8 +1,10 @@
 /* Live weather page (26 Nov 2026).
  * Map: Leaflet 1.9.4 (bundled in js/vendor/leaflet, BSD-2-Clause), loaded only when this page opens.
- * Rain radar: RainViewer public API (api.rainviewer.com/public/weather-maps.json), keyless. Free tiles go to zoom 7,
- *   so Leaflet scales them up beyond that.
- * Satellite: Esri World Imagery + Esri reference labels; optional NASA GIBS VIIRS (NOAA-20) true-colour cloud image of today.
+ * v39 (30 Nov 2026): tabs are Temperature, Satellite, Wind, Pressure, 5 days, Warnings, Go / no-go. The rain radar is gone.
+ * Satellite: real pictures from EUMETSAT EUMETView (keyless WMS, Meteosat Third Generation GeoColour RGB, CORS open) for the
+ *   last 24 hours, then the Met Office model's forecast cloud cover (Open-Meteo) for the rest of the 5 days, clearly
+ *   labelled as a forecast, not a satellite picture. Satellites can only photograph the past.
+ * Wind: moving white streak lines (particle trails with fading tails) over a speed-coloured wash, in the style of Windy.
  * Wind, temperature and pressure (v5): Open-Meteo (keyless), Met Office seamless model, 5 days in 3-hour steps, at the
  *   surface or a pressure level (wind and temperature). Whole-UK 14 x 13 grid; zoomed in, a fine lattice so each number is
  *   the model's own forecast for that point. Mean sea level pressure with isobars. Tap for that spot's forecast.
@@ -28,12 +30,12 @@
     ctx.setNav('home');
     ctx.titleEl.textContent = 'Live weather';
     ctx.btnBack.hidden = false;
-    const tab = (id, label) => `<button type="button" class="lw-tab${id === 'radar' ? ' on' : ''}" data-lw-tab="${id}" role="tab" aria-selected="${id === 'radar'}">${label}</button>`;
+    const tab = (id, label) => `<button type="button" class="lw-tab${id === 'tmp' ? ' on' : ''}" data-lw-tab="${id}" role="tab" aria-selected="${id === 'tmp'}">${label}</button>`;
     const hasWarn = typeof WxWarnings !== 'undefined', hasGo = typeof FlyCheck !== 'undefined';
     return `<div class="lw">
       ${hasWarn ? '<div id="wxw-banner" class="wxw-banner" hidden></div>' : ''}
-      <div class="lw-tabs${hasWarn || hasGo ? ' lw-tabs6' : ''}" role="tablist" aria-label="Weather map">
-        ${tab('radar', 'Radar')}${tab('sat', 'Satellite')}${tab('wind', 'Maps')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
+      <div class="lw-tabs lw-tabs7" role="tablist" aria-label="Weather map">
+        ${tab('tmp', 'Temperature')}${tab('sat', 'Satellite')}${tab('wind', 'Wind')}${tab('pres', 'Pressure')}${tab('fc', '5 days')}${hasWarn ? tab('warn', 'Warnings') : ''}${hasGo ? tab('go', 'Go / no-go') : ''}
       </div>
       <div class="lw-mapwrap" id="lw-mapwrap">
         <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
@@ -41,22 +43,16 @@
         <div id="lw-wbadge" class="lw-wbadge" hidden></div>
         <div id="lw-msg" class="lw-msg" hidden></div>
       </div>
-      <div id="lw-ctl-radar" class="lw-ctl">
-        <button type="button" class="lw-play" id="lw-play" aria-label="Play radar">▶</button>
-        <input type="range" id="lw-slider" class="lw-slider" min="0" max="0" value="0" aria-label="Radar time">
-        <div class="lw-time" id="lw-time">Loading radar…</div>
-      </div>
       <div id="lw-ctl-sat" class="lw-ctl lw-ctl-col" hidden>
-        <label class="lw-check"><input type="checkbox" id="lw-sat-radar" checked> Rain radar on top</label>
-        <label class="lw-check"><input type="checkbox" id="lw-sat-cloud"> Cloud picture from today's satellite pass (NASA)</label>
-      </div>
-      <div class="lw-legend lw-legend-radar" id="lw-leg-radar"><span>Light</span><i class="lw-rain-scale"></i><span>Heavy rain</span><span class="lw-note lw-legend-note">No colour on the map means no rain detected there.</span></div>
-      <div id="lw-ctl-wind" class="lw-ctl lw-ctl-col" hidden>
-        <div class="lw-seg" role="group" aria-label="What the map shows">
-          <button type="button" class="lw-segb on" data-lw-mode="wind" aria-pressed="true">Wind</button>
-          <button type="button" class="lw-segb" data-lw-mode="tmp" aria-pressed="false">Temperature</button>
-          <button type="button" class="lw-segb" data-lw-mode="pres" aria-pressed="false">Pressure</button>
+        <div class="lw-wdays" id="lw-sdays" role="group" aria-label="Choose a day"></div>
+        <div class="lw-wrow">
+          <button type="button" class="lw-play" id="lw-splay" aria-label="Play satellite and cloud forecast">▶</button>
+          <input type="range" id="lw-sslider" class="lw-slider" min="0" max="0" value="0" step="1" aria-label="Satellite and cloud forecast time">
         </div>
+        <div class="lw-time" id="lw-sat-time">Loading satellite pictures…</div>
+        <p class="lw-note" id="lw-snote">Up to now: real satellite pictures (EUMETSAT Meteosat). After now: the Met Office model's forecast cloud cover drawn over the map, because a satellite cannot photograph the future.</p>
+      </div>
+      <div id="lw-ctl-wind" class="lw-ctl lw-ctl-col" hidden>
         <div class="lw-hts" role="group" aria-label="Height">
           <div class="lw-hts-h"><b>Height</b> · feet (ft) above mean sea level (AMSL), approximate</div>
           <div class="lw-hts-b">${LEVELS.map(l => `<button type="button" class="lw-htb${l.id === 'sfc' ? ' on' : ''}" data-lw-lvl="${l.id}" aria-pressed="${l.id === 'sfc'}">${l.btn}</button>`).join('')}</div>
@@ -68,7 +64,7 @@
           <input type="range" id="lw-wslider" class="lw-slider" min="0" max="0" value="0" step="1" aria-label="Forecast time">
         </div>
         <div class="lw-time" id="lw-wind-time">Loading the forecast…</div>
-        <p class="lw-note" id="lw-wnote">White lines show the way the wind is blowing. Numbers are knots (kt). Tap anywhere on the map for that spot's forecast.</p>
+        <p class="lw-note" id="lw-wnote">Moving white lines show the wind flowing. Numbers are knots (kt). Tap anywhere on the map for that spot's forecast.</p>
         <section class="lw-card lw-spot" id="lw-spot" hidden aria-labelledby="lw-spot-h">
           <h2 class="lw-spot-h" id="lw-spot-h">Winds and temperatures at height</h2>
           <div id="lw-spot-body"></div>
@@ -94,7 +90,7 @@
       <section class="lw-card" id="lw-metar"><div id="lw-metar-body"><p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p></div></section>
 
       <div class="lw-disc">${hasGo ? esc(FlyCheck.DISCLAIMER) + ' ' : ''}For awareness only. Always get an official briefing (Met Office / NATS) before flight.</div>
-      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Rain radar: RainViewer. Satellite imagery: Esri, Maxar, Earthstar Geographics and the GIS user community; cloud picture: NASA Global Imagery Browse Services (GIBS), VIIRS NOAA-20. Wind, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
+      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Satellite pictures: © EUMETSAT (Meteosat Third Generation, GeoColour), through EUMETView. Background imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Wind, temperature, pressure, forecast cloud, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
     </div>`;
   }
 
@@ -134,11 +130,10 @@
   /* ---------- mount / unmount ---------- */
   function mount() {
     unmount();
-    const S = state = { alive: true, tab: 'radar', frames: [], radarLayers: [], idx: 0, timer: null, raf: 0, tileErr: 0, mode: 'wind', lvl: 'sfc' };
+    const S = state = { alive: true, tab: 'wind', ui: 'tmp', sframes: [], sk: 0, stimer: null, raf: 0, tileErr: 0, mode: 'tmp', lvl: 'sfc' };
     document.querySelectorAll('[data-lw-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.lwTab)));
     document.getElementById('lw-refresh').addEventListener('click', () => { loadNow(true); });
     document.getElementById('lw-fc-refresh').addEventListener('click', () => { loadForecast(true); loadBookerAloft(true); });
-    document.querySelectorAll('[data-lw-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.lwMode)));
     document.querySelectorAll('[data-lw-lvl]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.lwLvl)));
     document.getElementById('lw-aloft-time').addEventListener('change', renderBookerAloft);
     // The popup button sits inside Leaflet, which stops clicks bubbling, so listen in the capture phase.
@@ -170,20 +165,15 @@
         maps: L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'lw-labels', maxZoom: 19 }),
         sat: L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'lw-labels', maxZoom: 19 })
       };
-      const today = new Date().toISOString().slice(0, 10);
-      S.cloud = L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/${today}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`, { maxNativeZoom: 9, maxZoom: 19, opacity: 0.85, attribution: 'Cloud picture: NASA GIBS (VIIRS NOAA-20), ' + today });
+      map.createPane('lw-sat'); map.getPane('lw-sat').style.zIndex = 300; map.getPane('lw-sat').style.pointerEvents = 'none';
       const pin = L.divIcon({ className: 'lw-pin', html: '<span class="lw-pin-dot"></span><span class="lw-pin-t">Booker EGTB</span>', iconSize: [10, 10], iconAnchor: [5, 5] });
       L.marker([EGTB.lat, EGTB.lon], { icon: pin, keyboard: false, interactive: false, zIndexOffset: 1000 }).addTo(map);
       const pin2 = L.divIcon({ className: 'lw-pin lw-pin-sm', html: '<span class="lw-pin-dot"></span><span class="lw-pin-t">Amersham</span>', iconSize: [8, 8], iconAnchor: [4, 4] });
       L.marker([AMERSHAM.lat, AMERSHAM.lon], { icon: pin2, keyboard: false, interactive: false, zIndexOffset: 900 }).addTo(map);
       map.getContainer().lwMap = map;
       if (typeof WxWarnings !== 'undefined') WxWarnings.setMap(map);
-      S.base.light.addTo(map); S.lab.light.addTo(map);
-      loadRadar();
-      document.getElementById('lw-sat-radar').addEventListener('change', applySatOverlays);
-      document.getElementById('lw-sat-cloud').addEventListener('change', applySatOverlays);
-      document.getElementById('lw-play').addEventListener('click', togglePlay);
-      document.getElementById('lw-slider').addEventListener('input', e => { stopPlay(); showFrame(+e.target.value); });
+      document.getElementById('lw-splay').addEventListener('click', toggleSatPlay);
+      document.getElementById('lw-sslider').addEventListener('input', e => { stopSatPlay(); showSatStep(+e.target.value); });
       document.getElementById('lw-wplay').addEventListener('click', toggleWindPlay);
       document.getElementById('lw-wslider').addEventListener('input', e => { stopWindPlay(); showWindStep(+e.target.value); });
       map.on('movestart zoomstart', () => { if (S.tab === 'wind') pauseLines(); });
@@ -192,13 +182,14 @@
       map.on('zoomend', updatePinLabels);
       map.on('moveend zoomend popupopen popupclose', () => { if (S.tab === 'wind') { applyHeatOp(); if (S.mode === 'wind') startLines(); drawLabels(); if (S.mode === 'pres') drawIso(); scheduleFine(); } });
       map.on('click', e => { if (S.tab === 'wind') spotTap(e.latlng); });
+      S.tab = ''; setTab(S.ui || 'tmp');
     }).catch(() => msg('The map could not load. Check your connection and open this page again.'));
   }
 
   function unmount() {
     if (!state) return;
     state.alive = false;
-    stopPlay();
+    stopSatPlay();
     if (typeof WxWarnings !== 'undefined') WxWarnings.stop();
     if (state.wtimer) clearInterval(state.wtimer);
     clearTimeout(state.fineT);
@@ -207,101 +198,205 @@
     state = null;
   }
 
-  /* ---------- tabs ---------- */
-  function setTab(id) {
+  /* ---------- tabs ----------
+   * Temperature, Wind and Pressure are one forecast map (S.tab 'wind') shown in three ways (S.mode).
+   * S.ui is the tab button that is lit. */
+  const FIELD_TABS = { tmp: 'tmp', wind: 'wind', pres: 'pres' };
+  function setTab(ui) {
     const S = state; if (!S) return;
-    S.tab = id;
-    document.querySelectorAll('[data-lw-tab]').forEach(b => { const on = b.dataset.lwTab === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-    ['radar', 'sat', 'wind', 'warn'].forEach(k => { const el = document.getElementById('lw-ctl-' + k); if (el) el.hidden = k !== id; });
-    document.getElementById('lw-leg-radar').hidden = !(id === 'radar' || (id === 'sat' && document.getElementById('lw-sat-radar').checked));
+    const f = FIELD_TABS[ui], id = f ? 'wind' : ui;
+    const wasField = S.tab === 'wind';
+    S.ui = ui;
+    document.querySelectorAll('[data-lw-tab]').forEach(b => { const on = b.dataset.lwTab === ui; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    ['sat', 'wind', 'warn'].forEach(k => { const el = document.getElementById('lw-ctl-' + k); if (el) el.hidden = k !== id; });
     const wrap = document.getElementById('lw-mapwrap');
-    wrap.hidden = id === 'fc' || id === 'go'; wrap.classList.toggle('lw-tall', id === 'wind');
+    wrap.hidden = id === 'fc' || id === 'go'; wrap.classList.toggle('lw-tall', id === 'wind' || id === 'sat');
     document.getElementById('lw-fc').hidden = id !== 'fc'; document.getElementById('lw-aloft').hidden = id !== 'fc';
     const goEl = document.getElementById('lw-go'); if (goEl) goEl.hidden = id !== 'go';
     ['lw-now', 'lw-metar'].forEach(k => { const el = document.getElementById(k); if (el) el.hidden = id === 'go'; });
+    if (f && wasField && S.map) { // switching between Temperature, Wind and Pressure: same map, new picture
+      setFieldBase(f);
+      setMode(f);
+      return;
+    }
+    S.tab = id;
     if (typeof WxWarnings !== 'undefined' && id !== 'warn') WxWarnings.hide();
-    if (id === 'go') { stopPlay(); if (S.map) clearWind(); FlyCheck.show(false); return; }
-    if (id === 'fc') { stopPlay(); if (S.map) clearWind(); loadForecast(false); if (!S.bAloft) loadBookerAloft(false); return; }
-    if (!S.map) return;
-    const L = window.L, map = S.map;
-    Object.values(S.base).forEach(l => map.removeLayer(l)); Object.values(S.lab).forEach(l => map.removeLayer(l)); map.removeLayer(S.cloud);
-    hideRadar();
-    clearWind();
-    if (id === 'radar') { S.base.light.addTo(map); S.lab.light.addTo(map); showFrame(S.idx); }
-    if (id === 'sat') { S.base.sat.addTo(map); S.lab.sat.addTo(map); applySatOverlays(); }
-    if (id !== 'radar') stopPlay();
+    if (id === 'go') { stopSatPlay(); if (S.map) { clearWind(); clearSat(); } FlyCheck.show(false); return; }
+    if (id === 'fc') { stopSatPlay(); if (S.map) { clearWind(); clearSat(); } loadForecast(false); if (!S.bAloft) loadBookerAloft(false); return; }
+    if (!S.map) { if (f) S.mode = f; return; }
+    const map = S.map;
+    Object.values(S.base).forEach(l => map.removeLayer(l)); Object.values(S.lab).forEach(l => map.removeLayer(l));
+    clearWind(); clearSat();
     map.invalidateSize();
     if (id === 'wind') {
-      S.base.maps.addTo(map); S.lab.maps.addTo(map);
-      if (!S.preWind) S.preWind = { c: map.getCenter(), z: map.getZoom() };
+      if (f === 'pres' && S.lvl !== 'sfc') { S.preLvl = S.lvl; S.lvl = 'sfc'; }
+      else if (f !== 'pres' && S.preLvl) { S.lvl = S.preLvl; S.preLvl = null; }
+      S.mode = f; S.fine = null;
+      setFieldBase(f, true);
       map.fitBounds(UK_VIEW, { paddingTopLeft: [8, 22], paddingBottomRight: [8, 52], animate: false });
       startWind();
+    } else if (id === 'sat') {
+      map.fitBounds(UK_VIEW, { paddingTopLeft: [8, 22], paddingBottomRight: [8, 52], animate: false });
+      S.lab.sat.addTo(map);
+      startSat();
     } else if (id === 'warn') {
       S.base.light.addTo(map); S.lab.light.addTo(map);
-      if (!S.preWind) S.preWind = { c: map.getCenter(), z: map.getZoom() };
       WxWarnings.fitWhole(UK_VIEW, 7);
       WxWarnings.show();
-    } else if (S.preWind) { map.setView(S.preWind.c, S.preWind.z, { animate: false }); S.preWind = null; }
+    }
     setTimeout(() => { if (state && state.map) { state.map.invalidateSize(); if (state.tab === 'wind') { if (state.mode === 'wind') startLines(); drawLabels(); } } }, 60);
   }
-
-  function applySatOverlays() {
-    const S = state; if (!S || !S.map || S.tab !== 'sat') return;
-    const map = S.map;
-    const cloud = document.getElementById('lw-sat-cloud').checked;
-    const rad = document.getElementById('lw-sat-radar').checked;
-    if (cloud) S.cloud.addTo(map); else map.removeLayer(S.cloud);
-    hideRadar();
-    if (rad && S.frames.length) showFrame(S.frames.length - 1, true);
-    document.getElementById('lw-leg-radar').hidden = !rad;
+  /* Wind sits on a dark map under a strong colour wash, like Windy, so the white lines stand out.
+   * Temperature and pressure keep the street map under a light wash so towns stay readable. */
+  function setFieldBase(f, force) {
+    const S = state, map = S && S.map; if (!map) return;
+    const want = f === 'wind' ? 'dark' : 'maps';
+    if (!force && S.fbase === want) return;
+    ['dark', 'maps'].forEach(k => { if (k !== want) { map.removeLayer(S.base[k]); map.removeLayer(S.lab[k]); } });
+    S.base[want].addTo(map); S.lab[want].addTo(map);
+    S.fbase = want;
+    map.getContainer().classList.toggle('lw-windy', f === 'wind');
   }
 
-  /* ---------- radar ---------- */
-  async function loadRadar() {
-    const S = state;
-    try {
-      const d = await getJSON('https://api.rainviewer.com/public/weather-maps.json');
-      if (!S.alive) return;
-      const past = (d.radar && d.radar.past) || [];
-      if (!past.length) throw new Error('no frames');
-      S.host = d.host || 'https://tilecache.rainviewer.com';
-      S.frames = past;
-      const sl = document.getElementById('lw-slider'); sl.max = String(past.length - 1); sl.value = String(past.length - 1);
-      S.radarLayers = past.map(f => window.L.tileLayer(`${S.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { maxNativeZoom: 7, maxZoom: 19, opacity: 0, zIndex: 400, attribution: 'Rain radar © RainViewer' }));
-      S.idx = past.length - 1;
-      if (S.tab === 'radar') showFrame(S.idx);
-      else if (S.tab === 'sat') applySatOverlays();
-    } catch (e) {
-      if (!S.alive) return;
-      document.getElementById('lw-time').textContent = 'Rain radar is unavailable right now. Try again later.';
+  /* ---------- satellite (v39) ----------
+   * Past 24 hours: EUMETSAT EUMETView WMS, layer mtg_fd:rgb_geocolour (Meteosat Third Generation full disc, GeoColour:
+   * true colour by day, infrared cloud with city lights by night), one picture every 3 hours, plus the latest one.
+   * After the latest picture: the Met Office model's total cloud cover (Open-Meteo, same 3-hourly grid as the other maps),
+   * drawn white over the Esri satellite background. Always labelled "Forecast cloud, not a satellite picture". */
+  const EUMV = 'https://view.eumetsat.int/geoserver/wms';
+  const SAT_LAYER = 'mtg_fd:rgb_geocolour';
+  const SAT_B = [[46.5, -15], [62.5, 7]];
+  const H3 = 3 * 3600000;
+  const mercX = lon => lon * 20037508.34 / 180;
+  const mercM = lat => Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;
+  function satUrl(ms) {
+    const [[s, w], [n, e]] = SAT_B;
+    const bbox = [mercX(w), mercM(s), mercX(e), mercM(n)].map(v => v.toFixed(0)).join(',');
+    const W = 900, H = Math.round(W * (mercM(n) - mercM(s)) / (mercX(e) - mercX(w)));
+    return `${EUMV}?service=WMS&version=1.3.0&request=GetMap&layers=${SAT_LAYER}&styles=&crs=EPSG:3857&bbox=${bbox}&width=${W}&height=${H}&format=image/jpeg&time=${new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')}`;
+  }
+  async function startSat() {
+    const S = state; if (!S || !S.map) return;
+    const t = document.getElementById('lw-sat-time');
+    if (!S.sframes.length) {
+      // Newest picture: EUMETView usually has it within about 20 minutes; step back to a 10-minute slot 30 minutes ago.
+      const latest = Math.floor((Date.now() - 30 * 60000) / 600000) * 600000;
+      const past = [];
+      for (let m = Math.floor(latest / H3) * H3, n = 0; n < 8; n++, m -= H3) if (m !== latest) past.unshift(m);
+      past.push(latest);
+      S.sframes = past.map(ms => ({ ms, obs: true }));
+      S.slatest = latest;
+      buildSatControls();
+      S.sk = S.sframes.length - 1;
     }
+    showSatStep(S.sk);
+    let g;
+    try { g = await loadGrid('sfc'); } catch (e) { if (t && !S.sgrid) t.insertAdjacentHTML('beforeend', '<br>The cloud forecast is unavailable right now. Try again later.'); return; }
+    if (!state || !S.alive) return;
+    if (!S.sgrid) {
+      S.sgrid = g;
+      g.times.forEach((ms, k) => { if (ms > S.slatest) S.sframes.push({ ms, obs: false, k }); });
+      buildSatControls();
+    }
+    if (S.tab === 'sat') showSatStep(S.sk);
   }
-  function hideRadar() { const S = state; if (!S || !S.map) return; S.radarLayers.forEach(l => { if (S.map.hasLayer(l)) S.map.removeLayer(l); }); }
-  function showFrame(i, onSat) {
-    const S = state; if (!S || !S.map || !S.radarLayers.length) return;
-    i = Math.max(0, Math.min(S.radarLayers.length - 1, i));
-    // keep the next frame loaded too so playback is smooth
-    [i, (i + 1) % S.radarLayers.length].forEach(k => { if (!S.map.hasLayer(S.radarLayers[k])) S.radarLayers[k].addTo(S.map); });
-    S.radarLayers.forEach((l, k) => { if (S.map.hasLayer(l)) l.setOpacity(k === i ? 0.75 : 0); });
-    S.idx = i;
-    const f = S.frames[i]; const dt = new Date(f.time * 1000);
-    const latest = i === S.frames.length - 1;
-    const mins = Math.round((Date.now() - dt) / 60000);
-    const el = document.getElementById('lw-time');
-    if (el && !onSat) el.innerHTML = `<b>${ukTime(dt)} UK time</b> · ${latest ? 'latest picture' : esc(mins) + ' minutes ago'}`;
-    const sl = document.getElementById('lw-slider'); if (sl && !onSat) sl.value = String(i);
+  function buildSatControls() {
+    const S = state, fr = S.sframes;
+    const sl = document.getElementById('lw-sslider'); sl.max = String(fr.length - 1);
+    const days = []; fr.forEach((x, k) => { const d = ukDayKey(x.ms); if (!days.find(y => y.d === d)) days.push({ d, k, t: x.ms }); });
+    const today = ukDayKey(Date.now());
+    const show = days.filter(x => x.d >= today).slice(0, 5);
+    document.getElementById('lw-sdays').innerHTML = show.map(x => `<button type="button" class="lw-wday" data-lw-sday="${x.d}" aria-pressed="false">${esc(new Date(x.t).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'short' }))}<small>${esc(new Date(x.t).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short' }))}</small></button>`).join('');
+    document.querySelectorAll('[data-lw-sday]').forEach(bt => bt.addEventListener('click', () => {
+      stopSatPlay(); const d = bt.dataset.lwSday;
+      let best = -1; fr.forEach((x, k) => { if (best < 0 && ukDayKey(x.ms) === d && (ukHour(x.ms) >= 12 || k === fr.length - 1)) best = k; });
+      if (best < 0) fr.forEach((x, k) => { if (ukDayKey(x.ms) === d) best = k; });
+      if (d === today) best = fr.findIndex(x => x.ms === S.slatest);
+      showSatStep(best);
+    }));
   }
-  function togglePlay() { const S = state; if (!S) return; if (S.timer) stopPlay(); else startPlay(); }
-  function startPlay() {
-    const S = state; if (!S || !S.radarLayers.length) return;
-    const b = document.getElementById('lw-play'); b.textContent = '❚❚'; b.setAttribute('aria-label', 'Pause radar');
-    if (S.idx >= S.frames.length - 1) showFrame(0);
-    S.timer = setInterval(() => { if (!state) return; const n = S.idx + 1; if (n >= S.frames.length) { showFrame(S.frames.length - 1); stopPlay(); } else showFrame(n); }, 700);
+  function clearSat() {
+    const S = state; if (!S || !S.map) return;
+    stopSatPlay();
+    (S.simg || []).forEach(o => { if (o && S.map.hasLayer(o)) S.map.removeLayer(o); });
+    if (S.scloud && S.map.hasLayer(S.scloud)) S.map.removeLayer(S.scloud);
+    if (S.map.hasLayer(S.base.sat)) S.map.removeLayer(S.base.sat);
+    const bd = document.getElementById('lw-wbadge'); if (bd && S.tab !== 'wind') bd.hidden = true;
   }
-  function stopPlay() {
+  function satImg(k) {
+    const S = state, L = window.L; S.simg = S.simg || [];
+    if (!S.simg[k]) {
+      S.simg[k] = L.imageOverlay(satUrl(S.sframes[k].ms), SAT_B, { opacity: 0, interactive: false, pane: 'lw-sat', className: 'lw-satimg', attribution: 'Satellite © EUMETSAT' })
+        .on('error', () => { S.sframes[k].err = true; if (S.sk === k) satText(); });
+    }
+    return S.simg[k];
+  }
+  function showSatStep(k) {
+    const S = state; if (!S || !S.map || S.tab !== 'sat' || !S.sframes.length) return;
+    const map = S.map, fr = S.sframes;
+    k = Math.max(0, Math.min(fr.length - 1, k)); S.sk = k;
+    const f = fr[k];
+    if (f.obs) {
+      if (map.hasLayer(S.base.sat)) map.removeLayer(S.base.sat);
+      if (S.scloud && map.hasLayer(S.scloud)) map.removeLayer(S.scloud);
+      // keep this picture and the next one loaded so playback is smooth
+      [k, k + 1].forEach(n => { if (fr[n] && fr[n].obs) { const o = satImg(n); if (!map.hasLayer(o)) o.addTo(map); } });
+      (S.simg || []).forEach((o, n) => { if (o && map.hasLayer(o)) o.setOpacity(n === k ? 1 : 0); });
+    } else {
+      (S.simg || []).forEach(o => { if (o && map.hasLayer(o)) o.setOpacity(0); });
+      if (!map.hasLayer(S.base.sat)) S.base.sat.addTo(map);
+      const url = cloudImage(S.sgrid, f.k);
+      const L = window.L, gb = L.latLngBounds([[WG.LA0, WG.LO0], [WG.LA1, WG.LO1]]);
+      if (!S.scloud) S.scloud = L.imageOverlay(url, gb, { opacity: 1, interactive: false, pane: 'lw-heat', className: 'lw-heat' });
+      else S.scloud.setUrl(url);
+      if (!map.hasLayer(S.scloud)) S.scloud.addTo(map);
+    }
+    const sl = document.getElementById('lw-sslider'); if (sl) sl.value = String(k);
+    const day = ukDayKey(f.ms);
+    document.querySelectorAll('[data-lw-sday]').forEach(bt => { const on = bt.dataset.lwSday === day; bt.classList.toggle('on', on); bt.setAttribute('aria-pressed', on); });
+    satText();
+  }
+  function satText() {
+    const S = state, f = S.sframes[S.sk]; if (!f) return;
+    const t = new Date(f.ms), el = document.getElementById('lw-sat-time');
+    const ago = Math.round((Date.now() - f.ms) / 3600000);
+    if (el) el.innerHTML = f.obs
+      ? `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · satellite picture (EUMETSAT Meteosat)${f.ms === S.slatest ? ', the latest' : `, about ${ago} hour${ago === 1 ? '' : 's'} ago`}${f.err ? '<br>This picture did not load. Try again later.' : ''}${S.sgrid ? '' : '<br>Loading the cloud forecast…'}`
+      : `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · <b>forecast cloud, not a satellite picture</b> · Met Office model total cloud cover, ${esc(modelAt(f.ms))}`;
+    const bd = document.getElementById('lw-wbadge');
+    if (bd) { bd.hidden = false; bd.innerHTML = `<b>${esc(ukDay(t))}</b><small>${esc(ukTime(t))} UK time</small><small>${f.obs ? 'Satellite picture' : 'Forecast cloud (model)'}</small>`; }
+  }
+  /* Forecast cloud: white, more solid where the model has more cloud. Clear sky is fully see-through. */
+  function cloudImage(g, k) {
+    const W = 140, y0 = mercY(g.LA1), y1 = mercY(g.LA0);
+    const H = Math.max(2, Math.round(W * (y0 - y1) / ((g.LO1 - g.LO0) * Math.PI / 180)));
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H);
+    for (let j = 0; j < H; j++) {
+      const lat = latFromMercY(y0 - (y0 - y1) * (j + 0.5) / H);
+      for (let i = 0; i < W; i++) {
+        const lon = g.LO0 + (g.LO1 - g.LO0) * (i + 0.5) / W, p = (j * W + i) * 4;
+        const w = fieldAt(g, k, lat, lon); const c = w && w.cld;
+        if (c == null) { img.data[p + 3] = 0; continue; }
+        const a = Math.max(0, Math.min(1, c / 100));
+        const grey = 236 - Math.round(a * 26);
+        img.data[p] = grey; img.data[p + 1] = grey; img.data[p + 2] = grey + 4; img.data[p + 3] = Math.round(235 * Math.pow(a, 1.15));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return cv.toDataURL('image/png');
+  }
+  function toggleSatPlay() { const S = state; if (!S) return; if (S.stimer) stopSatPlay(); else startSatPlay(); }
+  function startSatPlay() {
+    const S = state; if (!S || !S.sframes.length) return;
+    const b = document.getElementById('lw-splay'); b.textContent = '❚❚'; b.setAttribute('aria-label', 'Pause');
+    if (S.sk >= S.sframes.length - 1) showSatStep(0);
+    S.stimer = setInterval(() => { if (!state) return; const n = S.sk + 1; if (n >= S.sframes.length) stopSatPlay(); else showSatStep(n); }, 800);
+  }
+  function stopSatPlay() {
     const S = state; if (!S) return;
-    if (S.timer) { clearInterval(S.timer); S.timer = null; }
-    const b = document.getElementById('lw-play'); if (b) { b.textContent = '▶'; b.setAttribute('aria-label', 'Play radar'); }
+    if (S.stimer) { clearInterval(S.stimer); S.stimer = null; }
+    const b = document.getElementById('lw-splay'); if (b) { b.textContent = '▶'; b.setAttribute('aria-label', 'Play satellite and cloud forecast'); }
   }
 
   /* ---------- wind, temperature and pressure maps (v5, 27 Nov 2026) ----------
@@ -329,11 +424,15 @@
   const lvlOf = id => LEVELS.find(l => l.id === id) || LEVELS[0];
   const lvlVars = id => { const l = lvlOf(id); return l.p
     ? [`wind_speed_${l.p}hPa`, `wind_direction_${l.p}hPa`, `temperature_${l.p}hPa`, `geopotential_height_${l.p}hPa`]
-    : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', null, 'pressure_msl']; };
+    : ['wind_speed_10m', 'wind_direction_10m', 'temperature_2m', null, 'pressure_msl', 'cloud_cover']; };
   const M2FT = 3.28084;
   const ft100 = m => (Math.round(m * M2FT / 100) * 100).toLocaleString('en-GB');
   const degC = t => { if (t == null) return '–'; const n = Math.round(t); return `${n < 0 ? '−' : n > 0 ? '+' : ''}${Math.abs(n)} °C`; };
-  const WSTOPS = [[0, [191, 227, 255]], [5, [125, 198, 255]], [10, [74, 222, 128]], [15, [250, 204, 21]], [20, [251, 146, 60]], [25, [239, 68, 68]], [35, [190, 24, 93]]];
+  // Wind colours in the style of Windy's wind layer: calm blue-purple, light winds teal, moderate green,
+  // fresh yellow-brown, strong red-brown, gales magenta and purple. Knots (kt).
+  const WSTOPS = [[0, [98, 113, 183]], [2, [57, 97, 159]], [6, [74, 148, 169]], [10, [77, 141, 123]], [14, [83, 165, 83]], [18, [53, 159, 53]], [21, [167, 157, 81]], [25, [159, 127, 58]], [29, [161, 108, 92]], [33, [129, 58, 78]], [37, [175, 80, 136]], [41, [117, 74, 147]], [47, [109, 97, 163]], [56, [68, 105, 141]]];
+  const WMAX = 56;
+  const windScaleCSS = () => 'linear-gradient(90deg,' + WSTOPS.map(([v, c]) => `rgb(${c.join(',')}) ${(v / WMAX * 100).toFixed(1)}%`).join(',') + ')';
   const TSTOPS = [[-20, [124, 58, 237]], [-10, [59, 130, 246]], [0, [186, 230, 253]], [5, [74, 222, 128]], [10, [250, 204, 21]], [15, [251, 146, 60]], [20, [239, 68, 68]], [30, [159, 18, 57]]];
   const PSTOPS = [[980, [190, 24, 93]], [992, [239, 68, 68]], [1000, [251, 146, 60]], [1008, [250, 204, 21]], [1016, [74, 222, 128]], [1024, [56, 189, 248]], [1032, [59, 130, 246]], [1040, [67, 56, 202]]];
   function rampRGB(st, s) {
@@ -367,17 +466,17 @@
   function toRec(o, vars, ref) {
     const h = o.hourly, tt = timesOf(o), pos = new Map(tt.map((t, i) => [t, i]));
     const pick = v => v && h[v] ? ref.map(t => { const i = pos.get(t); return i == null ? null : h[v][i]; }) : null;
-    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), msl: pick(vars[4] || 'pressure_msl'), elev: o.elevation };
+    return { spd: pick(vars[0]), dir: pick(vars[1]), tmp: pick(vars[2]), gph: pick(vars[3]), msl: pick(vars[4] || 'pressure_msl'), cld: pick(vars[5]), elev: o.elevation };
   }
   // The model values at one point and time, or null (no data, or this pressure level is below the ground there).
   function ptVal(r, k) {
     if (!r) return null;
-    const msl = r.msl ? r.msl[k] : null;
+    const msl = r.msl ? r.msl[k] : null, cld = r.cld ? r.cld[k] : null;
     const below = !!(r.gph && (r.gph[k] == null || (r.elev != null && r.gph[k] < r.elev)));
     const s = r.spd ? r.spd[k] : null, d = r.dir ? r.dir[k] : null, t = r.tmp ? r.tmp[k] : null;
     if (below) return msl != null ? { msl, below: true } : null;
-    if (s == null || d == null || t == null) return msl != null ? { msl } : null;
-    return { spd: s, from: d, tmp: t, msl };
+    if (s == null || d == null || t == null) return msl != null ? { msl, cld } : null;
+    return { spd: s, from: d, tmp: t, msl, cld };
   }
   /* Smooth value between grid points (used only for the colour and the moving lines, never for the numbers).
    * Speed and temperature are blended directly; direction through the u/v wind components so that 350° and 010°
@@ -387,7 +486,7 @@
     const fy = (lat - g.LA0) / (g.LA1 - g.LA0) * (g.NR - 1), fx = (lon - g.LO0) / (g.LO1 - g.LO0) * (g.NC - 1);
     if (!(fx >= 0 && fy >= 0 && fx <= g.NC - 1 && fy <= g.NR - 1)) return null;
     const x0 = Math.min(g.NC - 2, Math.floor(fx)), y0 = Math.min(g.NR - 2, Math.floor(fy)), tx = fx - x0, ty = fy - y0;
-    let s = 0, u = 0, v = 0, t = 0, p = 0, nw = 0, np = 0;
+    let s = 0, u = 0, v = 0, t = 0, p = 0, cl = 0, nw = 0, np = 0, nc = 0;
     for (const [r, c, w] of [[y0, x0, (1 - tx) * (1 - ty)], [y0, x0 + 1, tx * (1 - ty)], [y0 + 1, x0, (1 - tx) * ty], [y0 + 1, x0 + 1, tx * ty]]) {
       const q = ptVal(g.recs[r * g.NC + c], k); if (!q) return null;
       if (q.spd != null) {
@@ -395,18 +494,20 @@
         s += q.spd * w; u += -q.spd * Math.sin(a) * w; v += -q.spd * Math.cos(a) * w; t += q.tmp * w; nw++;
       }
       if (q.msl != null) { p += q.msl * w; np++; }
+      if (q.cld != null) { cl += q.cld * w; nc++; }
     }
     const out = {};
     if (nw === 4) { out.spd = s; out.from = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360; out.tmp = t; }
     if (np === 4) out.msl = p;
-    return (out.spd != null || out.msl != null) ? out : null;
+    if (nc === 4) out.cld = cl;
+    return (out.spd != null || out.msl != null || out.cld != null) ? out : null;
   }
   const fieldAny = (k, lat, lon) => { const S = state; return (S && S.fine && fieldAt(S.fine, k, lat, lon)) || (S && fieldAt(S.grid, k, lat, lon)); };
 
   async function loadGrid(id) {
     const S = state; S.grids = S.grids || {};
     if (S.grids[id]) return S.grids[id];
-    const key = 'nppl_lw_g5_' + id;
+    const key = 'nppl_lw_g6_' + id;
     try {
       const c = JSON.parse(sessionStorage.getItem(key) || 'null');
       if (c && Date.now() - c.at < 30 * 60000) return (S.grids[id] = c.g);
@@ -476,7 +577,7 @@
 
   /* Colour wash is more see-through when you zoom in, so towns and roads stay visible. */
   // Whole-UK (zoom ~4.75): keep the wash light so the country stays visible. Zoomed in: a little stronger, still see-through.
-  const heatOp = z => z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
+  const heatOp = z => (state && state.mode === 'wind') ? (z < 7.5 ? 0.82 : 0.74) : z < 6 ? 0.33 : z < 7.5 ? 0.36 : 0.38;
   function applyHeatOp() {
     const S = state; if (!S || !S.map) return;
     const op = heatOp(S.map.getZoom());
@@ -702,60 +803,49 @@
     const cv = document.getElementById('lw-wind');
     if (cv) { const ctx = cv.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); }
   }
+  /* Windy-style wind lines (v39): thousands of particles drift with the wind; each frame the canvas fades a little and
+   * every particle adds a short straight piece, so each one leaves a smooth white streak with a fading tail.
+   * All pieces are drawn as one path with flat ends, so there are no bright dots where pieces join (the old "beads").
+   * Speed on screen grows with wind speed, so strong winds give long, fast streaks and light winds short, slow ones. */
   function startLines() {
     const S = state; if (!S || !S.map || S.tab !== 'wind' || S.mode !== 'wind') return;
     const cv = document.getElementById('lw-wind'); if (!cv) return;
     const map = S.map, L = window.L;
     const pane = map.getPane('lw-flow');
     if (pane && cv.parentElement !== pane) pane.appendChild(cv);
-    // Keep the canvas fixed to the screen while it lives in a moving Leaflet pane,
-    // so lines sit under the numbers, pins and coastlines.
     L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0]));
     const sz = map.getSize(), W = sz.x, H = sz.y, dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
     cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.style.display = 'block';
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const z0 = map.getZoom();
-    const nPart = z0 < 6 ? Math.max(80, Math.round(W * H / 1400)) : z0 < 7.5 ? Math.max(160, Math.round(W * H / 750)) : Math.max(260, Math.min(400, Math.round(W * H / 430)));
-    const rand = () => [Math.random() * W, Math.random() * H, 45 + Math.floor(Math.random() * 75)];
-    if (!S.parts || S.parts.length !== nPart) S.parts = Array.from({ length: nPart }, rand);
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+    const nPart = Math.max(300, Math.min(1400, Math.round(W * H / 260)));
+    const rand = () => [Math.random() * W, Math.random() * H, 40 + Math.floor(Math.random() * 90)];
+    S.parts = Array.from({ length: nPart }, rand);
     const step = () => {
-      if (!state || S.tab !== 'wind' || S.mode !== 'wind' || !S.grid) { S.raf = 0; return; } // free the slot so the lines restart when data arrives
-      const k = S.wk;
-      const z = map.getZoom();
-      const faint = z < 6;
+      if (!state || S.tab !== 'wind' || S.mode !== 'wind' || !S.grid) { S.raf = 0; return; }
+      const k = S.wk, z = map.getZoom();
       ctx.globalCompositeOperation = 'destination-in';
-      ctx.fillStyle = faint ? 'rgba(0,0,0,0.88)' : 'rgba(0,0,0,0.96)'; // faster fade at whole-UK so trails do not bury the land
+      ctx.fillStyle = 'rgba(0,0,0,0.93)';
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'source-over';
-      const px = 0.22 * Math.pow(2, z - 5); // pixels per knot, each frame
-      const cap = z < 6 ? 2.6 : z < 7.5 ? 2.8 : 2.3;
-      const minStep = z < 6 ? 1.2 : 0.9;
-      if (!S.parts || S.parts.length !== nPart) S.parts = Array.from({ length: nPart }, rand);
+      const px = 0.045 * Math.pow(2, Math.min(z, 8) - 5); // pixels per knot, each frame
+      ctx.beginPath();
       for (const p of S.parts) {
         const ll = map.containerPointToLatLng([p[0], p[1]]);
         const w = fieldAny(k, ll.lat, ll.lng);
-        if (!w || w.spd < 0.4 || p[2]-- <= 0) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; continue; }
+        if (!w || w.spd == null || p[2]-- <= 0) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; continue; }
         const a = w.from * Math.PI / 180;
         const u = -w.spd * Math.sin(a), v = -w.spd * Math.cos(a); // where the air is going, east and north
-        const stepLen = Math.max(minStep, Math.min(cap, Math.hypot(u, v) * px)) || 0;
-        const len = Math.hypot(u, v) || 1;
-        const nx = p[0] + u / len * stepLen, ny = p[1] - v / len * stepLen;
-        if (faint) {
-          ctx.strokeStyle = 'rgba(8,10,24,0.28)'; ctx.lineWidth = 2.1;
-          ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
-          ctx.strokeStyle = 'rgba(255,255,255,' + (0.42 + Math.min(0.12, w.spd / 60)) + ')'; ctx.lineWidth = 1.15;
-        } else {
-          ctx.strokeStyle = 'rgba(8,10,24,0.42)'; ctx.lineWidth = 3.2;
-          ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
-          ctx.strokeStyle = 'rgba(255,255,255,' + (0.8 + Math.min(0.16, w.spd / 50)) + ')'; ctx.lineWidth = 1.95;
-        }
-        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny); ctx.stroke();
+        const nx = p[0] + u * px, ny = p[1] - v * px;
+        ctx.moveTo(p[0], p[1]); ctx.lineTo(nx, ny);
         p[0] = nx; p[1] = ny;
-        if (nx < -12 || ny < -12 || nx > W + 12 || ny > H + 12) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; }
+        if (nx < -4 || ny < -4 || nx > W + 4 || ny > H + 4) { const n = rand(); p[0] = n[0]; p[1] = n[1]; p[2] = n[2]; }
       }
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = z < 6 ? 1.1 : 1.35;
+      ctx.stroke();
       S.raf = requestAnimationFrame(step);
     };
     if (S.raf) cancelAnimationFrame(S.raf);
@@ -912,15 +1002,15 @@
       <i class="lw-temp-scale"></i>
       <div class="lw-wticks"><span style="left:0%">−20 °C</span><span style="left:20%">−10</span><span style="left:40%">0</span><span style="left:60%">10</span><span style="left:80%">20</span><span style="left:100%">30 °C</span></div>`;
     return `<div class="lw-wlegend-h"><b>Wind speed</b> ${hl}, knots (kt)</div>
-      <i class="lw-wind-scale"></i>
-      <div class="lw-wticks"><span style="left:0%">0 kt</span><span style="left:14.3%">5</span><span style="left:28.6%">10</span><span style="left:42.9%">15</span><span style="left:57.1%">20</span><span style="left:71.4%">25</span><span style="left:100%">35+ kt</span></div>`;
+      <i class="lw-wind-scale" style="background:${windScaleCSS()}"></i>
+      <div class="lw-wticks">${[0, 10, 20, 30, 40, 50].map(v => `<span style="left:${(v / WMAX * 100).toFixed(1)}%">${v}${v ? '' : ' kt'}</span>`).join('')}<span style="left:100%">${WMAX}+ kt</span></div>`;
   }
   function noteText() {
     const S = state, under = lvlOf(S.lvl).p ? ' Blank areas: the ground there is higher than this height.' : '';
     if (S.mode === 'pres') return 'Colours and lines show air pressure at mean sea level, in hectopascals (hPa). Lines are drawn every 4 hPa. H and L appear only where a high or a low stands out clearly. Zoom in for more numbers. Tap anywhere for that spot\'s pressure and its winds and temperatures at height.';
     return S.mode === 'tmp'
       ? `Numbers are degrees Celsius (°C): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`
-      : `White lines show the way the wind is blowing. Numbers are knots (kt): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`;
+      : `Moving white lines show the wind flowing: faster lines mean stronger wind. Colours show wind speed. Numbers are knots (kt): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`;
   }
   function refreshWindText() {
     const S = state; if (!S || !S.grid) return;
@@ -929,7 +1019,6 @@
     if (el) el.innerHTML = `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · ${heightText(k)} · forecast, ${modelAt(g.times[k])}`;
     const lg = document.getElementById('lw-wlegend'); if (lg) lg.innerHTML = legendHTML();
     const nt = document.getElementById('lw-wnote'); if (nt) nt.textContent = noteText();
-    document.querySelectorAll('[data-lw-mode]').forEach(b => { const on = b.dataset.lwMode === S.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     document.querySelectorAll('[data-lw-lvl]').forEach(b => { const on = b.dataset.lwLvl === S.lvl; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = S.mode === 'pres';
     updateBadge();
@@ -1198,7 +1287,7 @@
   async function loadNow(force) {
     const S = state; if (!S) return;
     const body = document.getElementById('lw-now-body');
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${EGTB.lat}&longitude=${EGTB.lon}&current=temperature_2m,dew_point_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_base,visibility,weather_code&models=ukmo_seamless&wind_speed_unit=kn&timezone=Europe%2FLondon`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${EGTB.lat}&longitude=${EGTB.lon}&current=temperature_2m,dew_point_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_base,visibility,weather_code&models=ukmo_seamless&wind_speed_unit=kn&timezone=Europe%2FLondon`;
     try {
       const d = await getJSON(url);
       if (!state || !S.alive) return;
@@ -1212,6 +1301,7 @@
           <div><div class="lw-windmain">${p3(c.wind_direction_10m)}° true · ${Math.round(c.wind_speed_10m)} knots (kt)</div>
           <div class="lw-windsub">From the ${compass(c.wind_direction_10m)}${c.wind_gusts_10m != null ? ` · gusts ${Math.round(c.wind_gusts_10m)} knots (kt)` : ''}</div></div>
         </div>
+        ${row('Pressure (mean sea level)', c.pressure_msl != null ? `${Math.round(c.pressure_msl)} hectopascals (hPa)` : 'Check with airfield', true)}
         ${row('Visibility', esc(visText(c.visibility)))}
         ${row('Cloud cover', c.cloud_cover != null ? `${Math.round(c.cloud_cover)}% total · ${Math.round(c.cloud_cover_low)}% low cloud` : 'Check with airfield')}
         ${row('Cloud base (model estimate)', cb != null ? `about ${ftRound(cb * 3.28084).toLocaleString('en-GB')} feet (ft), ${Math.round(cb)} metres (m)` : 'Check with airfield')}

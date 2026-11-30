@@ -3197,3 +3197,14 @@ body:not([data-route="home"]) .fx-plane-canvas { display: none; }
 body[data-layout="A"] #app::after,
 body[data-layout="C"] #app::after,
 body[data-layout="A"][data-route="home"] #app::after { display: none !important; }
+
+/* Live weather v39: seven tabs (Temperature, Satellite, Wind, Pressure, 5 days, Warnings, Go / no-go) */
+.lw-tabs.lw-tabs7 { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.lw-tabs7 .lw-tab { font-size: 14px; padding: 0 1px; min-height: 44px; letter-spacing: -.1px; }
+.lw-satimg { image-rendering: auto; }
+.lw-windy .lw-kt span { background: rgba(13,12,30,.78); color: #fff; border-color: rgba(255,255,255,.35); }
+.wxw-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 8px; }
+.wxw-day { position: relative; }
+.wxw-day i { position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--lv, transparent); box-shadow: 0 0 0 1.5px rgba(0,0,0,.5); }
+.wxw-none { font-size: 18px; font-weight: 800; color: #bbf7d0; margin: 6px 0; }
+.wxw-checked { font-size: 13px; color: #cbd5e1; margin: 2px 0 6px; }
