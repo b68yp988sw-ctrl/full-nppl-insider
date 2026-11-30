@@ -559,10 +559,74 @@
     return env;
   }
 
+  function loadEnvironment(THREE, renderer) {
+    /* Equirect of a dark studio with the logo's purple-blue nebula and tight
+       softboxes, so polished metal picks up the same highlight colour and placement. */
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const url = new URL('assets/models/studio-nebula-env.jpg?v=v37-20261130-plane-c42-exact', document.baseURI).href;
+    return new Promise(function (resolve) {
+      new THREE.TextureLoader().load(
+        url,
+        function (tex) {
+          tex.mapping = THREE.EquirectangularReflectionMapping;
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          const envTex = pmrem.fromEquirectangular(tex).texture;
+          tex.dispose();
+          pmrem.dispose();
+          resolve(envTex);
+        },
+        undefined,
+        function () {
+          const envSc = makeRoomEnvironment(THREE);
+          const envTex = pmrem.fromScene(envSc, 0.04).texture;
+          envSc.traverse(function (o) {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) o.material.dispose();
+          });
+          pmrem.dispose();
+          resolve(envTex);
+        }
+      );
+    });
+  }
 
-  function loadAircraft(THREE, GLTFLoader) {
+  function prepMap(tex, THREE, renderer) {
+    if (!tex) return;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+  }
+
+  function toPhysical(m, THREE) {
+    if (m.isMeshPhysicalMaterial) return m;
+    const p = new THREE.MeshPhysicalMaterial();
+    p.name = m.name;
+    p.color.copy(m.color);
+    p.map = m.map;
+    p.normalMap = m.normalMap;
+    p.roughnessMap = m.roughnessMap;
+    p.metalnessMap = m.metalnessMap;
+    p.metalness = m.metalness;
+    p.roughness = m.roughness;
+    p.envMapIntensity = m.envMapIntensity;
+    p.transparent = m.transparent;
+    p.opacity = m.opacity;
+    p.side = m.side;
+    p.alphaTest = m.alphaTest;
+    p.depthWrite = m.depthWrite;
+    p.emissive = m.emissive ? m.emissive.clone() : p.emissive;
+    p.emissiveIntensity = m.emissiveIntensity || 0;
+    p.emissiveMap = m.emissiveMap;
+    return p;
+  }
+
+
+  function loadAircraft(THREE, GLTFLoader, renderer) {
     const root = new THREE.Group();
-    const url = new URL('assets/models/c42-ikarus.glb?v=v36-20261129-plane-c42-r2', document.baseURI).href;
+    const url = new URL('assets/models/c42-ikarus.glb?v=v37-20261130-plane-c42-exact', document.baseURI).href;
     const loader = new GLTFLoader();
     return loader.loadAsync(url).then(function (gltf) {
       const model = gltf.scene;
@@ -573,41 +637,60 @@
           o.castShadow = false;
           o.receiveShadow = false;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
+          const next = [];
           mats.forEach(function (m) {
             if (!m) return;
             const n = m.name || '';
             if (n === 'PolishedMetal' || n === 'SpatMetal') {
-              m.color.set('#c8ccd2');
+              m = toPhysical(m, THREE);
+              /* Mid-light silver sampled from the logo highlights; the dark
+                 belly and tight highlights come from the studio environment. */
+              m.color.set('#cfd2d8');
               m.metalness = 1;
-              m.roughness = 0.18;
-              m.envMapIntensity = 2.15;
+              m.roughness = m.roughnessMap ? 1 : 0.08;
+              m.envMapIntensity = 1.85;
+              m.clearcoat = 0.16;
+              m.clearcoatRoughness = 0.08;
+              m.anisotropy = 0.72;
+              m.anisotropyRotation = 0;
+              prepMap(m.map, THREE, renderer);
+              prepMap(m.normalMap, THREE, renderer);
+              prepMap(m.roughnessMap, THREE, renderer);
               m.needsUpdate = true;
             } else if (n === 'Glass') {
-              m.color.set('#070c12');
+              m.color.set('#0a1418');
               m.transparent = true;
-              m.opacity = 0.32;
-              m.metalness = 0.08;
-              m.roughness = 0.06;
+              m.opacity = 0.42;
+              m.metalness = 0.06;
+              m.roughness = 0.05;
               m.depthWrite = false;
               m.side = THREE.DoubleSide;
-              m.envMapIntensity = 2.4;
+              m.envMapIntensity = 2.2;
               m.needsUpdate = true;
             } else if (n === 'Frame') {
-              m.color.set('#d0d3d8');
-              m.metalness = 1;
-              m.roughness = 0.22;
-              m.envMapIntensity = 1.8;
+              /* Logo window frames are near-black, not silver. */
+              m.color.set('#0c0c0e');
+              m.metalness = 0.15;
+              m.roughness = 0.48;
+              m.envMapIntensity = 0.4;
               m.needsUpdate = true;
             } else if (n.indexOf('NPPL') !== -1) {
+              m.color.set('#0a0a0b');
               m.transparent = true;
               m.alphaTest = 0.4;
               m.depthWrite = true;
               m.side = THREE.DoubleSide;
+              m.emissive = new THREE.Color('#1c1c1e');
+              m.emissiveIntensity = 0.5;
+              m.polygonOffset = true;
+              m.polygonOffsetFactor = -1;
+              m.polygonOffsetUnits = -1;
+              prepMap(m.map, THREE, renderer);
               m.needsUpdate = true;
             } else if (n === 'PropDisc') {
               m.transparent = true;
               m.depthWrite = false;
-              m.opacity = 0.11;
+              m.opacity = 0.08;
               m.metalness = 0;
               m.roughness = 0.8;
               m.envMapIntensity = 0.04;
@@ -615,10 +698,21 @@
             } else if (n === 'PropBlade') {
               m.transparent = true;
               m.depthWrite = false;
-              m.opacity = 0.22;
+              m.opacity = 0.16;
+              m.needsUpdate = true;
+            } else if (n === 'Rubber') {
+              m.color.set('#111114');
+              m.metalness = 0;
+              m.roughness = 0.7;
               m.needsUpdate = true;
             }
+            next.push(m);
           });
+          if (Array.isArray(o.material)) o.material = next;
+          else if (next.length) o.material = next[0];
+          if (o.geometry && !o.geometry.attributes.tangent) {
+            try { o.geometry.computeTangents(); } catch (e) { /* n-gons skipped */ }
+          }
         }
       });
       root.add(model);
@@ -627,7 +721,7 @@
         map: makePropDiscTex(THREE),
         color: 0xffffff,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.08,
         metalness: 0.0,
         roughness: 0.7,
         side: THREE.DoubleSide,
@@ -856,7 +950,7 @@
     scene.fog = null;
     camera = new THREE.PerspectiveCamera(28, 390 / 844, 50, 2500);
     scene.add(camera);
-    const camFill = new THREE.DirectionalLight(0xf4f6fa, 0.35);
+    const camFill = new THREE.DirectionalLight(0xf4f6fa, 0.12);
     camFill.position.set(0.15, 0.25, 1);
     camera.add(camFill);
     renderer = new THREE.WebGLRenderer({
@@ -870,30 +964,25 @@
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-    const hemi = new THREE.HemisphereLight(0xf2f5fa, 0x16141c, 0.42);
+    renderer.toneMappingExposure = 1.15;
+    /* Keep scene lights modest so the environment map can provide the chrome
+       highlights; a strong hemisphere light was flattening the metal. */
+    const hemi = new THREE.HemisphereLight(0xe8eef6, 0x121218, 0.22);
     scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff4e8, 1.15);
+    const key = new THREE.DirectionalLight(0xf4f6fb, 0.48);
     key.position.set(-0.55, 0.85, 1.0);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xc8d4ee, 0.55);
+    const rim = new THREE.DirectionalLight(0xb8a0e0, 0.22);
     rim.position.set(0.6, 0.35, -0.85);
     scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xdde3ee, 0.35);
+    const fill = new THREE.DirectionalLight(0xdde3ee, 0.14);
     fill.position.set(0.8, 0.15, 0.45);
     scene.add(fill);
-    const bounce = new THREE.DirectionalLight(0x2a2830, 0.08);
+    const bounce = new THREE.DirectionalLight(0x1a1a20, 0.04);
     bounce.position.set(0.1, -1, 0.35);
     scene.add(bounce);
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envSc = makeRoomEnvironment(THREE);
-    scene.environment = pmrem.fromScene(envSc, 0.04).texture;
-    envSc.traverse(function (o) {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) o.material.dispose();
-    });
-    pmrem.dispose();
-    ac = await loadAircraft(THREE, GLTFLoader);
+    scene.environment = await loadEnvironment(THREE, renderer);
+    ac = await loadAircraft(THREE, GLTFLoader, renderer);
     rig = buildRig(THREE, ac.root);
     scene.add(rig.world);
     measureLayout();
