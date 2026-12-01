@@ -6,14 +6,21 @@
 (function () {
   'use strict';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const EGTB = { lat: 51.6117, lon: -0.8083, name: 'Wycombe Air Park (Booker)', icao: 'EGTB' };
+  // v44 (1 Dec 2026): the check is for the airfield chosen on the Live weather page (WxAirfield), default Booker (EGTB).
+  const BOOKER = { lat: 51.61167, lon: -0.80833, name: 'Wycombe Air Park (Booker)', icao: 'EGTB' };
+  const WA = () => typeof WxAirfield !== 'undefined' ? WxAirfield : null;
+  const AFC = () => WA() ? WA().get() : BOOKER;
+  const afShort = () => WA() ? WA().short(AFC()) : 'Booker';
   const NM_LAT = 10 * 1.852 / 111.2;                       // 10 nautical miles (NM) in degrees of latitude
-  const NM_LON = NM_LAT / Math.cos(EGTB.lat * Math.PI / 180);
-  const AREA = [
-    { ...EGTB, tag: 'Booker' },
-    { lat: EGTB.lat + NM_LAT, lon: EGTB.lon, tag: '10 NM north' }, { lat: EGTB.lat, lon: EGTB.lon + NM_LON, tag: '10 NM east' },
-    { lat: EGTB.lat - NM_LAT, lon: EGTB.lon, tag: '10 NM south' }, { lat: EGTB.lat, lon: EGTB.lon - NM_LON, tag: '10 NM west' }
-  ];
+  function makeArea(a, tag) {
+    const NM_LON = NM_LAT / Math.cos(a.lat * Math.PI / 180);
+    return [
+      { lat: a.lat, lon: a.lon, name: a.name, icao: a.icao, tag },
+      { lat: a.lat + NM_LAT, lon: a.lon, tag: '10 NM north' }, { lat: a.lat, lon: a.lon + NM_LON, tag: '10 NM east' },
+      { lat: a.lat - NM_LAT, lon: a.lon, tag: '10 NM south' }, { lat: a.lat, lon: a.lon - NM_LON, tag: '10 NM west' }
+    ];
+  }
+  let AREA = makeArea(AFC(), afShort());
   const ukTime = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false });
   const ukDay = ms => new Date(ms).toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' });
   const ukYmd = ms => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
@@ -95,7 +102,7 @@
   }
 
   /* ---------- forecast data ----------
-   * Exact point forecast for Booker (and, if chosen, 4 points 10 NM away), from two named Met Office models fetched
+   * Exact point forecast for the chosen airfield (and, if chosen, 4 points 10 NM away), from two named Met Office models fetched
    * side by side, so every hour says which model it came from:
    *   UKV = Met Office UK 2 km model (ukmo_uk_deterministic_2km), about the next 2.5 days, hourly runs;
    *   GLOBAL = Met Office global 10 km model (ukmo_global_deterministic_10km), used only for hours the UK 2 km model doesn't cover.
@@ -126,12 +133,13 @@
     return out;
   }
   async function loadData(force) {
-    if (!force) { try { const c = JSON.parse(sessionStorage.getItem(FC_KEY) || 'null'); if (c && Date.now() - c.at < 30 * 60000) return c.d; } catch (_) {} }
+    const icao = AREA[0].icao;
+    if (!force) { try { const c = JSON.parse(sessionStorage.getItem(FC_KEY) || 'null'); if (c && c.icao === icao && Date.now() - c.at < 30 * 60000) return c.d; } catch (_) {} }
     const lat = AREA.map(p => p.lat.toFixed(4)).join(','), lon = AREA.map(p => p.lon.toFixed(4)).join(',');
     const meta = m => getJSON(`https://api.open-meteo.com/data/${m}/static/meta.json`).catch(() => null);
     const [uk, bm, mu, mg] = await Promise.all([
       getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${VARS.join(',')}&daily=sunrise,sunset&models=${MODELS.ukv},${MODELS.glob}&wind_speed_unit=kn&timezone=Europe%2FLondon&forecast_days=3`),
-      getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${EGTB.lat}&longitude=${EGTB.lon}&hourly=precipitation_probability&timezone=Europe%2FLondon&forecast_days=3`).catch(() => null),
+      getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${AREA[0].lat}&longitude=${AREA[0].lon}&hourly=precipitation_probability&timezone=Europe%2FLondon&forecast_days=3`).catch(() => null),
       meta(MODELS.ukv), meta(MODELS.glob)
     ]);
     const arr = Array.isArray(uk) ? uk : [uk];
@@ -149,18 +157,22 @@
       runs: { ukv: run(mu), glob: run(mg) },
       at: Date.now()
     };
-    try { sessionStorage.setItem(FC_KEY, JSON.stringify({ at: Date.now(), d })); } catch (_) {}
+    try { sessionStorage.setItem(FC_KEY, JSON.stringify({ at: Date.now(), icao, d })); } catch (_) {}
     return d;
   }
 
   /* ---------- runways (true headings) ----------
-   * First choice: AirfieldWeather's runway list (UK AIP AD 2.12 true bearings, or threshold co-ordinates).
-   * Fallback: the app's Booker circuit data. Grass and hard runways on the same line are shown once. */
+   * For the chosen airfield: AirfieldWeather's runway list (UK AIP AD 2.12 true bearings, or threshold co-ordinates),
+   * then the AD 2.12 true bearings in data/wx-airfields.js, then the app's circuit data. None: the crosswind row says
+   * "runway data missing" (nothing is made up). Grass and hard runways on the same line are shown once. */
   function runways() {
-    const out = [], seen = {};
+    const out = [], seen = {}, icao = AREA[0].icao || 'EGTB';
     const add = (a, ha, b, hb) => { a = String(a).replace(/G$/, ''); b = String(b).replace(/G$/, ''); const k = a + '/' + b; if (seen[k] || !isFinite(ha) || !isFinite(hb)) return; seen[k] = 1; out.push({ ids: k, ends: [{ id: a, hdg: ha }, { id: b, hdg: hb }] }); };
-    try { if (typeof AirfieldWeather !== 'undefined' && AirfieldWeather._t && AirfieldWeather._t.runways) AirfieldWeather._t.runways('EGTB').forEach(p => add(p[0].id, p[0].hdg, p[1].id, p[1].hdg)); } catch (_) {}
-    if (!out.length) try { ((typeof CIRCUIT_DIAGRAMS !== 'undefined' && CIRCUIT_DIAGRAMS.EGTB && CIRCUIT_DIAGRAMS.EGTB.rwy) || []).forEach(x => add(x.a, parseFloat(x.ha), x.b, parseFloat(x.hb))); } catch (_) {}
+    try {
+      const pairs = WA() ? WA().runwayPairs(AFC()) : (typeof AirfieldWeather !== 'undefined' && AirfieldWeather._t && AirfieldWeather._t.runways ? AirfieldWeather._t.runways(icao) : []);
+      pairs.forEach(p => add(p[0].id, p[0].hdg, p[1].id, p[1].hdg));
+    } catch (_) {}
+    if (!out.length) try { ((typeof CIRCUIT_DIAGRAMS !== 'undefined' && CIRCUIT_DIAGRAMS[icao] && CIRCUIT_DIAGRAMS[icao].rwy) || []).forEach(x => add(x.a, parseFloat(x.ha), x.b, parseFloat(x.hb))); } catch (_) {}
     return out;
   }
   /* Wind components on a runway. dir = where the wind blows FROM, degrees true. head > 0 headwind, < 0 tailwind. */
@@ -170,21 +182,13 @@
     return { head: spd * Math.cos(a), cross: Math.abs(spd * s), side: s > 1e-9 ? 'right' : s < -1e-9 ? 'left' : 'none' };
   }
 
-  /* ---------- nearest METAR and TAF ---------- */
-  const OBS_STATIONS = ['EGWU', 'EGTK', 'EGGW', 'EGLL', 'EGVO'];
+  /* ---------- METAR and TAF: the airfield's own if it publishes them, otherwise the nearest reporting station ---------- */
   async function loadObs(force) {
-    if (typeof AirfieldWeather === 'undefined' || !AirfieldWeather.station) return null;
-    const T = AirfieldWeather._t;
-    const ST = { EGWU: ['Northolt', 51.549, -0.417], EGTK: ['Oxford', 51.838, -1.317], EGGW: ['Luton', 51.875, -0.368], EGLL: ['Heathrow', 51.477, -0.461], EGVO: ['Odiham', 51.239, -0.945] };
-    for (const icao of OBS_STATIONS) {
-      try {
-        const s = await AirfieldWeather.station(icao, force);
-        if (!s || !s.metar || s.metar.nil) continue;
-        const [name, la, lo] = ST[icao]; const db = T.distBrg(EGTB.lat, EGTB.lon, la, lo);
-        return { icao, name, nm: db.nm, metar: s.metar, taf: s.taf ? parseTafSegs(s.taf) : null, tafRaw: s.taf || null, fetched: s.fetched };
-      } catch (_) { /* next station */ }
-    }
-    return null;
+    if (!WA()) return null;
+    const a = AFC(), r = await WA().metarFor(a, force);
+    if (!r) return null;
+    const s = r.s;
+    return { icao: r.icao, name: r.name, nm: r.nm, own: r.own, metar: s.metar, taf: s.taf ? parseTafSegs(s.taf) : null, tafRaw: s.taf || null, fetched: s.fetched, forIcao: a.icao };
   }
   /* TAF into time segments with the worst wind, visibility, cloud ceiling and weather in each. */
   function parseTafSegs(raw) {
@@ -219,7 +223,7 @@
   /* ---------- rules (pure: everything comes in through the arguments, so it can be unit-tested) ----------
    * d      forecast data from loadData()
    * startMs, hours  the planned flying window (every forecast hour that starts inside it is checked; worst value wins)
-   * useArea true = Booker plus 4 points 10 NM away for wind, cloud, visibility, rain and freezing level
+   * useArea true = the airfield plus 4 points 10 NM away for wind, cloud, visibility, rain and freezing level
    * L      pilot limits
    * ext    { runways, warnings: null (not checked) | [hits], obs: null | nearest METAR/TAF, now } */
   const THUNDER = [95, 96, 99], FREEZING = [56, 57, 66, 67], SNOW = [71, 73, 75, 77, 85, 86];
@@ -235,6 +239,7 @@
     const endMs = startMs + hours * 3600000;
     const idx = []; d.times.forEach((t, i) => { if (t >= startMs && t < endMs) idx.push(i); });
     if (!idx.length) return null;
+    const place = AREA[0].tag;
     const pts = (useArea ? d.pts : d.pts.slice(0, 1)).map((h, i) => ({ h, tag: AREA[i] ? AREA[i].tag : 'point ' + i }));
     const F = [];
     const where = b => b ? ` at ${ukTime(d.times[b.i])}${useArea ? `, ${b.tag}` : ''}` : '';
@@ -249,7 +254,7 @@
     const staleRun = srcs.some(k => { const a = age(k); return a != null && a > (k === 'ukv' ? 12 : 24) * 3600000; });
     const staleDl = d.at != null && now - d.at > 3 * 3600000;
     F.push({ id: 'data', label: 'Forecast used', status: !srcs.length ? 'unknown' : (staleRun || staleDl) ? 'unknown' : 'info',
-      text: !srcs.length ? `${NA}: no model covers this time` : srcs.map(k => `${MODEL_NAME[k]}, ${runTxt(k)}`).join('; then ') + ` · exact point forecast for Booker${useArea ? ' and the 4 area points' : ''}${staleRun ? '. This model run is old: treat as not available' : ''}${staleDl ? '. Downloaded over 3 hours ago: tap Refresh' : ''}` });
+      text: !srcs.length ? `${NA}: no model covers this time` : srcs.map(k => `${MODEL_NAME[k]}, ${runTxt(k)}`).join('; then ') + ` · exact point forecast for ${place}${useArea ? ' and the 4 area points' : ''}${staleRun ? '. This model run is old: treat as not available' : ''}${staleDl ? '. Downloaded over 3 hours ago: tap Refresh' : ''}` });
 
     // 1-3. wind, gusts, gust spread
     const lim3 = (v, lim) => v > lim ? 'nogo' : v > lim - 3 ? 'caution' : 'ok';
@@ -263,7 +268,7 @@
     F.push(s ? { id: 'spread', label: 'Gust spread', value: Math.round(s.v), unit: 'kt', limit: L.spread, status: lim3(Math.round(s.v), L.spread), text: `gusts up to ${Math.round(s.v)} kt above the mean wind${where(s)}` }
       : { id: 'spread', label: 'Gust spread', value: null, unit: 'kt', limit: L.spread, status: 'unknown', text: NA });
 
-    // 4. crosswind and headwind on every runway end, Booker point, sustained wind and gusts, worst hour in the window
+    // 4. crosswind and headwind on every runway end, airfield point, sustained wind and gusts, worst hour in the window
     const rws = ext.runways || [];
     const ends = [];
     rws.forEach(r => r.ends.forEach(e => ends.push({ rw: r.ids, id: e.id, hdg: e.hdg, xMax: null, xgMax: null, headMin: null, side: null, xAt: null })));
@@ -327,10 +332,10 @@
     if (pr && pr.v >= 2) { rs = 'nogo'; rt.push(`heavy rain, up to ${pr.v.toFixed(1)} millimetres (mm) an hour${where(pr)}`); }
     else if (pr && pr.v >= 0.2) { if (rs === 'ok') rs = 'caution'; rt.push(`rain, up to ${pr.v.toFixed(1)} millimetres (mm) an hour${where(pr)}`); }
     else if (codes.some(c => RAINISH.includes(c))) { if (rs === 'ok') rs = 'caution'; rt.push('drizzle or light rain forecast'); }
-    if (pmax != null && pmax >= 40) { if (rs === 'ok') rs = 'caution'; rt.push(`${pmax}% chance of rain at Booker`); }
+    if (pmax != null && pmax >= 40) { if (rs === 'ok') rs = 'caution'; rt.push(`${pmax}% chance of rain at ${place}`); }
     const anyRain = pr || codes.length;
     F.push({ id: 'rain', label: 'Rain and storms', value: pr ? Math.round(pr.v * 10) / 10 : null, unit: 'mm/h', limit: null, chance: pmax, status: anyRain ? rs : 'unknown',
-      text: anyRain ? (rt.length ? rt.join('; ') : `dry${pmax != null ? ` (${pmax}% chance of rain at Booker)` : ''}`) : NA });
+      text: anyRain ? (rt.length ? rt.join('; ') : `dry${pmax != null ? ` (${pmax}% chance of rain at ${place})` : ''}`) : NA });
 
     // 8. freezing level (UK 2 km model only; metres above sea level)
     const fz = worst((h, i) => h.freezing_level_height[i] != null ? ft(h.freezing_level_height[i]) : null, lo);
@@ -359,12 +364,13 @@
 
     // 11. cross-check with the nearest real report (METAR) and airport forecast (TAF)
     const ob = ext.obs;
-    if (!ob) F.push({ id: 'metar', label: 'Nearest METAR (weather report)', status: 'unknown', text: NA });
+    const mLab = ob && ob.own ? `METAR (weather report) for ${place}` : 'Nearest METAR (weather report)';
+    if (!ob) F.push({ id: 'metar', label: mLab, status: 'unknown', text: NA });
     else {
       const m = ob.metar, ageMin = m.time ? Math.round((now - +new Date(m.time)) / 60000) : null;
-      const head = `${ob.name} (${ob.icao}), ${Math.round(ob.nm)} nautical miles (NM) away, ${ageMin != null ? `${ageMin} minutes old` : 'age not known'}`;
-      if (ageMin == null || ageMin > 90) F.push({ id: 'metar', label: 'Nearest METAR (weather report)', status: 'unknown', text: `${head}: too old to use. ${NA}` });
-      else if (startMs - now > 3 * 3600000) F.push({ id: 'metar', label: 'Nearest METAR (weather report)', status: 'info', text: `${head}. It describes now, so it is not compared with a flight more than 3 hours ahead` });
+      const head = `${ob.name} (${ob.icao}), ${ob.own ? "the airfield's own report" : `${Math.round(ob.nm)} nautical miles (NM) away`}, ${ageMin != null ? `${ageMin} minutes old` : 'age not known'}`;
+      if (ageMin == null || ageMin > 90) F.push({ id: 'metar', label: mLab, status: 'unknown', text: `${head}: too old to use. ${NA}` });
+      else if (startMs - now > 3 * 3600000) F.push({ id: 'metar', label: mLab, status: 'info', text: `${head}. It describes now, so it is not compared with a flight more than 3 hours ahead` });
       else {
         const k = d.times.findIndex((t, i) => t <= now && (d.times[i + 1] == null || d.times[i + 1] > now));
         const h = d.pts[0], diffs = [];
@@ -378,7 +384,7 @@
           if (m.vis != null && m.vis < L.vis * 1000 && (h.visibility[k] == null || h.visibility[k] >= L.vis * 1000)) diffs.push(`visibility ${visTxt(m.vis)} reported, below your limit`);
           if (m.ceil != null && m.ceil < L.cloud) { const mb = h.cloud_base[k] != null ? ft(h.cloud_base[k]) : null; if (mb == null || mb >= L.cloud) diffs.push(`cloud ceiling ${n0(m.ceil)} ft reported, below your limit`); }
         }
-        F.push({ id: 'metar', label: 'Nearest METAR (weather report)', status: k < 0 ? 'unknown' : diffs.length ? 'caution' : 'ok', diffs,
+        F.push({ id: 'metar', label: mLab, status: k < 0 ? 'unknown' : diffs.length ? 'caution' : 'ok', diffs,
           text: `${head}. ${k < 0 ? `Model value for now: ${NA}` : diffs.length ? 'Disagrees with the forecast: ' + diffs.join('; ') : 'Agrees with the forecast for now'}` });
       }
       // TAF
@@ -432,7 +438,7 @@
       case 'freeze': return `Freezing level ${f.text}.`;
       case 'daylight': return `Daylight: ${f.text}.`;
       case 'warn': return `Met Office Weather Warning: ${f.text}.`;
-      case 'metar': return `Nearest METAR (weather report): ${f.text}.`;
+      case 'metar': return `${f.label}: ${f.text}.`;
       case 'taf': return `${f.label}: ${f.text}.`;
       case 'data': return `Forecast: ${f.text}.`;
       default: return `${f.label}: ${f.text}.`;
@@ -465,14 +471,14 @@
   let S = null;
   function panelHtml() {
     return `<section class="lw-card fcx" id="lw-go" hidden aria-labelledby="fcx-h">
-      <div class="lw-card-h"><h2 id="fcx-h">Go / no-go check for Booker (EGTB)</h2><button type="button" class="lw-refresh" id="fcx-refresh">Refresh</button></div>
+      <div class="lw-card-h"><h2 id="fcx-h">Go / no-go check for ${esc(afShort())} (${esc(AREA[0].icao)})</h2><button type="button" class="lw-refresh" id="fcx-refresh">Refresh</button></div>
       <p class="lw-note fcx-intro">Pick when you want to fly. The app checks every forecast hour in that time against your own limits and shows the worst.</p>
       <div class="fcx-days" id="fcx-days" role="group" aria-label="Day"></div>
       <div class="fcx-pick">
         <label>Take-off<select id="fcx-start"></select></label>
         <label>Flying for<select id="fcx-dur"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3" selected>3 hours</option></select></label>
       </div>
-      <label class="lw-check"><input type="checkbox" id="fcx-area" checked> Include the local area (points 10 nautical miles (NM) north, east, south and west of Booker)</label>
+      <label class="lw-check"><input type="checkbox" id="fcx-area" checked> Include the local area (points 10 nautical miles (NM) north, east, south and west of <span id="fcx-area-af">${esc(afShort())}</span>)</label>
       <div id="fcx-out" aria-live="polite"><p class="lw-note">Loading the forecast…</p></div>
       <div class="lw-disc fcx-disc">${esc(DISCLAIMER)}</div>
       <button type="button" class="btn btn-secondary fcx-lim" data-go="settings">Change my limits in Settings</button>
@@ -503,7 +509,7 @@
   function warningsFor(useArea, t0, t1) {
     const ws = (typeof WxWarnings !== 'undefined') ? WxWarnings.state() : null;
     if (!ws || ws.status !== 'ok') return null;
-    return WxWarnings.liveAt(useArea ? AREA : [EGTB], t0, t1);
+    return WxWarnings.liveAt(useArea ? AREA : [AREA[0]], t0, t1);
   }
   function rwTable(f) {
     if (!f.ends || !f.ends.length) return '';
@@ -524,7 +530,7 @@
     const wind = r.booker.dir != null ? `${p3(r.booker.dir)}° true, ${Math.round(r.booker.spd)} knots (kt)${r.booker.gust != null ? `, gusts ${Math.round(r.booker.gust)} kt` : ''}` : NA;
     out.innerHTML = `
       <div class="fcx-badge fcx-b-${R.cls}" role="status"><b>${R.word}</b><span>${esc(R.sub)}</span></div>
-      <p class="fcx-when">${esc(ukDay(r.startMs))}, ${ukTime(r.startMs)} to ${ukTime(r.endMs)} UK time · wind at Booker at take-off ${esc(wind)}</p>
+      <p class="fcx-when">${esc(ukDay(r.startMs))}, ${ukTime(r.startMs)} to ${ukTime(r.endMs)} UK time · wind at ${esc(AREA[0].tag)} at take-off ${esc(wind)}</p>
       <div class="fcx-why"><p class="fcx-why-h">Why <span class="fcx-tag">worked out by the app</span></p>${summaryHtml(r)}</div>
       <h3 class="fcx-h3">What the app checked</h3>
       ${rows}
@@ -535,10 +541,11 @@
     const out = document.getElementById('fcx-out'); if (!out) return;
     if (!S) S = { day: 0, dur: 3, area: true, start: null };
     try {
-      if (!S.d || force) { if (force) out.innerHTML = '<p class="lw-note">Loading the forecast…</p>'; S.d = await loadData(force); }
+      const icao = AREA[0].icao;
+      if (!S.d || force) { if (force) out.innerHTML = '<p class="lw-note">Loading the forecast…</p>'; const d = await loadData(force); if (!S || AREA[0].icao !== icao) return; S.d = d; }
       if (S.start == null) { const t = defaultStart(S.d); S.day = Math.max(0, S.d.sun.findIndex(x => x.ymd === ukYmd(t))); S.start = t; }
       fillDays(); fillStarts(); run();
-      if (!S.obs || force) loadObs(force).then(o => { if (S) { S.obs = o; run(); } });
+      if (!S.obs || force) loadObs(force).then(o => { if (S && S.d && AREA[0].icao === icao) { S.obs = o; run(); } }).catch(() => {});
     } catch (e) { if (window.console) console.warn('fly-check', e); out.innerHTML = '<p class="lw-err">Couldn\'t load the forecast. Check your connection and tap Refresh.</p>'; }
   }
   function mount() {
@@ -549,7 +556,16 @@
     document.getElementById('fcx-area').addEventListener('change', e => { S.area = e.target.checked; run(); });
     document.getElementById('fcx-refresh').addEventListener('click', () => show(true));
   }
+  /* The Live weather page changed airfield: new points, new runways, new METAR; reload if the panel is showing. */
+  function airfieldChanged(visible) {
+    AREA = makeArea(AFC(), afShort());
+    const h = document.getElementById('fcx-h'); if (h) h.textContent = `Go / no-go check for ${afShort()} (${AREA[0].icao})`;
+    const t = document.getElementById('fcx-area-af'); if (t) t.textContent = afShort();
+    if (S) { S.d = null; S.obs = null; S.start = null; }
+    const out = document.getElementById('fcx-out'); if (out) out.innerHTML = '<p class="lw-note">Loading the forecast…</p>';
+    if (visible) show(false);
+  }
   function onWarnings() { if (S && S.d && document.getElementById('lw-go') && !document.getElementById('lw-go').hidden) run(); }
 
-  window.FlyCheck = { panelHtml, mount, show, onWarnings, settingsHtml, bindSettings, compute, summary, limits, DEFAULTS, DISCLAIMER, _t: { mergeModels, components, parseTafSegs, runways, AREA } };
+  window.FlyCheck = { panelHtml, mount, show, airfieldChanged, onWarnings, settingsHtml, bindSettings, compute, summary, limits, DEFAULTS, DISCLAIMER, _t: { mergeModels, components, parseTafSegs, runways, get AREA() { return AREA; } } };
 })();

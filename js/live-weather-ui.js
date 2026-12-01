@@ -18,15 +18,21 @@
  * Wind, temperature and pressure (v5): Open-Meteo (keyless), Met Office seamless model, 5 days in 3-hour steps, at the
  *   surface or a pressure level (wind and temperature). Whole-UK 14 x 13 grid; zoomed in, a fine lattice so each number is
  *   the model's own forecast for that point. Mean sea level pressure with isobars. Tap for that spot's forecast.
- * 5-day forecast (v2): Open-Meteo, Met Office seamless for Booker; chance of rain from Open-Meteo best match.
- * Conditions: Open-Meteo current values for Wycombe Air Park (EGTB) + latest METAR from MET Norway via AirfieldWeather.
+ * 5-day forecast (v2): Open-Meteo, Met Office seamless for the chosen airfield; chance of rain from Open-Meteo best match.
+ * Conditions: Open-Meteo current values for the chosen airfield + latest METAR from MET Norway via AirfieldWeather.
+ * v44 (1 Dec 2026): airfield picker (js/wx-airfield.js, data/wx-airfields.js). Default Wycombe Air Park (Booker, EGTB).
+ *   The chosen airfield drives the "now" card, the 5-day forecast, winds aloft, Go / no-go and the map pin. METAR/TAF:
+ *   the airfield's own report if it publishes one, otherwise the nearest reporting station, named with its distance.
  * Freshness: everything here is cross-origin, and the service worker only handles same-origin requests, so radar,
  *   tiles and weather data are never served stale from the app cache. JSON is fetched with cache: 'no-store'. */
 (function () {
   'use strict';
-  const EGTB = { lat: 51.6117, lon: -0.8083, name: 'Wycombe Air Park (Booker)', icao: 'EGTB' };
   const AMERSHAM = { lat: 51.6766, lon: -0.6076 };
-  const METAR_STATIONS = [['EGWU', 'Northolt', 51.549, -0.417], ['EGGW', 'Luton', 51.875, -0.368], ['EGTK', 'Oxford', 51.838, -1.317]];
+  const WA = typeof WxAirfield !== 'undefined' ? WxAirfield : null;
+  const BOOKER = { lat: 51.61167, lon: -0.80833, name: 'Wycombe Air Park (Booker)', icao: 'EGTB', rwy: [] };
+  const AF = () => WA ? WA.get() : BOOKER;                      // the chosen airfield
+  const afShort = a => WA ? WA.short(a || AF()) : 'Booker';
+  const afLabel = a => WA ? WA.label(a || AF()) : 'Booker (EGTB)';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ukTime = d => d.toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false });
   const ukDay = d => d.toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' });
@@ -47,8 +53,9 @@
       <div class="lw-tabs lw-tabs7" role="tablist" aria-label="Weather map">
         ${tab('sat', 'Satellite')}${tab('rain', 'Rain')}${tab('wind', 'Wind')}${tab('tmp', 'Temperature')}${tab('pres', 'Pressure')}${hasWarn ? tab('warn', 'Warnings') : ''}${tab('fc', '5 days')}${hasGo ? tab('go', 'Go / no-go') : ''}
       </div>
+      ${WA ? pickerHtml() : ''}
       <div class="lw-mapwrap" id="lw-mapwrap">
-        <div id="lw-map" class="lw-map" aria-label="Weather map centred on Wycombe Air Park (Booker)"></div>
+        <div id="lw-map" class="lw-map" aria-label="Weather map, ${esc(afLabel())} marked"></div>
         <canvas id="lw-wind" class="lw-wind" aria-hidden="true"></canvas>
         <div id="lw-wbadge" class="lw-wbadge" hidden></div>
         <div id="lw-msg" class="lw-msg" hidden></div>
@@ -83,25 +90,109 @@
       ${hasWarn ? `<div id="lw-ctl-warn" class="lw-ctl lw-ctl-col" hidden>${WxWarnings.panelHtml()}</div>` : ''}
       ${hasGo ? FlyCheck.panelHtml() : ''}
       <section class="lw-card lw-fc" id="lw-fc" hidden aria-labelledby="lw-fc-h">
-        <div class="lw-card-h"><h2 id="lw-fc-h">5-day forecast for Booker (EGTB)</h2><button type="button" class="lw-refresh" id="lw-fc-refresh">Refresh</button></div>
+        <div class="lw-card-h"><h2 id="lw-fc-h">5-day forecast for ${esc(afLabel())}</h2><button type="button" class="lw-refresh" id="lw-fc-refresh">Refresh</button></div>
         <p class="lw-note lw-fc-intro">Tap a day to see it hour by hour.</p>
         <div id="lw-fc-body"><p class="lw-note">Loading the 5-day forecast…</p></div>
       </section>
       <section class="lw-card" id="lw-aloft" hidden aria-labelledby="lw-aloft-h">
-        <div class="lw-card-h"><h2 id="lw-aloft-h">Winds and temperatures at height for Booker (EGTB)</h2></div>
+        <div class="lw-card-h"><h2 id="lw-aloft-h">Winds and temperatures at height for ${esc(afLabel())}</h2></div>
         <label class="lw-aloft-sel">Time <select id="lw-aloft-time" aria-label="Forecast time"></select></label>
         <div id="lw-aloft-body"><p class="lw-note">Loading winds and temperatures at height…</p></div>
       </section>
 
       <section class="lw-card" id="lw-now" aria-labelledby="lw-now-h">
-        <div class="lw-card-h"><h2 id="lw-now-h">Booker (EGTB) now</h2><button type="button" class="lw-refresh" id="lw-refresh">Refresh</button></div>
+        <div class="lw-card-h"><h2 id="lw-now-h">${esc(afLabel())} now</h2><button type="button" class="lw-refresh" id="lw-refresh">Refresh</button></div>
+        ${WA ? '<button type="button" class="lw-af-change" id="lw-af-change">Change airfield</button>' : ''}
         <div id="lw-now-body" class="lw-now-body"><p class="lw-note">Loading current conditions…</p></div>
       </section>
       <section class="lw-card" id="lw-metar"><div id="lw-metar-body"><p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p></div></section>
 
       <div class="lw-disc">${hasGo ? esc(FlyCheck.DISCLAIMER) + ' ' : ''}For awareness only. Always get an official briefing (Met Office / NATS) before flight.</div>
-      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Satellite pictures: © EUMETSAT (Meteosat Third Generation, GeoColour), through EUMETView. Background imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Wind, rain, temperature, pressure, forecast cloud, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
+      <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Satellite pictures: © EUMETSAT (Meteosat Third Generation, GeoColour), through EUMETView. Background imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Wind, rain, temperature, pressure, forecast cloud, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${WA ? ' Airfield positions and runways: UK Aeronautical Information Publication (AIP), section AD 2, AIRAC (Aeronautical Information Regulation and Control) cycle of 29 Oct 2026 (NATS); METAR station positions: aviationweather.gov.' : ''}${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
     </div>`;
+  }
+
+  /* ---------- airfield picker (v44) ---------- */
+  function pickerHtml() {
+    return `<div class="lw-af" id="lw-af">
+        <div class="lw-af-top"><span class="lw-af-k">Airfield</span><b class="lw-af-cur" id="lw-af-cur">${esc(AF().name)} · ${esc(AF().icao)}</b>
+          <button type="button" class="lw-af-reset" id="lw-af-reset"${WA.isDefault() ? ' hidden' : ''}>Back to Booker</button></div>
+        <div class="lw-af-box">
+          <input type="search" id="lw-af-q" class="lw-af-q" placeholder="Search: Shoreham, EGKA…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+            role="combobox" aria-label="Search for an airfield by name or ICAO code" aria-autocomplete="list" aria-expanded="false" aria-controls="lw-af-list">
+          <ul class="lw-af-list" id="lw-af-list" role="listbox" aria-label="Airfields" hidden></ul>
+        </div>
+      </div>`;
+  }
+  function noMatchText(q) {
+    // Airfields in the app's own list that the UK AIP does not cover have no checked position, so they cannot be picked.
+    const n = String(q || '').trim().toLowerCase();
+    const seed = typeof AIRFIELDS_SEED !== 'undefined' ? AIRFIELDS_SEED.find(a => n.length >= 3 && (a.name.toLowerCase().includes(n) || (a.icao || '').toLowerCase() === n)) : null;
+    if (seed && !WA.list.some(a => a.icao === seed.icao)) return `${seed.name} is not in the aerodrome section (AD 2) of the UK Aeronautical Information Publication (AIP), so the app has no checked position for its weather. Pick a nearby airfield instead.`;
+    return 'No airfield found. The list has the aerodromes in the UK Aeronautical Information Publication (AIP), section AD 2; farm strips and unlicensed airfields are not in it.';
+  }
+  function bindPicker() {
+    const q = document.getElementById('lw-af-q'), list = document.getElementById('lw-af-list'); if (!q || !list) return;
+    let hits = [], hi = -1;
+    const close = () => { list.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); hi = -1; };
+    const draw = () => {
+      const v = q.value.trim();
+      if (!v) { close(); return; }
+      hits = WA.search(v, 8);
+      list.innerHTML = hits.length ? hits.map((a, i) => `<li role="option" id="lw-af-o${i}" class="lw-af-o${i === hi ? ' on' : ''}" aria-selected="${i === hi}" data-icao="${esc(a.icao)}">
+          <span class="lw-af-n">${esc(a.name)}</span><span class="lw-af-c">${esc(a.icao)}${WA.hasOwnMetar(a.icao) ? ' · own weather report (METAR)' : ''}</span></li>`).join('')
+        : `<li class="lw-af-none" role="option" aria-disabled="true">${esc(noMatchText(v))}</li>`;
+      list.hidden = false; q.setAttribute('aria-expanded', 'true');
+      if (hi >= 0) q.setAttribute('aria-activedescendant', 'lw-af-o' + hi); else q.removeAttribute('aria-activedescendant');
+    };
+    q.addEventListener('input', () => { hi = -1; draw(); });
+    q.addEventListener('focus', () => { if (q.value.trim()) draw(); });
+    q.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!hits.length) return; e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; draw(); }
+      else if (e.key === 'Enter') { const a = hits[hi >= 0 ? hi : 0]; if (a && !list.hidden) { e.preventDefault(); pick(a.icao); } }
+      else if (e.key === 'Escape') close();
+    });
+    // pointerdown so the pick lands before the input loses focus on a phone
+    list.addEventListener('pointerdown', e => { const li = e.target.closest('[data-icao]'); if (li) { e.preventDefault(); pick(li.dataset.icao); } });
+    list.addEventListener('click', e => { const li = e.target.closest('[data-icao]'); if (li) pick(li.dataset.icao); });
+    q.addEventListener('blur', () => setTimeout(close, 150));
+    document.getElementById('lw-af-reset').addEventListener('click', () => pick(WA.DEFAULT.icao));
+    const ch = document.getElementById('lw-af-change');
+    if (ch) ch.addEventListener('click', () => { document.getElementById('lw-af').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => q.focus({ preventScroll: true }), 350); });
+    function pick(icao) {
+      q.value = ''; close(); q.blur();
+      const before = AF().icao; WA.set(icao);
+      if (AF().icao !== before) airfieldChanged();
+    }
+  }
+  /* Everything that depends on the airfield follows the new pick; no "Booker" text is left behind. */
+  function airfieldChanged() {
+    const S = state; if (!S) return;
+    const a = AF(), lab = afLabel(a);
+    document.getElementById('lw-af-cur').textContent = `${a.name} · ${a.icao}`;
+    document.getElementById('lw-af-reset').hidden = WA.isDefault();
+    document.getElementById('lw-now-h').textContent = `${lab} now`;
+    document.getElementById('lw-fc-h').textContent = `5-day forecast for ${lab}`;
+    document.getElementById('lw-aloft-h').textContent = `Winds and temperatures at height for ${lab}`;
+    document.getElementById('lw-map').setAttribute('aria-label', `Weather map, ${lab} marked`);
+    document.getElementById('lw-now-body').innerHTML = '<p class="lw-note">Loading current conditions…</p>';
+    document.getElementById('lw-metar-body').innerHTML = '<p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p>';
+    S.fc = null; S.bAloft = null;
+    document.getElementById('lw-fc-body').innerHTML = '<p class="lw-note">Loading the 5-day forecast…</p>';
+    document.getElementById('lw-aloft-body').innerHTML = '<p class="lw-note">Loading winds and temperatures at height…</p>';
+    document.getElementById('lw-aloft-time').innerHTML = '';
+    placePin();
+    if (S.map) { const ll = [a.lat, a.lon]; if (!S.map.getBounds().pad(-0.1).contains(ll)) S.map.setView([a.lat + 0.1, a.lon + 0.15], S.map.getZoom()); }
+    loadNow(false);
+    if (S.tab === 'fc') { loadForecast(false); loadAfAloft(false); }
+    if (typeof FlyCheck !== 'undefined' && FlyCheck.airfieldChanged) FlyCheck.airfieldChanged(S.tab === 'go');
+  }
+  function placePin() {
+    const S = state; if (!S || !S.map || !window.L) return;
+    const a = AF();
+    const icon = L.divIcon({ className: 'lw-pin', html: `<span class="lw-pin-dot"></span><span class="lw-pin-t">${esc(afShort(a))} ${esc(a.icao)}</span>`, iconSize: [10, 10], iconAnchor: [5, 5] });
+    if (S.pin) { S.pin.setLatLng([a.lat, a.lon]); S.pin.setIcon(icon); }
+    else S.pin = L.marker([a.lat, a.lon], { icon, keyboard: false, interactive: false, zIndexOffset: 1000 }).addTo(S.map);
   }
 
   /* ---------- Leaflet loading ---------- */
@@ -143,11 +234,12 @@
     const S = state = { alive: true, tab: 'wind', ui: 'sat', sframes: [], sk: 0, stimer: null, raf: 0, tileErr: 0, mode: 'tmp', lvl: 'sfc' };
     document.querySelectorAll('[data-lw-tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.lwTab)));
     document.getElementById('lw-refresh').addEventListener('click', () => { loadNow(true); });
-    document.getElementById('lw-fc-refresh').addEventListener('click', () => { loadForecast(true); loadBookerAloft(true); });
+    document.getElementById('lw-fc-refresh').addEventListener('click', () => { loadForecast(true); loadAfAloft(true); });
     document.querySelectorAll('[data-lw-lvl]').forEach(b => b.addEventListener('click', () => setLevel(b.dataset.lwLvl)));
-    document.getElementById('lw-aloft-time').addEventListener('change', renderBookerAloft);
+    document.getElementById('lw-aloft-time').addEventListener('change', renderAfAloft);
     // The popup button sits inside Leaflet, which stops clicks bubbling, so listen in the capture phase.
     document.getElementById('lw-mapwrap').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-lw-goto]'); if (b) { const el = document.getElementById(b.dataset.lwGoto); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, true);
+    if (WA) bindPicker();
     loadNow(false);
     if (typeof WxWarnings !== 'undefined') WxWarnings.init();
     if (typeof FlyCheck !== 'undefined') FlyCheck.mount();
@@ -155,7 +247,7 @@
     loadLeaflet().then(L => {
       if (!S.alive) return;
       const map = S.map = L.map('lw-map', { zoomControl: true, attributionControl: true, minZoom: 4, maxZoom: 11, zoomSnap: 0.25 })
-        .setView([EGTB.lat + 0.1, EGTB.lon + 0.15], 7);
+        .setView([AF().lat + 0.1, AF().lon + 0.15], 7);
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
       const onErr = () => { S.tileErr++; if (S.tileErr === 6) msg('Some map pictures did not load. Check your connection and try again.'); };
       const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
@@ -176,8 +268,7 @@
         sat: L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'lw-labels', maxZoom: 19 })
       };
       map.createPane('lw-sat'); map.getPane('lw-sat').style.zIndex = 300; map.getPane('lw-sat').style.pointerEvents = 'none';
-      const pin = L.divIcon({ className: 'lw-pin', html: '<span class="lw-pin-dot"></span><span class="lw-pin-t">Booker EGTB</span>', iconSize: [10, 10], iconAnchor: [5, 5] });
-      L.marker([EGTB.lat, EGTB.lon], { icon: pin, keyboard: false, interactive: false, zIndexOffset: 1000 }).addTo(map);
+      placePin();
       const pin2 = L.divIcon({ className: 'lw-pin lw-pin-sm', html: '<span class="lw-pin-dot"></span><span class="lw-pin-t">Amersham</span>', iconSize: [8, 8], iconAnchor: [4, 4] });
       L.marker([AMERSHAM.lat, AMERSHAM.lon], { icon: pin2, keyboard: false, interactive: false, zIndexOffset: 900 }).addTo(map);
       map.getContainer().lwMap = map;
@@ -233,7 +324,7 @@
     S.tab = id;
     if (typeof WxWarnings !== 'undefined' && id !== 'warn') WxWarnings.hide();
     if (id === 'go') { stopSatPlay(); if (S.map) { clearWind(); clearSat(); } FlyCheck.show(false); return; }
-    if (id === 'fc') { stopSatPlay(); if (S.map) { clearWind(); clearSat(); } loadForecast(false); if (!S.bAloft) loadBookerAloft(false); return; }
+    if (id === 'fc') { stopSatPlay(); if (S.map) { clearWind(); clearSat(); } loadForecast(false); if (!S.bAloft) loadAfAloft(false); return; }
     if (!S.map) { if (f) S.mode = f; return; }
     const map = S.map;
     Object.values(S.base).forEach(l => map.removeLayer(l)); Object.values(S.lab).forEach(l => map.removeLayer(l));
@@ -722,7 +813,7 @@
     if (S.heatF) S.heatF.setOpacity(op);
   }
   /* Towns likely labelled on the street map. minZ is the zoom at which the name typically appears.
-   * Numbers are shifted or dropped so they do not sit on these names, or on the Booker and Amersham pins. */
+   * Numbers are shifted or dropped so they do not sit on these names, or on the chosen airfield and Amersham pins. */
   const PLACES = [
     ['London',51.5074,-0.1278,4],['Birmingham',52.4862,-1.8904,4],['Manchester',53.4808,-2.2426,4],['Glasgow',55.8642,-4.2518,4],
     ['Edinburgh',55.9533,-3.1883,4],['Leeds',53.8008,-1.5491,4],['Dublin',53.3498,-6.2603,4],['Belfast',54.5973,-5.9301,4],
@@ -883,7 +974,7 @@
     if (S.kt) { map.removeLayer(S.kt); S.kt = null; }
     const sz = map.getSize(), ms = [], z = map.getZoom(), ppd = 256 * Math.pow(2, z) / 360;
     const mr = map.getContainer().getBoundingClientRect();
-    const pins = [map.latLngToContainerPoint([EGTB.lat, EGTB.lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
+    const pins = [map.latLngToContainerPoint([AF().lat, AF().lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
     const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup')].map(el => el.getBoundingClientRect());
     const towns = placeBoxes(map);
     const half0 = S.mode === 'pres' ? 32 : 24, hh = 11;
@@ -1067,7 +1158,7 @@
     const lines = isoContours(S.fine || S.grid, k, 4);
     const taken = [];
     const sz = map.getSize(), mr = map.getContainer().getBoundingClientRect();
-    const pins = [map.latLngToContainerPoint([EGTB.lat, EGTB.lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
+    const pins = [map.latLngToContainerPoint([AF().lat, AF().lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
     const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup, #lw-map .lw-kt')].map(el => el.getBoundingClientRect());
     const towns = placeBoxes(map);
     const z = map.getZoom(), maxLab = z < 6 ? 1 : z < 7.5 ? 2 : 3, minGap = z < 6 ? 100 : 78;
@@ -1107,7 +1198,7 @@
   async function loadUkvEnd() {
     if (S_UKV_END) return S_UKV_END;
     try {
-      const d = await getJSON(`${OM}?latitude=${EGTB.lat}&longitude=${EGTB.lon}&hourly=wind_speed_10m&models=ukmo_uk_deterministic_2km&forecast_days=5&timezone=Europe%2FLondon`);
+      const d = await getJSON(`${OM}?latitude=${BOOKER.lat}&longitude=${BOOKER.lon}&hourly=wind_speed_10m&models=ukmo_uk_deterministic_2km&forecast_days=5&timezone=Europe%2FLondon`);
       const off = (d.utc_offset_seconds || 0) * 1000, v = d.hourly.wind_speed_10m;
       for (let i = v.length - 1; i >= 0; i--) if (v[i] != null) { S_UKV_END = Date.parse(d.hourly.time[i] + ':00Z') - off; break; }
     } catch (_) {}
@@ -1400,14 +1491,15 @@
     scheduleFine();
   }
 
-  /* ---- winds and temperatures at height for Booker (5 days tab) ---- */
-  async function loadBookerAloft(force) {
+  /* ---- winds and temperatures at height for the chosen airfield (5 days tab) ---- */
+  async function loadAfAloft(force) {
     const S = state; if (!S) return;
     const body = document.getElementById('lw-aloft-body'); if (!body) return;
-    if (force) aloftCache.delete(`${EGTB.lat.toFixed(3)},${EGTB.lon.toFixed(3)}`);
+    const a = AF();
+    if (force) aloftCache.delete(`${a.lat.toFixed(3)},${a.lon.toFixed(3)}`);
     try {
-      const [o] = await Promise.all([loadAloft(EGTB.lat, EGTB.lon), loadUkvEnd()]);
-      if (!state) return;
+      const [o] = await Promise.all([loadAloft(a.lat, a.lon), loadUkvEnd()]);
+      if (!state || AF().icao !== a.icao) return;
       S.bAloft = o;
       const sel = document.getElementById('lw-aloft-time'), now = Date.now();
       let k0 = 0; o.ms.forEach((t, k) => { if (t <= now) k0 = k; });
@@ -1415,18 +1507,18 @@
       sel.innerHTML = o.ms.map((t, k) => k < k0 || !frameOk(t) ? '' : `<option value="${t}">${esc(ukDay(new Date(t)))}, ${esc(ukTime(new Date(t)))} UK time</option>`).join('');
       sel.value = String(o.ms[k0 + 1 < o.ms.length && o.ms[k0 + 1] - now < now - o.ms[k0] ? k0 + 1 : k0]);
       if (!sel.value && sel.options.length) sel.selectedIndex = 0;
-      renderBookerAloft();
+      renderAfAloft();
     } catch (e) {
-      if (state) body.innerHTML = '<p class="lw-err">Couldn\'t load winds and temperatures at height. Check your connection and tap Refresh.</p>';
+      if (state && AF().icao === a.icao) body.innerHTML = '<p class="lw-err">Couldn\'t load winds and temperatures at height. Check your connection and tap Refresh.</p>';
     }
   }
-  function renderBookerAloft() {
+  function renderAfAloft() {
     const S = state; if (!S || !S.bAloft) return;
     const ms = +document.getElementById('lw-aloft-time').value;
     document.getElementById('lw-aloft-body').innerHTML = aloftHTML(S.bAloft, ms);
   }
 
-  /* ---------- conditions at EGTB ---------- */
+  /* ---------- conditions at the chosen airfield ---------- */
   const WMO = { 0: 'Clear sky', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Heavy freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Heavy freezing rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains', 80: 'Light showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Heavy snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with heavy hail' };
   const ftRound = f => f >= 1000 ? Math.round(f / 100) * 100 : Math.round(f / 50) * 50;
   function visText(m) {
@@ -1439,10 +1531,11 @@
   async function loadNow(force) {
     const S = state; if (!S) return;
     const body = document.getElementById('lw-now-body');
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${EGTB.lat}&longitude=${EGTB.lon}&current=temperature_2m,dew_point_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_base,visibility,weather_code&models=ukmo_seamless&wind_speed_unit=kn&timezone=Europe%2FLondon`;
+    const a = AF(), nm = afShort(a);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${a.lat}&longitude=${a.lon}&current=temperature_2m,dew_point_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_base,visibility,weather_code&models=ukmo_seamless&wind_speed_unit=kn&timezone=Europe%2FLondon`;
     try {
       const d = await getJSON(url);
-      if (!state || !S.alive) return;
+      if (!state || !S.alive || AF().icao !== a.icao) return;
       const c = d.current || {};
       const when = c.time ? new Date(Date.parse(c.time + ':00Z') - (d.utc_offset_seconds || 0) * 1000) : null;
       const row = (k, v, big) => `<div class="lw-row${big ? ' lw-row-big' : ''}"><span class="lw-k">${k}</span><span class="lw-v">${v}</span></div>`;
@@ -1459,10 +1552,10 @@
         ${row('Cloud base (model estimate)', cb != null ? `about ${ftRound(cb * 3.28084).toLocaleString('en-GB')} feet (ft), ${Math.round(cb)} metres (m)` : 'Check with airfield')}
         ${row('Weather', esc(WMO[c.weather_code] || 'Check with airfield'))}
         ${row('Temperature / dew point', c.temperature_2m != null ? `${c.temperature_2m.toFixed(1)}°C / ${c.dew_point_2m != null ? c.dew_point_2m.toFixed(1) + '°C' : '–'}` : '–')}
-        <p class="lw-note">Winds, temperatures and the freezing level at height for Booker are in the <b>5 days</b> tab.</p>
-        <p class="lw-note">Met Office model value for Booker${when ? ` at <b>${esc(ukTime(when))} UK time</b>, ${esc(ukDay(when))}` : ''}. Model data, not an observation.</p>`;
+        <p class="lw-note">Winds, temperatures and the freezing level at height for ${esc(nm)} are in the <b>5 days</b> tab.</p>
+        <p class="lw-note">Met Office model value for ${esc(nm)} (${esc(a.icao)})${when ? ` at <b>${esc(ukTime(when))} UK time</b>, ${esc(ukDay(when))}` : ''}. Model data, not an observation.</p>`;
     } catch (e) {
-      if (!state) return;
+      if (!state || AF().icao !== a.icao) return;
       body.innerHTML = `<p class="lw-err">Couldn't load current conditions. Check your connection and tap Refresh.</p>`;
     }
     loadMetar(force);
@@ -1470,23 +1563,20 @@
   async function loadMetar(force) {
     const S = state; if (!S) return;
     const box = document.getElementById('lw-metar-body');
-    if (typeof AirfieldWeather === 'undefined' || !AirfieldWeather.station) { box.innerHTML = '<p class="lw-err">METAR (meteorological aerodrome report) is unavailable.</p>'; return; }
-    for (const [icao, name, la, lo] of METAR_STATIONS) {
-      try {
-        const s = await AirfieldWeather.station(icao, force);
-        if (!state) return;
-        if (!s || !s.metar || s.metar.nil) continue;
-        const db = AirfieldWeather._t.distBrg(EGTB.lat, EGTB.lon, la, lo);
-        box.innerHTML = `<h2 class="lw-metar-h">Latest METAR (meteorological aerodrome report)</h2>
-          <p class="lw-note">Nearest reporting station: ${esc(name)} (${esc(icao)}), about ${Math.round(db.nm)} nautical miles (NM) ${esc(compass(db.brg))} of Booker.</p>
-          ${AirfieldWeather.metarCard(s, `METAR ${esc(icao)} ${esc(name)}`)}`;
-        return;
-      } catch (e) { /* try next station */ }
-    }
-    if (state) box.innerHTML = `<p class="lw-err">Couldn't load a METAR (meteorological aerodrome report) right now. Check your connection and tap Refresh.</p>`;
+    if (typeof AirfieldWeather === 'undefined' || !AirfieldWeather.station || !WA) { box.innerHTML = '<p class="lw-err">METAR (meteorological aerodrome report) is unavailable.</p>'; return; }
+    const a = AF(), nm = afShort(a), seq = S.metarSeq = (S.metarSeq || 0) + 1;
+    let r = null; try { r = await WA.metarFor(a, force); } catch (_) {}
+    if (!state || S.metarSeq !== seq) return;
+    if (!r) { box.innerHTML = `<p class="lw-err">Couldn't load a METAR (meteorological aerodrome report) for or near ${esc(nm)} (${esc(a.icao)}) right now. Check your connection and tap Refresh.</p>`; return; }
+    const head = r.own
+      ? `<p class="lw-note">${esc(nm)} (${esc(a.icao)}) publishes its own METAR, so this is the report from the airfield itself.</p>`
+      : `<p class="lw-note lw-near">${r.ownTried ? `${esc(nm)} (${esc(a.icao)}) has no METAR right now. ` : `${esc(nm)} (${esc(a.icao)}) does not publish a METAR. `}<b>Nearest reporting airport to ${esc(nm)}: ${esc(r.name)} (${esc(r.icao)}), about ${Math.round(r.nm)} nautical miles (NM) ${esc(compass(r.brg))}.</b> Conditions at ${esc(nm)} may differ.</p>`;
+    box.innerHTML = `<h2 class="lw-metar-h">Latest METAR (meteorological aerodrome report)</h2>
+      ${head}
+      ${AirfieldWeather.metarCard(r.s, `METAR ${esc(r.icao)} ${esc(r.name)}`)}`;
   }
 
-  /* ---------- 5-day forecast for Booker (v2, 27 Nov 2026) ----------
+  /* ---------- 5-day forecast for the chosen airfield (v2, 27 Nov 2026; any airfield from v44) ----------
    * Open-Meteo, Met Office seamless (UK 2 km model for about the first 2 days, then Met Office global 10 km).
    * Chance of rain comes from Open-Meteo's default "best match" blend, because a single Met Office run only gives
    * a rough yes/no; this is stated on screen. */
@@ -1523,19 +1613,20 @@
   async function loadForecast(force) {
     const S = state; if (!S) return;
     const box = document.getElementById('lw-fc-body');
-    if (S.fc && !force) return renderForecast();
+    const a = AF();
+    if (S.fc && S.fc.icao === a.icao && !force) return renderForecast();
     box.innerHTML = '<p class="lw-note">Loading the 5-day forecast…</p>';
-    const base = `https://api.open-meteo.com/v1/forecast?latitude=${EGTB.lat}&longitude=${EGTB.lon}&wind_speed_unit=kn&timezone=Europe%2FLondon&forecast_days=5`;
+    const base = `https://api.open-meteo.com/v1/forecast?latitude=${a.lat}&longitude=${a.lon}&wind_speed_unit=kn&timezone=Europe%2FLondon&forecast_days=5`;
     try {
       const [uk, bm] = await Promise.all([
         getJSON(`${base}&models=ukmo_seamless&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_base,visibility&daily=weather_code,temperature_2m_max,temperature_2m_min`),
         getJSON(`${base}&hourly=precipitation_probability&daily=precipitation_probability_max`),
         loadUkvEnd()
       ]);
-      if (!state || !S.alive) return;
-      S.fc = { uk, bm }; renderForecast();
+      if (!state || !S.alive || AF().icao !== a.icao) return;
+      S.fc = { icao: a.icao, uk, bm }; renderForecast();
     } catch (e) {
-      if (!state) return;
+      if (!state || AF().icao !== a.icao) return;
       box.innerHTML = '<p class="lw-err">Couldn\'t load the 5-day forecast. Check your connection and tap Refresh.</p>';
     }
   }

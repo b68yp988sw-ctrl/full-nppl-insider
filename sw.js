@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v43-20261130-tabs-swap';
+const CACHE_VERSION = CACHE_PREFIX + 'v44-20261201-weather-airfield-picker';
 const SHELL = [
   './',
   './index.html',
@@ -73,6 +73,7 @@ const SHELL = [
   './js/glossary.js',
   './js/airfield-weather.js',
   './js/wx-warnings.js',
+  './js/wx-airfield.js',
   './js/fly-check.js',
   './js/live-weather-ui.js',
   './css/fly-check.css',
@@ -92,6 +93,7 @@ const SHELL = [
   './data/airfields.js',
   './data/airfields-detail.js',
   './data/airfields-geo.js',
+  './data/wx-airfields.js',
   './data/taxi-diagrams.js',
   './data/circuit-diagrams.js',
   './js/taxi-ui.js',
