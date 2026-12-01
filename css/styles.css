@@ -3306,3 +3306,18 @@ body[data-layout="A"][data-route="home"] #app::after { display: none !important;
 .nm-base { min-height: 40px; padding: 0 12px; border: 0; background: rgba(13, 12, 30, .88); color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .nm-base.on { background: #dc2626; color: #fff; }
 .nm-base:active { filter: brightness(1.1); }
+
+.nm-airfields { margin-top: 8px; }
+.nm-af-help { margin: 0 0 10px; font-size: 14.5px; color: #cbd5e1; line-height: 1.4; font-weight: 650; }
+.nm-af-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.nm-af-chip { display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px; background: #12111f; border: 1.5px solid rgba(252,165,165,.55); overflow: hidden; }
+.nm-af-chip-go { border: 0; background: transparent; color: #fff; font: inherit; font-size: 14px; font-weight: 800; padding: 8px 10px 8px 12px; cursor: pointer; text-align: left; line-height: 1.25; }
+.nm-af-x { width: 40px; min-height: 40px; border: 0; background: transparent; color: #fecaca; font-size: 24px; font-weight: 800; line-height: 1; cursor: pointer; }
+.nm-af-x:active, .nm-af-chip-go:active { background: rgba(220,38,38,.25); }
+.nm-af-add[hidden], .nm-af-clear[hidden], .nm-af-hint[hidden] { display: none !important; }
+.nm-af-add, .nm-af-clear { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; margin: 0 8px 10px 0; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.22); background: #12111f; color: #e2e8f0; font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; }
+.nm-af-add { border-color: rgba(252,165,165,.55); color: #fff; }
+.nm-af-add:active, .nm-af-clear:active { filter: brightness(1.15); }
+.nm-af-hint { margin: 0 0 4px; font-size: 13.5px; color: #fde68a; line-height: 1.35; font-weight: 650; }
+.nm-af-search { margin-bottom: 8px; }
+.nm-af-rad { margin-top: 4px; }

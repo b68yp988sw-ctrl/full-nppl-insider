@@ -157,5 +157,68 @@ test('keyword search: drone matches unmanned/UAS text, crane and ID match, phras
   assert.equal(T.matchesKeyword(crane, fields, 'White Waltham'), false);
 });
 
+// Multi-airfield / whole-UK helpers
+const BOOKER = { icao: 'EGTB', name: 'Wycombe Air Park (Booker)', lat: 51.61167, lon: -0.80833 };
+const SHOREHAM = { icao: 'EGKA', name: 'Shoreham (Brighton City)', lat: 50.836, lon: -0.294 };
+const EDINBURGH = { icao: 'EGPH', name: 'Edinburgh', lat: 55.952, lon: -3.36 };
+const nearBooker = { id: 'L1/26', title: 'Aerodrome limited', text: 'AD LIMITED', location: 'EGLM', locations: ['EGLM'], category: 'aerodrome', qCode: 'QFALT', lat: 51.50056, lon: -0.77472, radiusNm: 5, validFrom: '2020-01-01T00:00:00Z', validToPerm: true };
+const nearEdin = { id: 'H2/26', title: 'Aerodrome limited', text: 'AD LIMITED', location: 'EGPH', locations: ['EGPH'], category: 'aerodrome', qCode: 'QFALT', lat: 55.952, lon: -3.36, radiusNm: 5, validFrom: '2020-01-01T00:00:00Z', validToPerm: true };
+const farWide = { id: 'B3/26', title: 'Navigation warning', text: 'FIR WIDE', location: 'EGTT', locations: ['EGTT'], category: 'warning', qCode: 'QWELW', lat: 54.0, lon: -2.0, radiusNm: 999, validFrom: '2020-01-01T00:00:00Z', validToPerm: true };
+const fields = { byIcao: new Map(), list: [] };
+const mini = { notams: [nearBooker, nearEdin, farWide] };
+const now = Date.parse('2026-12-01T13:00:00Z');
+const runFilter = (airfields, radiusNm) => T.filtered({ data: mini, airfields, radiusNm, when: 'now', cat: 'all', keyword: '', now, fields });
+
+test('whole-UK default includes England, Scotland and wide-area notices', () => {
+  assert.equal(T.isAllUkView([], null), true);
+  assert.equal(T.isAllUkView([BOOKER], null), true);
+  assert.equal(T.isAllUkView([BOOKER], 25), false);
+  assert.equal(T.isAllUkView([], 25), true); // no airfields yet — stay on Whole UK
+  const rows = runFilter([], null);
+  assert.equal(rows.map(r => r.n.id).sort().join(','), 'B3/26,H2/26,L1/26');
+  assert.equal(T.shouldPlotCircle(rows.find(r => r.n.id === 'B3/26')), false);
+  assert.equal(T.shouldPlotCircle(rows.find(r => r.n.id === 'L1/26')), true);
+  assert.equal(T.shouldPlotCircle(rows.find(r => r.n.id === 'H2/26')), true);
+});
+
+test('adding and removing airfields, no duplicates, remembered in storage', () => {
+  let list = [];
+  list = T.addAirfield(list, BOOKER);
+  list = T.addAirfield(list, BOOKER);
+  assert.equal(list.length, 1);
+  list = T.addAirfield(list, SHOREHAM);
+  assert.equal(list.map(a => a.icao).join(','), 'EGTB,EGKA');
+  list = T.removeAirfield(list, 'EGTB');
+  assert.equal(list.map(a => a.icao).join(','), 'EGKA');
+  const store = (() => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
+  // wxAirfieldList is empty in this vm, so readSaved cannot resolve codes unless we seed WX_AIRFIELDS
+  T.writeSavedAirfields([BOOKER, EDINBURGH], store);
+  assert.equal(store.getItem(T.AF_KEY), JSON.stringify(['EGTB', 'EGPH']));
+  T.writeSavedAirfields([], store);
+  assert.equal(store.getItem(T.AF_KEY), null);
+});
+
+test('nearby filter of several airfields keeps notices beside any of them, not just Booker', () => {
+  const onlyBooker = runFilter([BOOKER], 25).map(r => r.n.id);
+  assert.ok(onlyBooker.includes('L1/26'));
+  assert.ok(!onlyBooker.includes('H2/26'));
+  assert.ok(!onlyBooker.includes('B3/26'), 'wide-area FIR notices stay off the nearby map');
+  const both = runFilter([BOOKER, EDINBURGH], 25).map(r => r.n.id);
+  assert.ok(both.includes('L1/26') && both.includes('H2/26'));
+  assert.ok(!both.includes('B3/26'));
+  const named = { ...farWide, locations: ['EGTB', 'EGTT'] };
+  const rows = T.filtered({ data: { notams: [named] }, airfields: [BOOKER], radiusNm: 25, when: 'now', cat: 'all', keyword: '', now, fields });
+  assert.equal(rows.length, 1);
+  assert.equal(T.shouldPlotCircle(rows[0]), false);
+});
+
+test('live bulletin has plottable notices in Scotland and Northern Ireland, not only London', () => {
+  const plot = live.notams.filter(n => n.lat != null && (n.radiusNm || 0) < 100);
+  assert.ok(plot.some(n => n.lat >= 55.5), 'expected at least one Scottish-latitude notice');
+  assert.ok(plot.some(n => n.lon <= -5.5 && n.lat >= 53.8), 'expected at least one Northern Ireland-area notice');
+  assert.ok(plot.some(n => n.lat <= 51.2 && n.lon <= -3.5), 'expected at least one south-west / Wales or Cornwall-area notice');
+  assert.ok(plot.length > 200, 'expected hundreds of UK-wide plottable circles, got ' + plot.length);
+});
+
 console.log(pass + ' tests passed');
 

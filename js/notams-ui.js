@@ -1,7 +1,7 @@
-/* Live NOTAMs page (v44, 1 Dec 2026).
+/* Live NOTAMs page (v47, 1 Dec 2026).
  * Data: data/uk-notams.json, built from the official UK National Air Traffic Services (NATS)
  * public Pre-flight Information Bulletin (PIB) by server/fetch-notams.mjs (updated about once an hour).
- * Map: Leaflet 1.9.4 (bundled), Esri dark grey canvas — the same base as Live weather.
+ * Map: Leaflet 1.9.4 (bundled). Opens on the whole United Kingdom; you can pin your own airfields.
  * Positions for the airfield search: official UK AIP aerodrome reference points in AIRFIELD_DETAIL
  * where the app has them; otherwise OurAirports (public domain) in data/uk-aerodrome-coords.js.
  * Not for navigation. Confirm official Notices to Airmen (NOTAMs) on NATS AIS or SkyDemon before flight. */
@@ -9,8 +9,9 @@
   'use strict';
 
   const BOOKER = { id: 'egtb', icao: 'EGTB', name: 'Wycombe Air Park (Booker)', lat: 51.61167, lon: -0.80833 };
-  const UK_FIT = [[49.8, -8.6], [60.9, 1.9]];
+  const UK_FIT = [[49.1, -8.7], [61.0, 2.5]];
   const WIDE_NM = 100;
+  const AF_KEY = 'nppl_nm_airfields';
   const FIR_NAME = { EGTT: 'London Flight Information Region (EGTT)', EGPX: 'Scottish Flight Information Region (EGPX)', EGGX: 'Shanwick Oceanic Flight Information Region (EGGX)', EGXX: 'United Kingdom (more than one flight information region)' };
   const CAT_LABEL = { danger: 'Danger area', restricted: 'Restricted area', warning: 'Warning', obstacle: 'Obstacle', aerodrome: 'Aerodrome', airspace: 'Airspace', other: 'Other' };
   const CAT_FILTER = {
@@ -218,6 +219,24 @@
         <button type="button" class="nm-base on" data-nm-base="map" aria-pressed="true">Map</button>
         <button type="button" class="nm-base" data-nm-base="sat" aria-pressed="false">Satellite</button>
       </div>
+      <section class="nm-card nm-airfields" aria-label="Your airfields">
+        <p class="nm-search-lab">Your airfields</p>
+        <p class="nm-af-help">Type an airfield to pin it on the map. Add as many as you like — for example your departure, destination and an alternate.</p>
+        <div class="nm-af-chips" id="nm-af-chips"></div>
+        <div class="nm-search nm-af-search" id="nm-af-search">
+          <label class="nm-search-lab" for="nm-q" id="nm-q-lab">Type your airfield</label>
+          <input type="search" id="nm-q" class="nm-q" placeholder="e.g. Booker or EGTB" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="nm-suggest">
+          <div id="nm-suggest" class="nm-suggest" hidden role="listbox"></div>
+        </div>
+        <button type="button" class="nm-af-add" id="nm-af-add">+ Add another airfield</button>
+        <button type="button" class="nm-af-clear" id="nm-af-clear" hidden>Clear all · Whole UK</button>
+        <div class="nm-row nm-af-rad" role="group" aria-label="Area">
+          <button type="button" class="nm-chip on" data-nm-rad="all" aria-pressed="true">Whole UK</button>
+          <button type="button" class="nm-chip" data-nm-rad="25" aria-pressed="false" aria-label="25 nautical miles of your airfields">25 NM</button>
+          <button type="button" class="nm-chip" data-nm-rad="50" aria-pressed="false" aria-label="50 nautical miles of your airfields">50 NM</button>
+        </div>
+        <p class="nm-af-hint" id="nm-af-hint" hidden>Add an airfield first to show only notices within 25 or 50 nautical miles (NM) of your airfields. Until then the map stays on the whole United Kingdom.</p>
+      </section>
       <p class="nm-legend" id="nm-legend"><span><i class="nm-sw nm-sw-red"></i> Restricted, danger, prohibited or closed</span><span><i class="nm-sw nm-sw-amber"></i> Navigation warnings, displays and drones</span><span><i class="nm-sw nm-sw-info"></i> Obstacles and other notices</span></p>
       <div class="nm-search nm-kw-wrap">
         <label class="nm-search-lab" for="nm-kw">Search NOTAMs</label>
@@ -229,17 +248,6 @@
         <p class="nm-updated" id="nm-updated">Loading the bulletin…</p>
       </div>
       <section class="nm-card nm-filters" aria-label="Filter NOTAMs">
-        <label class="nm-search-lab" for="nm-q">Airfield or location</label>
-        <div class="nm-search">
-          <input type="search" id="nm-q" class="nm-q" placeholder="Search an airfield or ICAO code" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="nm-suggest">
-          <div id="nm-suggest" class="nm-suggest" hidden role="listbox"></div>
-        </div>
-        <p class="nm-picked" id="nm-picked" hidden></p>
-        <div class="nm-row" role="group" aria-label="Distance in nautical miles (NM)">
-          <button type="button" class="nm-chip on" data-nm-rad="25" aria-pressed="true" aria-label="25 nautical miles">25 NM</button>
-          <button type="button" class="nm-chip" data-nm-rad="50" aria-pressed="false" aria-label="50 nautical miles">50 NM</button>
-          <button type="button" class="nm-chip" data-nm-rad="all" aria-pressed="false">All UK</button>
-        </div>
         <div class="nm-row" role="group" aria-label="When">
           <button type="button" class="nm-chip on" data-nm-when="now" aria-pressed="true">Active now</button>
           <button type="button" class="nm-chip" data-nm-when="today" aria-pressed="false">Today</button>
@@ -282,12 +290,110 @@
     return from <= winTo && to >= (when === 'today' ? mid : now);
   }
 
-  function annotate(n, origin) {
-    const out = { n, badge: badgeOf(n), dist: null, intersects: false, wide: (n.radiusNm || 0) >= WIDE_NM };
-    if (origin && origin.lat != null && n.lat != null && n.lon != null) {
-      out.dist = nmBetween(origin.lat, origin.lon, n.lat, n.lon);
+  function wxAirfieldList() {
+    if (typeof WxAirfield !== 'undefined' && Array.isArray(WxAirfield.list) && WxAirfield.list.length) return WxAirfield.list;
+    if (typeof WX_AIRFIELDS !== 'undefined' && Array.isArray(WX_AIRFIELDS)) {
+      return WX_AIRFIELDS.map(a => ({ icao: a[0], name: a[1], alt: a[2] || '', lat: a[3], lon: a[4] }));
+    }
+    return [];
+  }
+
+  function searchAirfields(q, already, n) {
+    const have = new Set((already || []).map(a => a.icao));
+    const limit = n || 8;
+    if (typeof WxAirfield !== 'undefined' && typeof WxAirfield.search === 'function') {
+      return WxAirfield.search(q, limit + have.size).filter(a => a && a.icao && !have.has(a.icao)).slice(0, limit);
+    }
+    const t = String(q || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!t) return [];
+    const out = [];
+    for (const a of wxAirfieldList()) {
+      if (!a || have.has(a.icao)) continue;
+      const ic = String(a.icao || '').toLowerCase();
+      const nm = String(a.name || '').toLowerCase();
+      const al = String(a.alt || '').toLowerCase();
+      let s = null;
+      if (ic === t) s = 0;
+      else if (ic.startsWith(t)) s = 1;
+      else if (nm.startsWith(t) || al.startsWith(t)) s = 2;
+      else if (nm.includes(t) || al.includes(t) || ic.includes(t)) s = 4;
+      if (s != null) out.push({ a, s });
+    }
+    out.sort((x, y) => x.s - y.s || String(x.a.name).localeCompare(y.a.name));
+    return out.slice(0, limit).map(x => x.a);
+  }
+
+  function addAirfield(list, af) {
+    const next = (list || []).slice();
+    if (!af || !af.icao) return next;
+    if (next.some(a => a.icao === af.icao)) return next;
+    next.push({ icao: af.icao, name: af.name || af.icao, alt: af.alt || '', lat: af.lat, lon: af.lon });
+    return next;
+  }
+
+  function removeAirfield(list, icao) {
+    const code = String(icao || '').toUpperCase();
+    return (list || []).filter(a => a.icao !== code);
+  }
+
+  function readSavedAirfields(store) {
+    const list = wxAirfieldList();
+    const by = new Map(list.map(a => [a.icao, a]));
+    try {
+      const raw = (store || (typeof localStorage !== 'undefined' ? localStorage : null));
+      if (!raw || typeof raw.getItem !== 'function') return [];
+      const codes = JSON.parse(raw.getItem(AF_KEY) || '[]');
+      if (!Array.isArray(codes)) return [];
+      return codes.map(c => by.get(String(c).toUpperCase())).filter(Boolean);
+    } catch (_) { return []; }
+  }
+
+  function writeSavedAirfields(airfields, store) {
+    try {
+      const raw = (store || (typeof localStorage !== 'undefined' ? localStorage : null));
+      if (!raw) return;
+      const codes = (airfields || []).map(a => a.icao).filter(Boolean);
+      if (!codes.length) raw.removeItem(AF_KEY);
+      else raw.setItem(AF_KEY, JSON.stringify(codes));
+    } catch (_) {}
+  }
+
+  function isAllUkView(airfields, radiusNm) {
+    return radiusNm == null || !(airfields && airfields.length);
+  }
+
+  function shouldPlotCircle(row) {
+    return !!(row && row.n && row.n.lat != null && row.n.lon != null && !row.wide);
+  }
+
+  function annotate(n, airfields, radiusNm) {
+    const out = { n, badge: badgeOf(n), dist: null, nearest: null, intersects: false, wide: (n.radiusNm || 0) >= WIDE_NM };
+    const list = airfields || [];
+    if (!list.length || n.lat == null || n.lon == null) {
+      // Still flag an ICAO match so a wide notice that names a pinned airfield can appear in a nearby filter.
+      if (list.length) {
+        const hit = list.find(af => af.icao && (n.locations || []).includes(af.icao));
+        if (hit) { out.nearest = hit; out.intersects = true; }
+      }
+      return out;
+    }
+    let best = null;
+    let anyHit = false;
+    for (const af of list) {
+      const icaoHit = !!(af.icao && (n.locations || []).includes(af.icao));
+      if (icaoHit) anyHit = true;
+      if (af.lat == null || af.lon == null) continue;
+      const dist = nmBetween(af.lat, af.lon, n.lat, n.lon);
       const rad = out.wide ? 0 : (n.radiusNm || 0);
-      out.intersects = (out.dist - rad) <= (origin.radiusNm || 0);
+      const intersects = (dist - rad) <= (radiusNm || 0);
+      if (!best || dist < best.dist) best = { af, dist, intersects, icaoHit };
+    }
+    if (best) {
+      out.dist = best.dist;
+      out.nearest = best.af;
+      out.intersects = best.intersects || anyHit;
+    } else if (anyHit) {
+      out.intersects = true;
     }
     return out;
   }
@@ -323,23 +429,23 @@
   }
 
   function filtered(S) {
-
-    const { data, origin, when, cat, now } = S;
+    const { data, when, cat, now } = S;
+    const airfields = S.airfields || [];
+    const radiusNm = S.radiusNm;
     const allow = CAT_FILTER[cat] || null;
-    const allUK = !origin || origin.radiusNm == null;
+    const allUK = isAllUkView(airfields, radiusNm);
     const list = [];
+    if (!data || !data.notams) return list;
     for (const n of data.notams) {
       if (allow && !allow.has(n.category)) continue;
       if (!overlapsWindow(n, when, now)) continue;
       if (!matchesKeyword(n, S.fields, S.keyword)) continue;
-      const row = annotate(n, allUK ? null : origin);
+      const row = annotate(n, airfields, radiusNm);
       if (!allUK) {
-        const icaoHit = origin.icao && (n.locations || []).includes(origin.icao);
+        const icaoHit = airfields.some(af => af.icao && (n.locations || []).includes(af.icao));
         if (row.wide) {
-          if (!icaoHit) continue; // FIR-wide / overseas notices stay in All UK, unless they name this airfield
-        } else if (origin.lat != null) {
-          if (!row.intersects && !icaoHit) continue;
-        } else if (!icaoHit) continue;
+          if (!icaoHit) continue; // FIR-wide notices stay in Whole UK, unless they name a pinned airfield
+        } else if (!row.intersects && !icaoHit) continue;
       }
       list.push(row);
     }
@@ -358,7 +464,8 @@
   function cardHtml(row, origin, fields, selected) {
     const n = row.n;
     const loc = locationName(n, fields);
-    const dist = (row.dist != null && origin) ? `${row.dist < 10 ? row.dist.toFixed(1) : Math.round(row.dist)} nautical miles (NM) from ${esc(origin.name || origin.icao)}` : '';
+    const near = row.nearest || origin;
+    const dist = (row.dist != null && near) ? `${row.dist < 10 ? row.dist.toFixed(1) : Math.round(row.dist)} nautical miles (NM) from ${esc(near.name || near.icao)}` : '';
     const height = heightLine(n.lower, n.upper);
     const rad = (n.radiusNm && !row.wide) ? `Radius ${n.radiusNm} nautical miles (NM)` : (row.wide ? 'Wide-area notice (not drawn to scale on the map)' : '');
     return `<article class="nm-notam nm-notam-${row.badge}${selected ? ' on' : ''}" id="nm-card-${esc(n.id)}" data-nm-id="${esc(n.id)}">
@@ -383,9 +490,12 @@
     const rows = S.rows;
     const word = rows.length === 1 ? 'notice' : 'notices';
     let scope;
-    if (!S.origin || S.origin.radiusNm == null) scope = 'across the United Kingdom';
-    else if (S.origin.lat != null) scope = `within ${S.origin.radiusNm} nautical miles (NM) of ${S.origin.name} (${S.origin.icao || 'no ICAO code'})`;
-    else scope = `issued for ${S.origin.name} (${S.origin.icao || 'no ICAO code'}) — this place has no published position in the app, so a distance search is not available`;
+    if (isAllUkView(S.airfields, S.radiusNm)) scope = 'across the United Kingdom';
+    else {
+      const names = (S.airfields || []).map(a => a.icao ? `${a.name} (${a.icao})` : a.name);
+      const who = names.length === 1 ? names[0] : (names.length === 2 ? names.join(' or ') : 'any of your airfields');
+      scope = `within ${S.radiusNm} nautical miles (NM) of ${who}`;
+    }
     const whenTxt = S.when === 'now' ? 'active now' : S.when === 'today' ? 'active at some point today' : 'active in the next 7 days';
     const kw = (S.keyword || '').trim();
     const matchTxt = kw ? ` matching “${kw}”` : '';
@@ -407,7 +517,7 @@
     S.shapes = new Map();
     S.halos = new Map();
     const layer = S.layer = L.layerGroup().addTo(map);
-    const plot = S.rows.filter(r => r.n.lat != null && r.n.lon != null);
+    const plot = S.rows.filter(shouldPlotCircle);
     for (const row of plot) {
       const n = row.n;
       const col = colourOf(row.badge);
@@ -435,13 +545,16 @@
       S.shapes.set(n.id, shape);
       if (halo) S.halos.set(n.id, halo);
     }
-    if (S.origin && S.origin.lat != null) {
-      const pin = L.divIcon({ className: 'lw-pin nm-pin', html: `<span class="lw-pin-dot"></span><span class="lw-pin-t">${esc((S.origin.icao || S.origin.name || '').slice(0, 8))}</span>`, iconSize: [10, 10], iconAnchor: [5, 5] });
-      L.marker([S.origin.lat, S.origin.lon], { icon: pin, keyboard: false, interactive: false, zIndexOffset: 1000 }).addTo(layer);
-      if (S.origin.radiusNm) {
+    for (const af of (S.airfields || [])) {
+      if (af.lat == null || af.lon == null) continue;
+      const pin = L.divIcon({ className: 'lw-pin nm-pin', html: `<span class="lw-pin-dot"></span><span class="lw-pin-t">${esc((af.icao || af.name || '').slice(0, 8))}</span>`, iconSize: [10, 10], iconAnchor: [5, 5] });
+      const mk = L.marker([af.lat, af.lon], { icon: pin, keyboard: false, interactive: true, zIndexOffset: 1000 });
+      mk.on('click', () => zoomToAirfield(S, af));
+      mk.addTo(layer);
+      if (S.radiusNm) {
         // Dark + light dashed rings so the search radius stays visible on both Map and Satellite.
-        L.circle([S.origin.lat, S.origin.lon], { radius: S.origin.radiusNm * 1852, color: '#0f172a', weight: 3.2, dashArray: '6 5', fill: false, interactive: false, opacity: 0.7 }).addTo(layer);
-        L.circle([S.origin.lat, S.origin.lon], { radius: S.origin.radiusNm * 1852, color: '#f8fafc', weight: 1.6, dashArray: '6 5', fill: false, interactive: false, opacity: 0.95 }).addTo(layer);
+        L.circle([af.lat, af.lon], { radius: S.radiusNm * 1852, color: '#0f172a', weight: 3.2, dashArray: '6 5', fill: false, interactive: false, opacity: 0.7 }).addTo(layer);
+        L.circle([af.lat, af.lon], { radius: S.radiusNm * 1852, color: '#f8fafc', weight: 1.6, dashArray: '6 5', fill: false, interactive: false, opacity: 0.95 }).addTo(layer);
       }
     }
     raiseSelected(S);
@@ -493,11 +606,29 @@
   function fitMap(S) {
     const map = S.map;
     if (!map || !window.L) return;
-    if (S.origin && S.origin.lat != null && S.origin.radiusNm) {
-      const d = S.origin.radiusNm / 60; // 1 NM ≈ 1/60 degree of latitude
-      map.fitBounds([[S.origin.lat - d * 1.15, S.origin.lon - d * 1.6], [S.origin.lat + d * 1.15, S.origin.lon + d * 1.6]], { animate: false, padding: [20, 20] });
+    const airfields = (S.airfields || []).filter(a => a.lat != null && a.lon != null);
+    if (!isAllUkView(airfields, S.radiusNm) && airfields.length) {
+      const d = S.radiusNm / 60; // 1 NM ≈ 1/60 degree of latitude
+      const b = L.latLngBounds(airfields.map(a => [a.lat, a.lon]));
+      for (const a of airfields) {
+        b.extend([a.lat - d * 1.15, a.lon - d * 1.6]);
+        b.extend([a.lat + d * 1.15, a.lon + d * 1.6]);
+      }
+      map.fitBounds(b, { animate: false, padding: [20, 20], maxZoom: 11 });
     } else {
-      map.fitBounds(UK_FIT, { animate: false, padding: [10, 10] });
+      map.fitBounds(UK_FIT, { animate: false, padding: [8, 8] });
+    }
+  }
+
+  function zoomToAirfield(S, af) {
+    if (!S.map || !af || af.lat == null) return;
+    const wrap = document.getElementById('nm-mapwrap');
+    if (wrap) wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (S.radiusNm) {
+      const d = S.radiusNm / 60;
+      S.map.fitBounds([[af.lat - d * 1.15, af.lon - d * 1.6], [af.lat + d * 1.15, af.lon + d * 1.6]], { animate: true, padding: [20, 20], maxZoom: 11 });
+    } else {
+      S.map.setView([af.lat, af.lon], 10, { animate: true });
     }
   }
 
@@ -586,51 +717,112 @@
     else if ((S.keyword || '').trim()) fitToRows(S);
   }
 
-  function paintPicked(S) {
-    const el = document.getElementById('nm-picked');
+  function paintAirfields(S) {
+    const chips = document.getElementById('nm-af-chips');
+    const clear = document.getElementById('nm-af-clear');
+    const addBtn = document.getElementById('nm-af-add');
+    const lab = document.getElementById('nm-q-lab');
     const q = document.getElementById('nm-q');
-    if (!el || !S.origin) return;
-    const o = S.origin;
-    el.textContent = o.icao ? `${o.name} (${o.icao})` : o.name;
-    if (q && document.activeElement !== q) q.value = o.icao ? `${o.name} (${o.icao})` : o.name;
+    const hint = document.getElementById('nm-af-hint');
+    const list = S.airfields || [];
+    if (chips) {
+      chips.innerHTML = list.map(a => {
+        const label = `${a.name} · ${a.icao}`;
+        return `<div class="nm-af-chip">
+          <button type="button" class="nm-af-chip-go" data-nm-zoom="${esc(a.icao)}">${esc(label)}</button>
+          <button type="button" class="nm-af-x" data-nm-remove="${esc(a.icao)}" aria-label="Remove ${esc(a.name)}">×</button>
+        </div>`;
+      }).join('');
+      chips.querySelectorAll('[data-nm-zoom]').forEach(btn => btn.addEventListener('click', () => {
+        const af = list.find(a => a.icao === btn.getAttribute('data-nm-zoom'));
+        if (af) zoomToAirfield(S, af);
+      }));
+      chips.querySelectorAll('[data-nm-remove]').forEach(btn => btn.addEventListener('click', ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dropAirfield(S, btn.getAttribute('data-nm-remove'));
+      }));
+    }
+    if (clear) clear.hidden = !list.length;
+    if (addBtn) addBtn.hidden = false;
+    if (lab) lab.textContent = list.length ? 'Add another airfield' : 'Type your airfield';
+    if (q) {
+      q.placeholder = list.length ? 'e.g. Shoreham or EGKA' : 'e.g. Booker or EGTB';
+      if (document.activeElement !== q) q.value = '';
+    }
+    if (hint) hint.hidden = !(S.radiusNm != null && !list.length);
+    document.querySelectorAll('[data-nm-rad]').forEach(b => {
+      const v = b.getAttribute('data-nm-rad');
+      const on = (S.radiusNm == null && v === 'all') || (String(S.radiusNm) === v);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   }
 
   function showSuggest(S, text) {
     const box = document.getElementById('nm-suggest');
     if (!box) return;
-    const q = String(text || '').trim().toLowerCase();
+    const q = String(text || '').trim();
     if (!q) { box.hidden = true; box.innerHTML = ''; return; }
-    const hits = S.fields.list.filter(a => {
-      return a.name.toLowerCase().includes(q) || (a.icao && a.icao.toLowerCase().includes(q));
-    }).slice(0, 12);
+    const hits = searchAirfields(q, S.airfields, 10);
     if (!hits.length) { box.hidden = true; box.innerHTML = ''; return; }
     box.hidden = false;
-    box.innerHTML = hits.map(a => `<button type="button" class="nm-sug" role="option" data-nm-icao="${esc(a.icao)}" data-nm-id="${esc(a.id)}">${esc(a.name)}${a.icao ? ` <span>(${esc(a.icao)})</span>` : ''}</button>`).join('');
+    box.innerHTML = hits.map(a => `<button type="button" class="nm-sug" role="option" data-nm-icao="${esc(a.icao)}">${esc(a.name)}${a.icao ? ` <span>(${esc(a.icao)})</span>` : ''}</button>`).join('');
     box.querySelectorAll('.nm-sug').forEach(btn => btn.addEventListener('click', () => {
-      const icao = btn.getAttribute('data-nm-icao');
-      const af = S.fields.byIcao.get((icao || '').toUpperCase()) || S.fields.list.find(x => x.id === btn.getAttribute('data-nm-id'));
+      const icao = (btn.getAttribute('data-nm-icao') || '').toUpperCase();
+      const af = searchAirfields(icao, [], 12).find(x => x.icao === icao)
+        || wxAirfieldList().find(x => x.icao === icao)
+        || (S.fields && S.fields.byIcao && S.fields.byIcao.get(icao));
       if (af) pickAirfield(S, af);
     }));
   }
 
   function pickAirfield(S, af) {
-    const radiusNm = S.origin && S.origin.radiusNm != null ? S.origin.radiusNm : 25;
-    S.origin = { ...af, radiusNm };
+    S.airfields = addAirfield(S.airfields, af);
+    writeSavedAirfields(S.airfields);
     S.selected = null;
-    paintPicked(S);
+    paintAirfields(S);
     const box = document.getElementById('nm-suggest');
     if (box) { box.hidden = true; box.innerHTML = ''; }
+    const q = document.getElementById('nm-q');
+    if (q) q.value = '';
+    // Adding a pin on Whole UK keeps the UK view so every notice stays in sight; nearby filters refit around the pins.
+    refresh(S, { refit: !isAllUkView(S.airfields, S.radiusNm) });
+    if (isAllUkView(S.airfields, S.radiusNm) && S.map) plotMap(S);
+  }
+
+  function dropAirfield(S, icao) {
+    S.airfields = removeAirfield(S.airfields, icao);
+    writeSavedAirfields(S.airfields);
+    S.selected = null;
+    paintAirfields(S);
+    refresh(S, { refit: true });
+  }
+
+  function clearAirfields(S) {
+    S.airfields = [];
+    S.radiusNm = null;
+    writeSavedAirfields([]);
+    S.selected = null;
+    paintAirfields(S);
     refresh(S, { refit: true });
   }
 
   function bindFilters(S) {
     document.querySelectorAll('[data-nm-rad]').forEach(btn => btn.addEventListener('click', () => {
-      document.querySelectorAll('[data-nm-rad]').forEach(b => { b.classList.toggle('on', b === btn); b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
       const v = btn.getAttribute('data-nm-rad');
-      S.origin = { ...(S.origin || BOOKER), radiusNm: v === 'all' ? null : Number(v) };
+      S.radiusNm = v === 'all' ? null : Number(v);
       S.selected = null;
+      paintAirfields(S);
       refresh(S, { refit: true });
     }));
+    const addBtn = document.getElementById('nm-af-add');
+    if (addBtn) addBtn.addEventListener('click', () => {
+      const q = document.getElementById('nm-q');
+      if (q) { q.focus(); q.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    });
+    const clearBtn = document.getElementById('nm-af-clear');
+    if (clearBtn) clearBtn.addEventListener('click', () => clearAirfields(S));
     document.querySelectorAll('[data-nm-when]').forEach(btn => btn.addEventListener('click', () => {
       document.querySelectorAll('[data-nm-when]').forEach(b => { b.classList.toggle('on', b === btn); b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
       S.when = btn.getAttribute('data-nm-when');
@@ -720,18 +912,19 @@
     const root = document.querySelector('.nm');
     if (!root) return;
     const S = state = {
-      origin: { ...BOOKER, radiusNm: 25 },
+      airfields: readSavedAirfields(),
+      radiusNm: null,
       when: 'now', cat: 'all', keyword: '', selected: null, base: 'map', data: null, fields: airfieldIndex(null),
       map: null, layer: null, shapes: new Map(), halos: new Map(), rows: [], now: Date.now(), abort: new AbortController(),
       tiles: null
     };
-    paintPicked(S);
+    paintAirfields(S);
     bindFilters(S);
     const msg = document.getElementById('nm-mapmsg');
     try {
       await loadLeaflet();
-      const map = S.map = L.map('nm-map', { zoomControl: true, attributionControl: true, minZoom: 5, maxZoom: 18, zoomSnap: 0.25 })
-        .setView([BOOKER.lat, BOOKER.lon], 9);
+      const map = S.map = L.map('nm-map', { preferCanvas: true, zoomControl: true, attributionControl: true, minZoom: 5, maxZoom: 18, zoomSnap: 0.25 })
+        .fitBounds(UK_FIT, { animate: false, padding: [8, 8] });
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
       if (!map.getPane('nm-labels')) {
         map.createPane('nm-labels');
@@ -797,5 +990,5 @@
     try { if (S.map) { S.map.remove(); } } catch (_) {}
   }
 
-  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, overlapsWindow, nmBetween, matchesKeyword, parseUsed: true } };
+  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, overlapsWindow, nmBetween, matchesKeyword, addAirfield, removeAirfield, readSavedAirfields, writeSavedAirfields, isAllUkView, shouldPlotCircle, annotate, filtered, searchAirfields, AF_KEY, UK_FIT, WIDE_NM, parseUsed: true } };
 })();
