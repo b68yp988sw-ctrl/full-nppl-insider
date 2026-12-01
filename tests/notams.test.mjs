@@ -141,4 +141,21 @@ test('distance Booker to White Waltham is about 7 NM', () => {
   assert.ok(d > 6 && d < 8, d);
 });
 
+
+test('keyword search: drone matches unmanned/UAS text, crane and ID match, phrase matches airfield', () => {
+  const fields = { byIcao: new Map([['EGLM', { name: 'White Waltham', icao: 'EGLM' }], ['EGTB', { name: 'Wycombe Air Park (Booker)', icao: 'EGTB' }]]), list: [] };
+  const drone = { id: 'H7373/26', title: 'Unmanned aircraft', text: 'UAS OPR WI 1NM RADIUS', location: 'EGTT', locations: ['EGTT'], category: 'warning', qCode: 'QWULW' };
+  const crane = { id: 'N827/26', title: 'Obstacle erected', text: 'MOBILE CRAWLER CRANE OPR WI 0.1 NM', location: 'EGTT', locations: ['EGTT'], category: 'obstacle', qCode: 'QOBCE' };
+  const ww = { id: 'L5937/26', title: 'Aerodrome limited', text: 'AD CLSD TO VISITING FIXED-WING ACFT', location: 'EGLM', locations: ['EGLM'], category: 'aerodrome', qCode: 'QFALT' };
+  assert.equal(T.matchesKeyword(drone, fields, ''), true);
+  assert.equal(T.matchesKeyword(drone, fields, 'drone'), true);
+  assert.equal(T.matchesKeyword(crane, fields, 'drone'), false);
+  assert.equal(T.matchesKeyword(crane, fields, 'crane'), true);
+  assert.equal(T.matchesKeyword(ww, fields, 'L5937'), true);
+  assert.equal(T.matchesKeyword(ww, fields, 'White Waltham'), true);
+  assert.equal(T.matchesKeyword(ww, fields, 'closed'), true);
+  assert.equal(T.matchesKeyword(crane, fields, 'White Waltham'), false);
+});
+
 console.log(pass + ' tests passed');
+
