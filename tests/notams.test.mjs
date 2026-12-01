@@ -257,5 +257,46 @@ test('styleFor: selected circle is solid, stronger, and dims the others', () => 
   assert.ok(oth.style.fillOpacity < sel.style.fillOpacity);
 });
 
+test('selectedPanelHtml: heading, close, id, title, location, times, limits and raw text', () => {
+  const n = {
+    id: 'L5937/26',
+    title: 'Aerodrome limited',
+    text: 'AD CLSD TO VISITING FIXED-WING ACFT. CHECK WITH THE AIRFIELD.',
+    location: 'EGLM',
+    locations: ['EGLM'],
+    category: 'aerodrome',
+    qCode: 'QFALT',
+    validFrom: '2026-12-01T00:01:00Z',
+    validTo: '2026-12-31T23:59:00Z',
+    lower: 'SFC',
+    upper: '1500FT AMSL',
+    radiusNm: 5,
+    lat: 51.50056,
+    lon: -0.77472
+  };
+  const fields = { byIcao: new Map([['EGLM', { name: 'White Waltham', icao: 'EGLM' }]]), list: [] };
+  const html = T.selectedPanelHtml({ n, badge: 'red', wide: false, dist: null, nearest: null }, fields);
+  assert.match(html, /Selected notice/);
+  assert.match(html, /id="nm-selected-close"/);
+  assert.match(html, /aria-label="Close selected notice"/);
+  assert.match(html, /L5937\/26/);
+  assert.match(html, /Aerodrome limited/);
+  assert.match(html, /White Waltham/);
+  assert.match(html, /AD CLSD TO VISITING FIXED-WING ACFT/);
+  assert.match(html, /Surface to 1,500 feet above mean sea level \(AMSL\)/);
+  assert.match(html, /Radius 5 nautical miles \(NM\)/);
+  assert.match(html, /UK time/);
+});
+
+test('shouldShowBackToMap: hidden at the top, shown after scrolling past the map', () => {
+  assert.equal(T.shouldShowBackToMap(400), false);
+  assert.equal(T.shouldShowBackToMap(200), false);
+  assert.equal(T.shouldShowBackToMap(90), false);
+  assert.equal(T.shouldShowBackToMap(89), true);
+  assert.equal(T.shouldShowBackToMap(-40), true);
+  assert.equal(T.shouldShowBackToMap(120, 200), true);
+  assert.equal(T.shouldShowBackToMap(200, 200), false);
+});
+
 console.log(pass + ' tests passed');
 

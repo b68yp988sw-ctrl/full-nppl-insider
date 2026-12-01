@@ -3342,3 +3342,68 @@ body[data-layout="A"][data-route="home"] #app::after { display: none !important;
 .nm-af-hint { margin: 0 0 4px; font-size: 13.5px; color: #fde68a; line-height: 1.35; font-weight: 650; }
 .nm-af-search { margin-bottom: 8px; }
 .nm-af-rad { margin-top: 4px; }
+
+/* v49: selected notice under the map, and floating Back to map */
+#nm-mapwrap { scroll-margin-top: calc(var(--stack-h) + 8px); }
+.nm-mapwrap.nm-has-sel { height: 248px; }
+
+.nm-selected[hidden] { display: none !important; }
+.nm-selected { margin: 8px 0 2px; }
+.nm-selected-card {
+  margin: 0;
+  border: 1.5px solid rgba(252, 165, 165, .7);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .35);
+  background: #14111f;
+  max-height: 286px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.nm-selected-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.nm-selected-h .nm-search-lab { margin: 0; color: #fecaca; }
+.nm-selected-x {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #fecaca;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.nm-selected-x:active { background: rgba(255, 255, 255, .08); }
+.nm-selected-body {
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.nm-back-map {
+  position: fixed;
+  right: max(14px, calc((100vw - 480px) / 2 + 14px));
+  bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(252, 165, 165, .65);
+  background: #0f172a;
+  color: #fff;
+  font: 800 14.5px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+  cursor: pointer;
+}
+.nm-back-map:active { filter: brightness(1.15); }
+.nm-back-map[hidden] { display: none !important; }

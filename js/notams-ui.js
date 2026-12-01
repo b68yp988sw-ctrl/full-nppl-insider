@@ -1,4 +1,4 @@
-/* Live NOTAMs page (v48, 1 Dec 2026).
+/* Live NOTAMs page (v49, 1 Dec 2026).
  * Data: data/uk-notams.json, built from the official UK National Air Traffic Services (NATS)
  * public Pre-flight Information Bulletin (PIB) by server/fetch-notams.mjs (updated about once an hour).
  * Map: Leaflet 1.9.4 (bundled). Opens on the whole United Kingdom; you can pin your own airfields.
@@ -284,6 +284,7 @@
         <button type="button" class="nm-base on" data-nm-base="map" aria-pressed="true">Map</button>
         <button type="button" class="nm-base" data-nm-base="sat" aria-pressed="false">Satellite</button>
       </div>
+      <section class="nm-selected" id="nm-selected" hidden aria-live="polite"></section>
       <section class="nm-card nm-airfields" aria-label="Your airfields">
         <p class="nm-search-lab">Your airfields</p>
         <p class="nm-af-help">Type an airfield to pin it on the map. Add as many as you like — for example your departure, destination and an alternate.</p>
@@ -328,6 +329,7 @@
       </section>
       <p class="nm-count" id="nm-count"></p>
       <div id="nm-list" class="nm-list"></div>
+      <button type="button" class="nm-back-map" id="nm-back-map" hidden>↑ Back to map</button>
       <p class="lw-attr">Notices to Airmen (NOTAMs): UK National Air Traffic Services (NATS) public Pre-flight Information Bulletin (PIB), © NATS. Map: Leaflet · Map view © OpenStreetMap contributors. Satellite view: imagery © Esri, Maxar, Earthstar Geographics and the GIS user community; place names © Esri. Airfield positions for the distance search: UK Aeronautical Information Publication (AIP) aerodrome reference points where the app already has them; otherwise OurAirports (public domain). Not for navigation.</p>
     </div>`;
   }
@@ -548,6 +550,39 @@
     </article>`;
   }
 
+  function selectedPanelHtml(row, fields) {
+    const n = row.n;
+    const loc = locationName(n, fields);
+    const near = row.nearest;
+    const dist = (row.dist != null && near) ? `${row.dist < 10 ? row.dist.toFixed(1) : Math.round(row.dist)} nautical miles (NM) from ${near.name || near.icao}` : '';
+    const height = heightLine(n.lower, n.upper);
+    const rad = (n.radiusNm && !row.wide) ? `Radius ${n.radiusNm} nautical miles (NM)` : (row.wide ? 'Wide-area notice (not drawn to scale on the map)' : '');
+    return `<article class="nm-notam nm-notam-${row.badge} on nm-selected-card" data-nm-id="${esc(n.id)}">
+      <header class="nm-selected-h">
+        <p class="nm-search-lab">Selected notice</p>
+        <button type="button" class="nm-selected-x" id="nm-selected-close" aria-label="Close selected notice">×</button>
+      </header>
+      <div class="nm-selected-body">
+        <header class="nm-notam-h">
+          <span class="nm-badge nm-badge-${row.badge}">${esc(badgeLabel(n))}</span>
+          <span class="nm-id">${esc(n.id)}</span>
+        </header>
+        <h3 class="nm-notam-t">${esc(n.title)}</h3>
+        <p class="nm-meta">${esc(loc)}${dist ? ' · ' + dist : ''}</p>
+        <p class="nm-meta">${esc(validityLine(n))}</p>
+        ${height ? `<p class="nm-meta">${esc(height)}</p>` : ''}
+        ${rad ? `<p class="nm-meta">${esc(rad)}</p>` : ''}
+        ${n.schedule ? `<p class="nm-meta">Published schedule (times in Coordinated Universal Time (UTC)): ${esc(n.schedule)}</p>` : ''}
+        <pre class="nm-text">${esc(n.text)}</pre>
+      </div>
+    </article>`;
+  }
+
+  function shouldShowBackToMap(mapBottom, cutoff) {
+    const line = cutoff == null ? 90 : cutoff;
+    return mapBottom < line;
+  }
+
   function renderList(S) {
     const el = document.getElementById('nm-list');
     const count = document.getElementById('nm-count');
@@ -588,7 +623,7 @@
       shape = L.circleMarker([n.lat, n.lon], st);
       if (r != null) shape.setRadius(r);
     }
-    shape.bindPopup(popupHtml(n, row, S.fields), { maxWidth: 250, className: 'nm-popup', autoPanPaddingTopLeft: [36, 16], autoPanPaddingBottomRight: [16, 84] });
+    shape.bindPopup(popupHtml(n, row, S.fields), { maxWidth: 250, className: 'nm-popup', autoPan: false });
     shape.on('click', () => selectNotam(S, n.id, true));
     shape.addTo(layer);
     return shape;
@@ -746,11 +781,23 @@
     else if (radM >= 8 * 1852) maxZoom = 12;
     else if (radM >= 4 * 1852) maxZoom = 13;
     else if (radM >= 2 * 1852) maxZoom = 14;
+    const pad = { paddingTopLeft: [28, 16], paddingBottomRight: [16, 28], maxZoom, animate: true };
+    // Use the true geographic radius. At country zoom the shape may only be a
+    // dot, whose bounds would zoom in too far and hide the ring.
+    if (radM > 0 && typeof L !== 'undefined' && L.latLng) {
+      try {
+        const geo = L.latLng(n.lat, n.lon).toBounds(radM * 2);
+        if (geo && geo.isValid && geo.isValid()) {
+          S.map.fitBounds(geo, pad);
+          return;
+        }
+      } catch (_) {}
+    }
     const bounds = shape && shape.getBounds && shape.getBounds();
     if (bounds && bounds.isValid && bounds.isValid() && radM > 0) {
-      S.map.fitBounds(bounds, { paddingTopLeft: [40, 20], paddingBottomRight: [24, 84], maxZoom, animate: true });
+      S.map.fitBounds(bounds, pad);
     } else {
-      S.map.setView([n.lat, n.lon], Math.max(S.map.getZoom(), maxZoom), { animate: true });
+      S.map.setView([n.lat, n.lon], Math.min(Math.max(S.map.getZoom(), 11), maxZoom), { animate: true });
     }
   }
 
@@ -760,26 +807,66 @@
     raiseSelected(S);
   }
 
+  function scrollToMap(smooth) {
+    const wrap = document.getElementById('nm-mapwrap');
+    if (!wrap) return;
+    wrap.scrollIntoView({ behavior: smooth === false ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  function paintSelected(S) {
+    const box = document.getElementById('nm-selected');
+    const wrap = document.getElementById('nm-mapwrap');
+    if (!box) return;
+    const row = S.selected && (S.rows || []).find(r => r.n.id === S.selected);
+    if (!row) {
+      box.hidden = true;
+      box.innerHTML = '';
+      if (wrap) wrap.classList.remove('nm-has-sel');
+      if (S.map) setTimeout(() => { try { S.map.invalidateSize(); } catch (_) {} }, 50);
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = selectedPanelHtml(row, S.fields);
+    if (wrap) wrap.classList.add('nm-has-sel');
+    const x = document.getElementById('nm-selected-close');
+    if (x) x.addEventListener('click', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      clearSelected(S);
+    });
+    if (S.map) setTimeout(() => { try { S.map.invalidateSize(); } catch (_) {} }, 50);
+  }
+
+  function clearSelected(S) {
+    S.selected = null;
+    document.querySelectorAll('#nm-list .nm-notam').forEach(el => el.classList.remove('on'));
+    if (S.map && S.map.closePopup) S.map.closePopup();
+    paintSelected(S);
+    plotMap(S);
+  }
+
   function selectNotam(S, id, fromMap) {
     S.selected = id;
-    document.querySelectorAll('.nm-notam').forEach(el => el.classList.toggle('on', el.getAttribute('data-nm-id') === id));
+    document.querySelectorAll('#nm-list .nm-notam').forEach(el => el.classList.toggle('on', el.getAttribute('data-nm-id') === id));
     plotMap(S);
+    paintSelected(S);
     const row = (S.rows || []).find(r => r.n.id === id);
     const n = row && row.n;
-    const shape = S.shapes && S.shapes.get(id);
-    raiseSelected(S);
-    zoomToNotam(S, n, shape);
-    const open = () => showSelectedPopup(S);
-    if (shape) {
-      if (fromMap) setTimeout(open, 50);
-      else S.map.once('moveend', open), setTimeout(open, 450);
-    }
-    const card = document.getElementById('nm-card-' + id);
-    if (fromMap && card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
-    if (!fromMap) {
-      const wrap = document.getElementById('nm-mapwrap');
-      if (wrap) wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    // Wait for the map to shrink around the selected card, then fit the notice in the new size.
+    setTimeout(() => {
+      if (state !== S || S.selected !== id) return;
+      try { if (S.map) S.map.invalidateSize(); } catch (_) {}
+      const shape = S.shapes && S.shapes.get(id);
+      raiseSelected(S);
+      zoomToNotam(S, n, shape);
+      const open = () => showSelectedPopup(S);
+      if (shape) {
+        if (fromMap) setTimeout(open, 50);
+        else S.map.once('moveend', open), setTimeout(open, 450);
+      }
+    }, 80);
+    // Always keep the map and the selected-notice card in view — never jump down the long list.
+    setTimeout(() => scrollToMap(true), 80);
   }
 
   function setUpdated(data) {
@@ -817,7 +904,9 @@
   function refresh(S, { refit } = {}) {
     S.now = Date.now();
     S.rows = S.data ? filtered(S) : [];
+    if (S.selected && !(S.rows || []).some(r => r.n.id === S.selected)) S.selected = null;
     renderList(S);
+    paintSelected(S);
     plotMap(S);
     if (refit) fitMap(S);
     else if ((S.keyword || '').trim()) fitToRows(S);
@@ -1032,6 +1121,16 @@
     };
     paintAirfields(S);
     bindFilters(S);
+    const back = document.getElementById('nm-back-map');
+    if (back) back.addEventListener('click', () => scrollToMap(true));
+    const onScroll = S._onScroll = () => {
+      if (state !== S || !back) return;
+      const wrap = document.getElementById('nm-mapwrap');
+      const show = !!(wrap && shouldShowBackToMap(wrap.getBoundingClientRect().bottom));
+      back.hidden = !show;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
     const msg = document.getElementById('nm-mapmsg');
     try {
       await loadLeaflet();
@@ -1068,8 +1167,8 @@
         btn.addEventListener('click', e => {
           e.preventDefault();
           e.stopPropagation();
-          const card = document.getElementById('nm-card-' + btn.getAttribute('data-nm-scroll'));
-          if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (S.map && S.map.closePopup) S.map.closePopup();
+          setTimeout(() => scrollToMap(true), 40);
         });
       });
       setTimeout(() => { try { map.invalidateSize(); } catch (_) {} }, 80);
@@ -1100,8 +1199,9 @@
     if (!S) return;
     try { if (S.abort) S.abort.abort(); } catch (_) {}
     try { if (S._docClick) document.removeEventListener('click', S._docClick); } catch (_) {}
+    try { if (S._onScroll) window.removeEventListener('scroll', S._onScroll); } catch (_) {}
     try { if (S.map) { S.map.remove(); } } catch (_) {}
   }
 
-  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, colourOf, metresPerPx, styleFor, overlapsWindow, nmBetween, matchesKeyword, addAirfield, removeAirfield, readSavedAirfields, writeSavedAirfields, isAllUkView, shouldPlotCircle, annotate, filtered, searchAirfields, AF_KEY, UK_FIT, WIDE_NM, parseUsed: true } };
+  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, colourOf, metresPerPx, styleFor, overlapsWindow, nmBetween, matchesKeyword, addAirfield, removeAirfield, readSavedAirfields, writeSavedAirfields, isAllUkView, shouldPlotCircle, annotate, filtered, searchAirfields, selectedPanelHtml, shouldShowBackToMap, AF_KEY, UK_FIT, WIDE_NM, parseUsed: true } };
 })();
