@@ -1,4 +1,4 @@
-/* Live NOTAMs page (v47, 1 Dec 2026).
+/* Live NOTAMs page (v48, 1 Dec 2026).
  * Data: data/uk-notams.json, built from the official UK National Air Traffic Services (NATS)
  * public Pre-flight Information Bulletin (PIB) by server/fetch-notams.mjs (updated about once an hour).
  * Map: Leaflet 1.9.4 (bundled). Opens on the whole United Kingdom; you can pin your own airfields.
@@ -89,8 +89,73 @@
     if (n.category === 'warning') return 'Amber · Warning';
     return 'Info · ' + (CAT_LABEL[n.category] || 'Notice');
   }
-  function colourOf(badge) {
-    return badge === 'red' ? '#ef4444' : badge === 'amber' ? '#f59e0b' : '#60a5fa';
+  function colourOf(badge, base) {
+    const sat = base === 'sat';
+    if (badge === 'red') return sat ? '#ef4444' : '#dc2626';
+    if (badge === 'amber') return sat ? '#f59e0b' : '#d97706';
+    return sat ? '#38bdf8' : '#2563eb';
+  }
+
+  // Metres per CSS pixel at a given latitude and zoom (Web Mercator).
+  function metresPerPx(lat, zoom) {
+    return 40075016.686 * Math.cos((lat || 0) * Math.PI / 180) / Math.pow(2, (zoom || 0) + 8);
+  }
+
+  // Aviation-chart styling for a NOTAM at the current zoom. Exported for tests.
+  function styleFor(row, S, zoom) {
+    const z = zoom != null ? zoom : (S && S.map && S.map.getZoom ? S.map.getZoom() : 6);
+    const base = (S && S.base) || 'map';
+    const col = colourOf(row.badge, base);
+    const selected = !!(S && S.selected === row.n.id);
+    const anySel = !!(S && S.selected);
+    const radNm = row.wide ? 0 : (row.n.radiusNm || 0);
+    const radM = radNm > 0 ? radNm * 1852 : 0;
+    const large = radNm >= 15;
+    const mpp = metresPerPx(row.n.lat, z);
+    const px = radM > 0 && mpp ? radM / mpp : 0;
+    const asPoint = radM <= 0 || px < 5;
+    const weight = selected ? (z <= 6 ? 2.2 : 2.6) : (z <= 6 ? 1.1 : (z >= 8 ? 1.7 : 1.35));
+    let fillOpacity, opacity;
+    if (selected) {
+      fillOpacity = large ? 0.10 : 0.16;
+      opacity = 1;
+    } else if (anySel) {
+      fillOpacity = large ? 0.025 : 0.045;
+      opacity = 0.4;
+    } else {
+      fillOpacity = large ? 0.04 : 0.07;
+      opacity = z <= 6 ? 0.9 : 0.96;
+    }
+    if (asPoint) {
+      return {
+        kind: 'point',
+        color: col,
+        style: {
+          radius: selected ? 4.2 : (z <= 6 ? 2.7 : 3.2),
+          color: selected ? '#ffffff' : col,
+          weight: selected ? 1.4 : 0.85,
+          fillColor: col,
+          fillOpacity: selected ? 1 : 0.95,
+          opacity: selected ? 1 : (anySel ? 0.42 : 0.95)
+        }
+      };
+    }
+    return {
+      kind: 'circle',
+      color: col,
+      style: {
+        radius: radM,
+        color: col,
+        weight,
+        fillColor: col,
+        fillOpacity,
+        fill: true,
+        opacity,
+        dashArray: (large && !selected) ? '5, 5' : null,
+        lineCap: 'butt',
+        lineJoin: 'round'
+      }
+    };
   }
 
   let state = null;
@@ -510,6 +575,25 @@
     });
   }
 
+  function makeShape(row, S, layer) {
+    const want = styleFor(row, S);
+    const n = row.n;
+    let shape;
+    if (want.kind === 'circle') {
+      shape = L.circle([n.lat, n.lon], want.style);
+    } else {
+      const st = Object.assign({}, want.style);
+      const r = st.radius;
+      delete st.radius;
+      shape = L.circleMarker([n.lat, n.lon], st);
+      if (r != null) shape.setRadius(r);
+    }
+    shape.bindPopup(popupHtml(n, row, S.fields), { maxWidth: 250, className: 'nm-popup', autoPanPaddingTopLeft: [36, 16], autoPanPaddingBottomRight: [16, 84] });
+    shape.on('click', () => selectNotam(S, n.id, true));
+    shape.addTo(layer);
+    return shape;
+  }
+
   function plotMap(S) {
     const map = S.map;
     if (!map || !window.L) return;
@@ -517,57 +601,79 @@
     S.shapes = new Map();
     S.halos = new Map();
     const layer = S.layer = L.layerGroup().addTo(map);
-    const plot = S.rows.filter(shouldPlotCircle);
+    const plot = S.rows.filter(shouldPlotCircle).slice().sort((a, b) => (b.n.radiusNm || 0) - (a.n.radiusNm || 0));
     for (const row of plot) {
-      const n = row.n;
-      const col = colourOf(row.badge);
-      const selected = S.selected === n.id;
-      const radM = (n.radiusNm && !row.wide) ? n.radiusNm * 1852 : 0;
-      let shape, halo = null;
-      if (radM > 0) {
-        halo = L.circle([n.lat, n.lon], {
-          radius: radM, color: '#fff', weight: selected ? 9 : 5,
-          fillColor: col, fillOpacity: selected ? 0.32 : 0.12,
-          opacity: 0.95, interactive: false
-        }).addTo(layer);
-        shape = L.circle([n.lat, n.lon], {
-          radius: radM, color: col, weight: selected ? 4.5 : 2.4,
-          fill: false, opacity: 1
-        });
-      } else {
-        shape = L.circleMarker([n.lat, n.lon], {
-          radius: selected ? 11 : 7, color: '#fff', weight: selected ? 4 : 3, fillColor: col, fillOpacity: 0.95
-        });
-      }
-      shape.bindPopup(popupHtml(n, row, S.fields), { maxWidth: 250, className: 'nm-popup', autoPanPaddingTopLeft: [36, 16], autoPanPaddingBottomRight: [16, 84] });
-      shape.on('click', () => selectNotam(S, n.id, true));
-      shape.addTo(layer);
-      S.shapes.set(n.id, shape);
-      if (halo) S.halos.set(n.id, halo);
+      const shape = makeShape(row, S, layer);
+      S.shapes.set(row.n.id, shape);
     }
     for (const af of (S.airfields || [])) {
       if (af.lat == null || af.lon == null) continue;
-      const pin = L.divIcon({ className: 'lw-pin nm-pin', html: `<span class="lw-pin-dot"></span><span class="lw-pin-t">${esc((af.icao || af.name || '').slice(0, 8))}</span>`, iconSize: [10, 10], iconAnchor: [5, 5] });
+      const pin = L.divIcon({
+        className: 'nm-af-pin',
+        html: `<i class="nm-af-pin-dot"></i><b class="nm-af-pin-t">${esc((af.icao || af.name || '').slice(0, 8))}</b>`,
+        iconSize: [8, 8],
+        iconAnchor: [4, 4]
+      });
       const mk = L.marker([af.lat, af.lon], { icon: pin, keyboard: false, interactive: true, zIndexOffset: 1000 });
       mk.on('click', () => zoomToAirfield(S, af));
       mk.addTo(layer);
       if (S.radiusNm) {
-        // Dark + light dashed rings so the search radius stays visible on both Map and Satellite.
-        L.circle([af.lat, af.lon], { radius: S.radiusNm * 1852, color: '#0f172a', weight: 3.2, dashArray: '6 5', fill: false, interactive: false, opacity: 0.7 }).addTo(layer);
-        L.circle([af.lat, af.lon], { radius: S.radiusNm * 1852, color: '#f8fafc', weight: 1.6, dashArray: '6 5', fill: false, interactive: false, opacity: 0.95 }).addTo(layer);
+        L.circle([af.lat, af.lon], {
+          radius: S.radiusNm * 1852, color: '#e2e8f0', weight: 2.2, opacity: 0.55,
+          dashArray: '4, 5', fill: false, interactive: false, lineCap: 'butt'
+        }).addTo(layer);
+        L.circle([af.lat, af.lon], {
+          radius: S.radiusNm * 1852, color: '#0f172a', weight: 1.15, opacity: 0.9,
+          dashArray: '4, 5', fill: false, interactive: false, lineCap: 'butt'
+        }).addTo(layer);
       }
     }
     raiseSelected(S);
   }
 
+  function syncCircleStyles(S) {
+    const map = S.map;
+    if (!map || !window.L || !S.layer) return;
+    const openId = S.selected;
+    const wasOpen = !!(openId && S.shapes.get(openId) && S.shapes.get(openId).isPopupOpen && S.shapes.get(openId).isPopupOpen());
+    for (const row of (S.rows || []).filter(shouldPlotCircle)) {
+      const want = styleFor(row, S);
+      const shape = S.shapes.get(row.n.id);
+      const isCircle = !!(shape && shape instanceof L.Circle);
+      const needCircle = want.kind === 'circle';
+      if (shape && isCircle === needCircle) {
+        shape.setStyle(want.style);
+        if (typeof shape.setRadius === 'function' && want.style.radius != null) shape.setRadius(want.style.radius);
+      } else {
+        if (shape) {
+          try { S.layer.removeLayer(shape); } catch (_) {}
+        }
+        S.shapes.set(row.n.id, makeShape(row, S, S.layer));
+      }
+    }
+    raiseSelected(S);
+    if (wasOpen) showSelectedPopup(S);
+  }
+
   function raiseSelected(S) {
     const id = S.selected;
+    // Drop any previous selected-only accent ring.
+    if (S._selHalo) {
+      try { if (S.layer) S.layer.removeLayer(S._selHalo); } catch (_) {}
+      S._selHalo = null;
+    }
     if (!id) return;
-    const halo = S.halos && S.halos.get(id);
     const shape = S.shapes && S.shapes.get(id);
-    if (halo && halo.bringToFront) halo.bringToFront();
+    const row = (S.rows || []).find(r => r.n.id === id);
+    if (row && shouldPlotCircle(row) && styleFor(row, S).kind === 'circle' && S.layer) {
+      const st = styleFor(row, S).style;
+      S._selHalo = L.circle([row.n.lat, row.n.lon], {
+        radius: st.radius, color: '#ffffff', weight: Math.max(3.2, (st.weight || 2) + 1.4),
+        opacity: 0.9, fill: false, interactive: false, lineCap: 'round'
+      }).addTo(S.layer);
+    }
+    if (S._selHalo && S._selHalo.bringToFront) S._selHalo.bringToFront();
     if (shape && shape.bringToFront) shape.bringToFront();
-    if (shape && shape.setStyle) { /* already styled as selected when plotted */ }
   }
 
   function ukWhenShort(iso) {
@@ -882,6 +988,11 @@
     const t = S.tiles;
     if (!S.map || !t) return;
     const useSat = which === 'sat';
+    const wrap = document.getElementById('nm-mapwrap');
+    if (wrap) {
+      wrap.classList.toggle('nm-base-map', !useSat);
+      wrap.classList.toggle('nm-base-sat', useSat);
+    }
     if (useSat) {
       if (S.map.hasLayer(t.map)) S.map.removeLayer(t.map);
       if (!S.map.hasLayer(t.sat)) t.sat.addTo(S.map);
@@ -902,7 +1013,8 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     applyBase(S, next);
-    // Keep the same selected notice highlighted and its popup open on both views.
+    // Recolour circles for the new base (map vs satellite palettes) without dropping the selection.
+    syncCircleStyles(S);
     raiseSelected(S);
     if (S.selected) setTimeout(() => showSelectedPopup(S), 80);
   }
@@ -923,7 +1035,7 @@
     const msg = document.getElementById('nm-mapmsg');
     try {
       await loadLeaflet();
-      const map = S.map = L.map('nm-map', { preferCanvas: true, zoomControl: true, attributionControl: true, minZoom: 5, maxZoom: 18, zoomSnap: 0.25 })
+      const map = S.map = L.map('nm-map', { renderer: L.svg({ padding: 0.5 }), zoomControl: true, attributionControl: true, minZoom: 5, maxZoom: 18, zoomSnap: 0.25 })
         .fitBounds(UK_FIT, { animate: false, padding: [8, 8] });
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
       if (!map.getPane('nm-labels')) {
@@ -947,6 +1059,7 @@
       };
       applyBase(S, S.base || 'map');
       document.querySelectorAll('[data-nm-base]').forEach(btn => btn.addEventListener('click', () => setBase(S, btn.getAttribute('data-nm-base'))));
+      map.on('zoomend', () => syncCircleStyles(S));
       map.on('popupopen', ev => {
         const root = ev.popup && ev.popup.getElement && ev.popup.getElement();
         const btn = root && root.querySelector('.nm-pop-go');
@@ -990,5 +1103,5 @@
     try { if (S.map) { S.map.remove(); } } catch (_) {}
   }
 
-  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, overlapsWindow, nmBetween, matchesKeyword, addAirfield, removeAirfield, readSavedAirfields, writeSavedAirfields, isAllUkView, shouldPlotCircle, annotate, filtered, searchAirfields, AF_KEY, UK_FIT, WIDE_NM, parseUsed: true } };
+  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, colourOf, metresPerPx, styleFor, overlapsWindow, nmBetween, matchesKeyword, addAirfield, removeAirfield, readSavedAirfields, writeSavedAirfields, isAllUkView, shouldPlotCircle, annotate, filtered, searchAirfields, AF_KEY, UK_FIT, WIDE_NM, parseUsed: true } };
 })();

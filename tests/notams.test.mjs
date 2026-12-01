@@ -220,5 +220,42 @@ test('live bulletin has plottable notices in Scotland and Northern Ireland, not 
   assert.ok(plot.length > 200, 'expected hundreds of UK-wide plottable circles, got ' + plot.length);
 });
 
+test('styleFor: large circles are dashed and light; small ones are dots at country zoom', () => {
+  const big = { n: { id: 'B1/26', lat: 55.0, lon: 1.5, radiusNm: 25 }, badge: 'red', wide: false };
+  const tiny = { n: { id: 'P1/26', lat: 51.61, lon: -0.81, radiusNm: 1 }, badge: 'info', wide: false };
+  const mid = { n: { id: 'M1/26', lat: 51.5, lon: -0.5, radiusNm: 5 }, badge: 'amber', wide: false };
+  const S = { base: 'map', selected: null, map: { getZoom: () => 6 } };
+  const large = T.styleFor(big, S, 6);
+  assert.equal(large.kind, 'circle');
+  assert.equal(large.style.dashArray, '5, 5');
+  assert.ok(large.style.fillOpacity <= 0.05, large.style.fillOpacity);
+  assert.ok(large.style.weight <= 1.25, large.style.weight);
+  assert.equal(large.color, '#dc2626');
+  const point = T.styleFor(tiny, S, 6);
+  assert.equal(point.kind, 'point');
+  assert.ok(point.style.radius <= 3.5 && point.style.radius >= 2.5, point.style.radius);
+  const local = T.styleFor(tiny, S, 11);
+  assert.equal(local.kind, 'circle');
+  assert.equal(local.style.dashArray, null);
+  const regional = T.styleFor(mid, { base: 'map', selected: null }, 9);
+  assert.equal(regional.kind, 'circle');
+  assert.ok(regional.style.weight >= 1.5 && regional.style.weight <= 1.8, regional.style.weight);
+  const sat = T.styleFor(mid, { base: 'sat', selected: null }, 9);
+  assert.equal(sat.color, '#f59e0b');
+});
+
+test('styleFor: selected circle is solid, stronger, and dims the others', () => {
+  const a = { n: { id: 'A/26', lat: 51.5, lon: -0.5, radiusNm: 6 }, badge: 'red', wide: false };
+  const b = { n: { id: 'B/26', lat: 52.0, lon: -1.0, radiusNm: 6 }, badge: 'red', wide: false };
+  const sel = T.styleFor(a, { base: 'map', selected: 'A/26' }, 9);
+  const oth = T.styleFor(b, { base: 'map', selected: 'A/26' }, 9);
+  assert.equal(sel.style.dashArray, null);
+  assert.ok(sel.style.fillOpacity >= 0.14, sel.style.fillOpacity);
+  assert.equal(sel.style.opacity, 1);
+  assert.ok(sel.style.weight >= 2, sel.style.weight);
+  assert.ok(oth.style.opacity <= 0.5, oth.style.opacity);
+  assert.ok(oth.style.fillOpacity < sel.style.fillOpacity);
+});
+
 console.log(pass + ' tests passed');
 

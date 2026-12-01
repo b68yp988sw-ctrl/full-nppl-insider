@@ -3288,7 +3288,28 @@ body[data-layout="A"][data-route="home"] #app::after { display: none !important;
 .nm .leaflet-popup-content-wrapper, .nm .leaflet-popup-tip { background: #0d0c1e; color: #f8fafc; border: 1px solid rgba(252,165,165,.4); }
 .nm-pop { font-size: 14px; line-height: 1.35; }
 .nm .leaflet-control-attribution { font-size: 10px; }
-.nm-pin .lw-pin-t { background: rgba(127, 29, 29, .9); }
+/* Mute only the Map (OSM) tiles so NOTAM lines stay crisp; never filter Satellite. */
+.nm-mapwrap.nm-base-map .leaflet-tile-pane {
+  filter: saturate(0.52) contrast(0.97) brightness(1.05);
+}
+.nm-map .leaflet-overlay-pane svg path {
+  shape-rendering: geometricPrecision;
+}
+.nm-af-pin { position: relative; }
+.nm-af-pin-dot {
+  position: absolute; left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%;
+  background: #0f172a; border: 1.5px solid #f8fafc;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, .55), 0 1px 3px rgba(0,0,0,.35);
+  box-sizing: border-box;
+}
+.nm-af-pin-t {
+  position: absolute; left: 11px; top: -6px; white-space: nowrap;
+  font: 700 11px/1.2 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .04em; color: #f8fafc;
+  background: #0f172a; border: 1px solid rgba(248,250,252,.4);
+  padding: 2px 6px; border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.4);
+}
 
 .nm-kw-wrap { margin: 6px 0 0; }
 .nm-kw-wrap .nm-search-lab { margin-bottom: 4px; }
