@@ -1,0 +1,144 @@
+// Unit tests for the NATS PIB NOTAM parser and the Live NOTAMs page helpers.
+// Run: node tests/notams.test.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { parseCoord, parseValidity, parseNotamBlock, parsePib, categoryOf, titleOf, isUkNotam } from '../server/fetch-notams.mjs';
+
+let pass = 0;
+const test = (name, fn) => { try { fn(); pass++; console.log('ok  ', name); } catch (e) { console.error('FAIL', name, '\n', e.message); process.exitCode = 1; } };
+
+test('coord: degrees and minutes west', () => {
+  const p = parseCoord('5407N00312W');
+  assert.ok(p);
+  assert.equal(Math.round(p.lat * 1000) / 1000, 54.117);
+  assert.equal(Math.round(p.lon * 1000) / 1000, -3.2);
+});
+test('coord: with seconds and a space', () => {
+  const p = parseCoord('512011N 0003211W');
+  assert.ok(p);
+  assert.ok(Math.abs(p.lat - (51 + 20 / 60 + 11 / 3600)) < 1e-6);
+  assert.ok(Math.abs(p.lon - -(0 + 32 / 60 + 11 / 3600)) < 1e-6);
+});
+test('coord: rejects junk', () => { assert.equal(parseCoord('not a coord'), null); });
+
+test('validity: YYMMDDHHMM is UTC', () => {
+  const v = parseValidity('2612041045');
+  assert.equal(v.iso, '2026-12-04T10:45:00Z');
+  assert.equal(v.perm, false);
+  assert.equal(v.estimated, false);
+});
+test('validity: PERM and EST', () => {
+  assert.equal(parseValidity('PERM').perm, true);
+  assert.equal(parseValidity('2612152359EST').estimated, true);
+  assert.equal(parseValidity('2612152359EST').iso, '2026-12-15T23:59:00Z');
+});
+
+test('category: danger, restricted, obstacle, warning, aerodrome', () => {
+  assert.equal(categoryOf('RD', 'CA', 'WAR', ''), 'danger');
+  assert.equal(categoryOf('RT', 'CA', 'WAR', ''), 'restricted');
+  assert.equal(categoryOf('OB', 'CE', 'AD', ''), 'obstacle');
+  assert.equal(categoryOf('WU', 'LW', 'WAR', ''), 'warning');
+  assert.equal(categoryOf('FA', 'LC', 'AD', 'AD CLSD'), 'aerodrome');
+});
+
+test('title: closed aerodrome and unmanned aircraft', () => {
+  assert.equal(titleOf('FA', 'LC', 'AD CLSD'), 'Aerodrome closed');
+  assert.equal(titleOf('WU', 'LW', 'UAS OPR WI 1NM'), 'Unmanned aircraft');
+});
+
+test('UK filter keeps EGTT and EG ItemA, drops a lone foreign FIR', () => {
+  assert.equal(isUkNotam('EGTT', ['EGLL']), true);
+  assert.equal(isUkNotam('LFXX', ['LFFF', 'EGTT']), true);
+  assert.equal(isUkNotam('LFFF', ['LFFF']), false);
+});
+
+test('parse one aerodrome-closed NOTAM from a PIB fragment', () => {
+  const xml = `<Notam OriginalMessage="false" PIBSection="AD">
+    <Series>L</Series><Number>7520</Number><Year>26</Year><Type>N</Type>
+    <QLine><FIR>EGTT</FIR><Code23>FA</Code23><Code45>LC</Code45><Scope>A</Scope></QLine>
+    <Coordinates>5408N00316W</Coordinates><Radius>5</Radius>
+    <ItemA>EGNL</ItemA>
+    <StartValidity>2612041045</StartValidity><EndValidity>2612041145</EndValidity>
+    <ItemE>AD CLSD</ItemE>
+  </Notam>`;
+  const n = parseNotamBlock(xml);
+  assert.equal(n.id, 'L7520/26');
+  assert.equal(n.location, 'EGNL');
+  assert.equal(n.category, 'aerodrome');
+  assert.equal(n.title, 'Aerodrome closed');
+  assert.equal(n.text, 'AD CLSD');
+  assert.equal(n.validFrom, '2026-12-04T10:45:00Z');
+  assert.equal(n.validTo, '2026-12-04T11:45:00Z');
+  assert.equal(n.radiusNm, 5);
+  assert.ok(Math.abs(n.lat - (54 + 8 / 60)) < 1e-6);
+});
+
+test('parsePib on a tiny bulletin deduplicates and counts', () => {
+  const xml = `<?xml version="1.0"?><Pib>
+    <AreaPIBHeader><Issued>2026-12-01T12:00:30+00:00</Issued>
+      <Validity><ValidFrom>2026-12-01T12:00:30+00:00</ValidFrom><ValidTo>2026-12-08T12:00:00+00:00</ValidTo></Validity>
+      <AerodromeList><Aerodrome><Code>EGNL</Code><Name>WALNEY</Name></Aerodrome></AerodromeList>
+    </AreaPIBHeader>
+    <FIRSection><ICAO>EGTT</ICAO>
+      <Notam PIBSection="AD"><Series>L</Series><Number>1</Number><Year>26</Year><Type>N</Type>
+        <QLine><FIR>EGTT</FIR><Code23>FA</Code23><Code45>LC</Code45></QLine>
+        <Coordinates>5408N00316W</Coordinates><Radius>5</Radius>
+        <ItemA>EGNL</ItemA><StartValidity>2612041045</StartValidity><EndValidity>2612041145</EndValidity>
+        <ItemE>AD CLSD</ItemE></Notam>
+    </FIRSection>
+    <FIRSection><ICAO>EGPX</ICAO>
+      <Notam PIBSection="AD"><Series>L</Series><Number>1</Number><Year>26</Year><Type>N</Type>
+        <QLine><FIR>EGTT</FIR><Code23>FA</Code23><Code45>LC</Code45></QLine>
+        <Coordinates>5408N00316W</Coordinates><Radius>5</Radius>
+        <ItemA>EGNL</ItemA><StartValidity>2612041045</StartValidity><EndValidity>2612041145</EndValidity>
+        <ItemE>AD CLSD</ItemE></Notam>
+    </FIRSection>
+  </Pib>`;
+  const d = parsePib(xml);
+  assert.equal(d.count, 1);
+  assert.equal(d.aerodromes.EGNL.name, 'WALNEY');
+  assert.equal(d.pibGeneratedAt, '2026-12-01T12:00:30Z');
+});
+
+const xmlPath = new URL('../data/uk-notams.json', import.meta.url);
+const live = JSON.parse(fs.readFileSync(xmlPath, 'utf8'));
+test('live uk-notams.json has a real PIB and UK NOTAMs', () => {
+  assert.ok(live.count >= 100, 'expected a full UK bulletin, got ' + live.count);
+  assert.ok(live.pibGeneratedAt);
+  assert.ok(live.notams.every(n => n.id && n.text != null && n.category));
+  assert.ok(live.notams.some(n => n.lat != null && n.radiusNm > 0));
+});
+
+// UI helpers
+const ctx = { console, Date, Math, JSON, Intl, setTimeout, clearTimeout, AbortController, document: { getElementById() { return null; }, createElement() { return { style: {}, appendChild() {} }; }, head: { appendChild() {} }, addEventListener() {}, removeEventListener() {} }, window: {}, location: { href: '' } };
+ctx.window = ctx;
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(new URL('../js/notams-ui.js', import.meta.url), 'utf8'), ctx, { filename: 'notams-ui.js' });
+const T = ctx.NotamsUI._t;
+
+test('height line: Surface to 1,500 feet AMSL', () => {
+  assert.equal(T.heightLine('SFC', '1500FT AMSL'), 'Surface to 1,500 feet above mean sea level (AMSL)');
+});
+test('height line: unlimited and flight level', () => {
+  assert.equal(T.formatLimit('UNL'), 'Unlimited');
+  assert.equal(T.formatLimit('FL195'), 'Flight level 195');
+});
+test('badge: closed aerodrome is red, drone warning is amber, crane is info', () => {
+  assert.equal(T.badgeOf({ category: 'aerodrome', qCode: 'QFALC', title: 'Aerodrome closed', text: 'AD CLSD' }), 'red');
+  assert.equal(T.badgeOf({ category: 'danger', qCode: 'QRDCA', title: 'Danger area activated', text: '' }), 'red');
+  assert.equal(T.badgeOf({ category: 'warning', qCode: 'QWULW', title: 'Unmanned aircraft', text: '' }), 'amber');
+  assert.equal(T.badgeOf({ category: 'obstacle', qCode: 'QOBCE', title: 'Obstacle erected', text: 'CRANE' }), 'info');
+  assert.equal(T.badgeOf({ category: 'aerodrome', qCode: 'QFALT', title: 'Aerodrome limited', text: 'AD CLSD TO VISITING FIXED-WING ACFT' }), 'red');
+});
+test('UK time label includes UK time and UTC in brackets', () => {
+  const s = T.ukWhen('2026-12-01T12:00:30Z');
+  assert.match(s, /12:00 UK time \(12:00 UTC\)/);
+  assert.match(s, /Tue, 1 Dec 2026/);
+});
+test('distance Booker to White Waltham is about 7 NM', () => {
+  const d = T.nmBetween(51.61167, -0.80833, 51.50056, -0.77472);
+  assert.ok(d > 6 && d < 8, d);
+});
+
+console.log(pass + ' tests passed');

@@ -58,7 +58,7 @@
   const ROOT_TABS = new Set(['home', 'airfields', 'study', 'exams', 'plan']);
   /* Which bottom tab each route belongs to (preview layout). */
   const TAB_FOR = {
-    home: 'home', log: 'home', settings: 'home', weather: 'home',
+    home: 'home', log: 'home', settings: 'home', weather: 'home', notams: 'home',
     study: 'study', theory: 'study', subject: 'study', lesson: 'study', flashcards: 'study', 'flash-play': 'study',
     computer: 'study', 'crp-drills': 'study', 'frtol-drills': 'study', glossary: 'study', search: 'study',
     'met-daily': 'study', 'law-currency': 'study', signs: 'study', chart: 'study', 'half-million': 'study',
@@ -407,6 +407,11 @@
         <button type="button" class="th-tile th-wide th-sky" data-go="weather">
           <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/weather.webp" alt="" width="256" height="256" decoding="async"></span>
           <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Satellite, rain, wind, temperature and pressure</span></span>
+          <span class="th-wide-chev" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="th-tile th-wide th-red" data-go="notams">
+          <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/notam.webp" alt="" width="256" height="256" decoding="async"></span>
+          <span class="th-wide-txt"><span class="th-t">Live NOTAMs</span><span class="th-s">UK notices to airmen (NOTAMs)</span></span>
           <span class="th-wide-chev" aria-hidden="true">›</span>
         </button>
       </nav>
@@ -1039,7 +1044,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v44-20261201-weather-airfield-picker</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v44-20261201-notams</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>Background photograph</h3>
@@ -1133,17 +1138,20 @@
       case 'flight-prep': html = FlightPrepUI.view(skillsCtx()); break;
       case 'search': html = SearchUI.view(skillsCtx()); break;
       case 'weather': html = (typeof LiveWeatherUI !== 'undefined') ? LiveWeatherUI.view(skillsCtx()) : '<p>Live weather is unavailable.</p>'; break;
+      case 'notams': html = (typeof NotamsUI !== 'undefined') ? NotamsUI.view(skillsCtx()) : '<p>NOTAMs are unavailable.</p>'; break;
       case 'settings': html = viewSettings(); break;
       default: html = viewHome();
     }
     if (typeof TaxiUI !== 'undefined') TaxiUI.closeFull();
     if (typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.unmount();
+    if (typeof NotamsUI !== 'undefined') NotamsUI.unmount();
     main.innerHTML = html;
     bind();
     syncBackButton();
     setNav();
     document.body.dataset.route = route.name;
     if (route.name === 'weather' && typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.mount();
+    if (route.name === 'notams' && typeof NotamsUI !== 'undefined') NotamsUI.mount();
     recordActivity();
     if (Store.load().audioMode && route.name === 'lesson') {
       // gentle hint only — user taps Speak

@@ -1,0 +1,29 @@
+# Refreshes data/uk-notams.json from the official UK NATS public Pre-flight Information Bulletin (PIB).
+# The feed is updated about once an hour; this job runs at 13 minutes past each hour (an off-hour minute,
+# because GitHub can delay or drop jobs scheduled on the exact hour).
+name: UK NOTAMs
+on:
+  schedule:
+    - cron: '13 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: uk-notams, cancel-in-progress: false }
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: node server/fetch-notams.mjs data/uk-notams.json
+      - name: Commit if changed
+        run: |
+          if [ -n "$(git status --porcelain data/uk-notams.json)" ]; then
+            git config user.name 'NPPL INSIDER NOTAM bot'
+            git config user.email 'b68yp988sw-ctrl@users.noreply.github.com'
+            git add data/uk-notams.json
+            git commit -m 'Refresh UK NOTAMs from the NATS public bulletin'
+            git push
+          fi
