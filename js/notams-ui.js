@@ -214,6 +214,10 @@
         <div id="nm-map" class="nm-map" aria-label="UK NOTAM map"></div>
         <div id="nm-mapmsg" class="nm-mapmsg" hidden></div>
       </div>
+      <div class="nm-basemap" role="group" aria-label="Map or satellite view">
+        <button type="button" class="nm-base on" data-nm-base="map" aria-pressed="true">Map</button>
+        <button type="button" class="nm-base" data-nm-base="sat" aria-pressed="false">Satellite</button>
+      </div>
       <p class="nm-legend" id="nm-legend"><span><i class="nm-sw nm-sw-red"></i> Restricted, danger, prohibited or closed</span><span><i class="nm-sw nm-sw-amber"></i> Navigation warnings, displays and drones</span><span><i class="nm-sw nm-sw-info"></i> Obstacles and other notices</span></p>
       <div class="nm-search nm-kw-wrap">
         <label class="nm-search-lab" for="nm-kw">Search NOTAMs</label>
@@ -251,7 +255,7 @@
       </section>
       <p class="nm-count" id="nm-count"></p>
       <div id="nm-list" class="nm-list"></div>
-      <p class="lw-attr">Notices to Airmen (NOTAMs): UK National Air Traffic Services (NATS) public Pre-flight Information Bulletin (PIB), © NATS. Map: Leaflet · base map © OpenStreetMap contributors. Airfield positions for the distance search: UK Aeronautical Information Publication (AIP) aerodrome reference points where the app already has them; otherwise OurAirports (public domain). Not for navigation.</p>
+      <p class="lw-attr">Notices to Airmen (NOTAMs): UK National Air Traffic Services (NATS) public Pre-flight Information Bulletin (PIB), © NATS. Map: Leaflet · Map view © OpenStreetMap contributors. Satellite view: imagery © Esri, Maxar, Earthstar Geographics and the GIS user community; place names © Esri. Airfield positions for the distance search: UK Aeronautical Information Publication (AIP) aerodrome reference points where the app already has them; otherwise OurAirports (public domain). Not for navigation.</p>
     </div>`;
   }
 
@@ -401,6 +405,7 @@
     if (!map || !window.L) return;
     if (S.layer) { map.removeLayer(S.layer); S.layer = null; }
     S.shapes = new Map();
+    S.halos = new Map();
     const layer = S.layer = L.layerGroup().addTo(map);
     const plot = S.rows.filter(r => r.n.lat != null && r.n.lon != null);
     for (const row of plot) {
@@ -408,34 +413,48 @@
       const col = colourOf(row.badge);
       const selected = S.selected === n.id;
       const radM = (n.radiusNm && !row.wide) ? n.radiusNm * 1852 : 0;
-      let shape;
+      let shape, halo = null;
       if (radM > 0) {
-        L.circle([n.lat, n.lon], {
-          radius: radM, color: '#fff', weight: selected ? 7 : 5,
-          fillColor: col, fillOpacity: selected ? 0.22 : 0.12,
+        halo = L.circle([n.lat, n.lon], {
+          radius: radM, color: '#fff', weight: selected ? 9 : 5,
+          fillColor: col, fillOpacity: selected ? 0.32 : 0.12,
           opacity: 0.95, interactive: false
         }).addTo(layer);
         shape = L.circle([n.lat, n.lon], {
-          radius: radM, color: col, weight: selected ? 3.5 : 2.4,
+          radius: radM, color: col, weight: selected ? 4.5 : 2.4,
           fill: false, opacity: 1
         });
       } else {
         shape = L.circleMarker([n.lat, n.lon], {
-          radius: selected ? 9 : 7, color: '#fff', weight: 3, fillColor: col, fillOpacity: 0.95
+          radius: selected ? 11 : 7, color: '#fff', weight: selected ? 4 : 3, fillColor: col, fillOpacity: 0.95
         });
       }
-      shape.bindPopup(popupHtml(n, row, S.fields), { maxWidth: 250, className: 'nm-popup', autoPanPadding: [24, 24] });
+      shape.bindPopup(popupHtml(n, row, S.fields), { maxWidth: 250, className: 'nm-popup', autoPanPaddingTopLeft: [36, 16], autoPanPaddingBottomRight: [16, 84] });
       shape.on('click', () => selectNotam(S, n.id, true));
       shape.addTo(layer);
       S.shapes.set(n.id, shape);
+      if (halo) S.halos.set(n.id, halo);
     }
     if (S.origin && S.origin.lat != null) {
       const pin = L.divIcon({ className: 'lw-pin nm-pin', html: `<span class="lw-pin-dot"></span><span class="lw-pin-t">${esc((S.origin.icao || S.origin.name || '').slice(0, 8))}</span>`, iconSize: [10, 10], iconAnchor: [5, 5] });
       L.marker([S.origin.lat, S.origin.lon], { icon: pin, keyboard: false, interactive: false, zIndexOffset: 1000 }).addTo(layer);
       if (S.origin.radiusNm) {
-        L.circle([S.origin.lat, S.origin.lon], { radius: S.origin.radiusNm * 1852, color: '#1e293b', weight: 1.7, dashArray: '6 5', fill: false, interactive: false, opacity: 0.75 }).addTo(layer);
+        // Dark + light dashed rings so the search radius stays visible on both Map and Satellite.
+        L.circle([S.origin.lat, S.origin.lon], { radius: S.origin.radiusNm * 1852, color: '#0f172a', weight: 3.2, dashArray: '6 5', fill: false, interactive: false, opacity: 0.7 }).addTo(layer);
+        L.circle([S.origin.lat, S.origin.lon], { radius: S.origin.radiusNm * 1852, color: '#f8fafc', weight: 1.6, dashArray: '6 5', fill: false, interactive: false, opacity: 0.95 }).addTo(layer);
       }
     }
+    raiseSelected(S);
+  }
+
+  function raiseSelected(S) {
+    const id = S.selected;
+    if (!id) return;
+    const halo = S.halos && S.halos.get(id);
+    const shape = S.shapes && S.shapes.get(id);
+    if (halo && halo.bringToFront) halo.bringToFront();
+    if (shape && shape.bringToFront) shape.bringToFront();
+    if (shape && shape.setStyle) { /* already styled as selected when plotted */ }
   }
 
   function ukWhenShort(iso) {
@@ -492,10 +511,16 @@
     else if (radM >= 2 * 1852) maxZoom = 14;
     const bounds = shape && shape.getBounds && shape.getBounds();
     if (bounds && bounds.isValid && bounds.isValid() && radM > 0) {
-      S.map.fitBounds(bounds, { padding: [36, 36], maxZoom, animate: true });
+      S.map.fitBounds(bounds, { paddingTopLeft: [40, 20], paddingBottomRight: [24, 84], maxZoom, animate: true });
     } else {
       S.map.setView([n.lat, n.lon], Math.max(S.map.getZoom(), maxZoom), { animate: true });
     }
+  }
+
+  function showSelectedPopup(S) {
+    const shape = S.shapes && S.selected && S.shapes.get(S.selected);
+    if (shape && shape.openPopup) shape.openPopup();
+    raiseSelected(S);
   }
 
   function selectNotam(S, id, fromMap) {
@@ -505,8 +530,13 @@
     const row = (S.rows || []).find(r => r.n.id === id);
     const n = row && row.n;
     const shape = S.shapes && S.shapes.get(id);
+    raiseSelected(S);
     zoomToNotam(S, n, shape);
-    if (shape && shape.openPopup) setTimeout(() => shape.openPopup(), fromMap ? 50 : 350);
+    const open = () => showSelectedPopup(S);
+    if (shape) {
+      if (fromMap) setTimeout(open, 50);
+      else S.map.once('moveend', open), setTimeout(open, 450);
+    }
     const card = document.getElementById('nm-card-' + id);
     if (fromMap && card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
     if (!fromMap) {
@@ -656,13 +686,44 @@
     });
   }
 
+  function applyBase(S, which) {
+    const t = S.tiles;
+    if (!S.map || !t) return;
+    const useSat = which === 'sat';
+    if (useSat) {
+      if (S.map.hasLayer(t.map)) S.map.removeLayer(t.map);
+      if (!S.map.hasLayer(t.sat)) t.sat.addTo(S.map);
+      if (!S.map.hasLayer(t.satLabels)) t.satLabels.addTo(S.map);
+    } else {
+      if (S.map.hasLayer(t.sat)) S.map.removeLayer(t.sat);
+      if (S.map.hasLayer(t.satLabels)) S.map.removeLayer(t.satLabels);
+      if (!S.map.hasLayer(t.map)) t.map.addTo(S.map);
+    }
+  }
+
+  function setBase(S, which) {
+    const next = which === 'sat' ? 'sat' : 'map';
+    S.base = next;
+    document.querySelectorAll('[data-nm-base]').forEach(b => {
+      const on = b.getAttribute('data-nm-base') === next;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    applyBase(S, next);
+    // Keep the same selected notice highlighted and its popup open on both views.
+    raiseSelected(S);
+    if (S.selected) setTimeout(() => showSelectedPopup(S), 80);
+  }
+
   async function mount() {
+
     const root = document.querySelector('.nm');
     if (!root) return;
     const S = state = {
       origin: { ...BOOKER, radiusNm: 25 },
-      when: 'now', cat: 'all', keyword: '', selected: null, data: null, fields: airfieldIndex(null),
-      map: null, layer: null, shapes: new Map(), rows: [], now: Date.now(), abort: new AbortController()
+      when: 'now', cat: 'all', keyword: '', selected: null, base: 'map', data: null, fields: airfieldIndex(null),
+      map: null, layer: null, shapes: new Map(), halos: new Map(), rows: [], now: Date.now(), abort: new AbortController(),
+      tiles: null
     };
     paintPicked(S);
     bindFilters(S);
@@ -672,12 +733,27 @@
       const map = S.map = L.map('nm-map', { zoomControl: true, attributionControl: true, minZoom: 5, maxZoom: 18, zoomSnap: 0.25 })
         .setView([BOOKER.lat, BOOKER.lon], 9);
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
-      // OpenStreetMap was the clearest free layer tested (roads, towns, rivers, and airfield runways at close zoom).
-      // Carto Voyager now needs an API key. Esri Street and Topo are readable but hide runway layout.
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, maxNativeZoom: 19, subdomains: 'abc',
-        attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
-      }).addTo(map);
+      if (!map.getPane('nm-labels')) {
+        map.createPane('nm-labels');
+        map.getPane('nm-labels').style.zIndex = 350;
+        map.getPane('nm-labels').style.pointerEvents = 'none';
+      }
+      const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+      S.tiles = {
+        map: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19, maxNativeZoom: 19, subdomains: 'abc',
+          attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+        }),
+        sat: L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19, maxNativeZoom: 19,
+          attribution: '© Esri'
+        }),
+        satLabels: L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+          pane: 'nm-labels', maxZoom: 19, maxNativeZoom: 19
+        })
+      };
+      applyBase(S, S.base || 'map');
+      document.querySelectorAll('[data-nm-base]').forEach(btn => btn.addEventListener('click', () => setBase(S, btn.getAttribute('data-nm-base'))));
       map.on('popupopen', ev => {
         const root = ev.popup && ev.popup.getElement && ev.popup.getElement();
         const btn = root && root.querySelector('.nm-pop-go');
