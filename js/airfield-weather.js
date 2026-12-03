@@ -277,6 +277,37 @@
     </div>`;
   }
 
+  /* Clean layout (v51, Live weather page): plain-English tiles first, the coded report tucked under "Show raw code". */
+  function metarCardClean(s, label) {
+    const o = s.metar, old = o.time && Date.now() - o.time > 75 * 60000;
+    const BADGE = { VFR: ['ok', 'Good: visual flight rules (VFR)'], MVFR: ['warn', 'Marginal: marginal VFR (MVFR)'], IFR: ['bad', 'Poor: instrument flight rules (IFR)'], LIFR: ['bad', 'Very poor: low instrument flight rules (LIFR)'] };
+    const tile = (k, big, sub) => `<div class="lw-tile"><div class="lw-tile-k">${k}</div><div class="lw-tile-v">${big}</div>${sub ? `<div class="lw-tile-s">${sub}</div>` : ''}</div>`;
+    const w = o.wind;
+    const windBig = !w ? '–' : !w.spd ? 'Calm' : `${w.dir == null ? 'Variable' : p3(w.dir) + '°'} <span class="lw-u">${w.spd} kt</span>`;
+    const windSub = !w || !w.spd ? '' : `${w.dir == null ? 'Variable direction (VRB)' : 'From ' + p3(w.dir) + '° true'}${w.gust ? `, gusting ${w.gust} knots (kt)` : ''}`;
+    const vis = o.vis == null ? null : o.cavok || o.vis >= 10000 ? ['10 km+', o.cavok ? 'Ceiling and visibility OK (CAVOK)' : 'Visibility 10 km or more'] : [o.vis >= 5000 ? (o.vis / 1000) + ' km' : o.vis.toLocaleString('en-GB') + ' m', 'Visibility'];
+    const ceil = o.ceil != null ? [o.ceil.toLocaleString('en-GB') + ' <span class="lw-u">ft</span>', 'Lowest broken or overcast cloud, above the airfield'] : (o.cloud.length || o.cavok ? ['No ceiling', 'No broken or overcast cloud'] : null);
+    const tiles = o.nil ? '' : [
+      w && tile('Wind', windBig, windSub), vis && tile('Visibility', vis[0], vis[1]), ceil && tile('Cloud base', ceil[0], ceil[1]),
+      o.temp != null && tile('Temperature', o.temp + '°C', `Dew point ${o.dew != null ? o.dew + '°C' : '–'}`),
+      o.qnh && tile('Pressure (QNH)', o.qnh + ' <span class="lw-u">hPa</span>', 'Altimeter setting, in hectopascals (hPa)')
+    ].filter(Boolean).join('');
+    const cloudLine = o.nil || o.cavok || !o.cloud.length ? '' : `<div class="lw-line"><b>Cloud layers:</b> ${esc(cloudTxt(o.cloud))}</div>`;
+    const wxLine = !o.nil && o.wx.length ? `<div class="lw-line"><b>Weather:</b> ${esc(o.wx.join(', '))}</div>` : '';
+    const trend = !o.nil && o.trend ? `<div class="lw-line"><b>Next 2 hours:</b> ${esc(o.trend === 'NOSIG' ? 'No significant change expected (NOSIG)' : parseTaf('TAF XXXX ' + o.trend).map(x => x.lab + ': ' + x.txt).join(' · ') || o.trend)}</div>` : '';
+    const b = !o.nil && BADGE[o.cat];
+    return `<div class="lw-mcard">
+      <div class="lw-mhead"><div class="lw-mlabel">${label}</div>
+        <div class="wx-age${old ? ' wx-old' : ''}">${o.time ? `Observed ${fmtLD(o.time)} UK time · <b>${ago(o.time)}</b>${old ? ' · old report' : ''}` : 'Observation time unknown'}</div></div>
+      ${b ? `<div class="lw-badge lw-badge-${b[0]}">${b[1]}</div>` : ''}
+      ${o.nil ? `<p class="lw-line">${esc(o.nilTxt)}</p>` : `<div class="lw-tiles">${tiles}</div>${wxLine}${cloudLine}${trend}`}
+      <details class="lw-raw"><summary>Show raw METAR code</summary><code class="wx-raw">${esc(o.raw)}</code></details>
+      ${s.taf ? `<h3 class="lw-sub">Forecast for this airport (TAF)</h3><p class="lw-note">Terminal aerodrome forecast (TAF). Times are UK local time.</p>
+        <ul class="lw-taf">${parseTaf(s.taf).map(x => `<li><b>${esc(x.lab)}</b><span>${esc(x.txt)}</span></li>`).join('')}</ul>
+        <details class="lw-raw"><summary>Show raw TAF code</summary><code class="wx-raw">${esc(s.taf)}</code></details>` : `<p class="lw-note">No TAF issued for ${esc(o.icao)} right now.</p>`}
+    </div>`;
+  }
+
   async function forecast(lat, lon, force) {
     const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,wind_speed_950hPa,wind_direction_950hPa,cloud_cover,cloud_cover_low,precipitation,visibility&models=ukmo_seamless&wind_speed_unit=kn&forecast_hours=12&timezone=Europe%2FLondon`;
     const r = await getText(u, force);
@@ -351,5 +382,5 @@
     </div>`;
   }
 
-  window.AirfieldWeather = { mount, shell, station, metarCard, _t: { parseMetar, parseTaf, comps, distBrg, runways, category, groups, dToDate } };
+  window.AirfieldWeather = { mount, shell, station, metarCard, metarCardClean, _t: { parseMetar, parseTaf, comps, distBrg, runways, category, groups, dToDate } };
 })();

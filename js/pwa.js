@@ -34,7 +34,7 @@ const PWA = (() => {
     });
     window.addEventListener('load', () => {
       // Query string forces iOS standalone PWAs to fetch a fresh worker (they often keep a cached sw.js).
-      navigator.serviceWorker.register('sw.js?v=v50-20261203-notams-expand-routes', { scope: './', updateViaCache: 'none' }).then((reg) => {
+      navigator.serviceWorker.register('sw.js?v=v51-20261203-wx-clean-layout', { scope: './', updateViaCache: 'none' }).then((reg) => {
         const check = () => { try { reg.update(); } catch (_) { /* ignore */ } };
         check();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });

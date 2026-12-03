@@ -112,13 +112,15 @@
   }
 
   /* ---------- airfield picker (v44) ---------- */
+  const pickLabel = () => `${AF().name} (${AF().icao})`;
   function pickerHtml() {
     return `<div class="lw-af" id="lw-af">
-        <div class="lw-af-top"><span class="lw-af-k">Airfield</span><b class="lw-af-cur" id="lw-af-cur">${esc(AF().name)} · ${esc(AF().icao)}</b>
+        <div class="lw-af-top"><span class="lw-af-k">Your airfield</span><b class="lw-af-cur" id="lw-af-cur">${esc(AF().name)} · ${esc(AF().icao)}</b>
           <button type="button" class="lw-af-reset" id="lw-af-reset"${WA.isDefault() ? ' hidden' : ''}>Back to Booker</button></div>
         <div class="lw-af-box">
-          <input type="search" id="lw-af-q" class="lw-af-q" placeholder="Search: Shoreham, EGKA…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+          <input type="search" id="lw-af-q" class="lw-af-q" value="${esc(pickLabel())}" placeholder="Type an airfield or code" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
             role="combobox" aria-label="Search for an airfield by name or ICAO code" aria-autocomplete="list" aria-expanded="false" aria-controls="lw-af-list">
+          <button type="button" class="lw-af-x" id="lw-af-x" aria-label="Clear the airfield and type a new one"${pickLabel() ? '' : ' hidden'}>✕ <span>Clear</span></button>
           <ul class="lw-af-list" id="lw-af-list" role="listbox" aria-label="Airfields" hidden></ul>
         </div>
       </div>`;
@@ -164,9 +166,18 @@
     const q = document.getElementById('lw-af-q'), list = document.getElementById('lw-af-list'); if (!q || !list) return;
     let hits = [], hi = -1;
     const close = () => { list.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); hi = -1; };
+    const x = document.getElementById('lw-af-x');
+    const isPicked = () => q.value === pickLabel();
+    const syncX = () => { if (x) x.hidden = !q.value; };
+    const hint = () => {
+      hits = []; list.innerHTML = '<li class="lw-af-none" role="option" aria-disabled="true">Type an airfield name or code, for example Shoreham or EGKA.</li>';
+      list.hidden = false; q.setAttribute('aria-expanded', 'true');
+    };
     const draw = () => {
       const v = q.value.trim();
+      syncX();
       if (!v) { close(); return; }
+      if (isPicked()) { close(); return; }
       hits = WA.search(v, 8);
       list.innerHTML = hits.length ? hits.map((a, i) => `<li role="option" id="lw-af-o${i}" class="lw-af-o${i === hi ? ' on' : ''}" aria-selected="${i === hi}" data-icao="${esc(a.icao)}">
           <span class="lw-af-n">${esc(a.name)}</span><span class="lw-af-c">${esc(a.icao)}${WA.hasOwnMetar(a.icao) ? ' · own weather report (METAR)' : ''}</span></li>`).join('')
@@ -175,7 +186,14 @@
       if (hi >= 0) q.setAttribute('aria-activedescendant', 'lw-af-o' + hi); else q.removeAttribute('aria-activedescendant');
     };
     q.addEventListener('input', () => { hi = -1; draw(); });
-    q.addEventListener('focus', () => { if (q.value.trim()) draw(); });
+    q.addEventListener('focus', () => { if (isPicked()) { try { q.select(); } catch (_) {} } else if (q.value.trim()) draw(); });
+    /* Clear: wipe the box, keep the keyboard up and show a prompt, so changing airfield is one tap and no backspacing. */
+    const clearBox = () => { q.value = ''; hi = -1; syncX(); q.focus(); hint(); };
+    if (x) {
+      x.addEventListener('pointerdown', e => e.preventDefault());   // keep focus in the box on a phone
+      x.addEventListener('click', clearBox);
+    }
+    bindPicker.clear = clearBox;
     q.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!hits.length) return; e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; draw(); }
       else if (e.key === 'Enter') { const a = hits[hi >= 0 ? hi : 0]; if (a && !list.hidden) { e.preventDefault(); pick(a.icao); } }
@@ -184,13 +202,14 @@
     // pointerdown so the pick lands before the input loses focus on a phone
     list.addEventListener('pointerdown', e => { const li = e.target.closest('[data-icao]'); if (li) { e.preventDefault(); pick(li.dataset.icao); } });
     list.addEventListener('click', e => { const li = e.target.closest('[data-icao]'); if (li) pick(li.dataset.icao); });
-    q.addEventListener('blur', () => setTimeout(close, 150));
+    q.addEventListener('blur', () => setTimeout(() => { close(); if (!q.value.trim()) { q.value = pickLabel(); syncX(); } }, 150));
     document.getElementById('lw-af-reset').addEventListener('click', () => pick(WA.DEFAULT.icao));
     const ch = document.getElementById('lw-af-change');
     if (ch) ch.addEventListener('click', revealPicker);
     function pick(icao) {
       q.value = ''; close(); q.blur();
       const before = AF().icao; WA.set(icao);
+      q.value = pickLabel(); syncX();
       if (AF().icao !== before) airfieldChanged();
     }
   }
@@ -200,6 +219,7 @@
     const a = AF(), lab = afLabel(a);
     document.getElementById('lw-af-cur').textContent = `${a.name} · ${a.icao}`;
     document.getElementById('lw-af-reset').hidden = WA.isDefault();
+    const qq = document.getElementById('lw-af-q'); if (qq) qq.value = pickLabel();
     document.getElementById('lw-now-h').textContent = `${lab} now`;
     document.getElementById('lw-fc-h').textContent = `5-day forecast for ${lab}`;
     document.getElementById('lw-aloft-h').textContent = `Winds and temperatures at height for ${lab}`;
@@ -1565,22 +1585,20 @@
       if (!state || !S.alive || AF().icao !== a.icao) return;
       const c = d.current || {};
       const when = c.time ? new Date(Date.parse(c.time + ':00Z') - (d.utc_offset_seconds || 0) * 1000) : null;
-      const row = (k, v, big) => `<div class="lw-row${big ? ' lw-row-big' : ''}"><span class="lw-k">${k}</span><span class="lw-v">${v}</span></div>`;
-      const cb = c.cloud_base;
+      const cb = c.cloud_base, NA = 'Check with airfield';
+      const tile = (k, big, sub, cls) => `<div class="lw-tile${cls ? ' ' + cls : ''}"><div class="lw-tile-k">${k}</div><div class="lw-tile-v">${big}</div>${sub ? `<div class="lw-tile-s">${sub}</div>` : ''}</div>`;
+      const windBig = c.wind_speed_10m != null ? `<span class="lw-windarrow" style="transform:rotate(${(c.wind_direction_10m + 180) % 360}deg)" aria-hidden="true">↑</span> ${Math.round(c.wind_speed_10m)} <span class="lw-u">kt</span>` : '–';
+      const windSub = c.wind_speed_10m != null ? `From the ${compass(c.wind_direction_10m)} (${p3(c.wind_direction_10m)}° true)${c.wind_gusts_10m != null ? `<br>Gusts ${Math.round(c.wind_gusts_10m)} knots (kt)` : ''}` : NA;
       body.innerHTML = `
-        <div class="lw-windbig">
-          <span class="lw-windarrow" style="transform:rotate(${(c.wind_direction_10m + 180) % 360}deg)" aria-hidden="true">↑</span>
-          <div><div class="lw-windmain">${p3(c.wind_direction_10m)}° true · ${Math.round(c.wind_speed_10m)} knots (kt)</div>
-          <div class="lw-windsub">From the ${compass(c.wind_direction_10m)}${c.wind_gusts_10m != null ? ` · gusts ${Math.round(c.wind_gusts_10m)} knots (kt)` : ''}</div></div>
+        <p class="lw-asof">${when ? `Met Office model forecast for <b>${esc(ukTime(when))} UK time</b>, ${esc(ukDay(when))}` : 'Met Office model forecast'}. Model data, not an observation.</p>
+        <div class="lw-tiles">
+          ${tile('Wind', windBig, windSub)}
+          ${tile('Visibility', c.visibility != null ? esc(visText(c.visibility).replace(' or more', '+')) : '–', cb != null ? `Cloud base about ${ftRound(cb * 3.28084).toLocaleString('en-GB')} feet (ft)` : 'Cloud base: ' + NA)}
+          ${tile('Temperature', c.temperature_2m != null ? c.temperature_2m.toFixed(1) + '°C' : '–', c.dew_point_2m != null ? `Dew point ${c.dew_point_2m.toFixed(1)}°C` : '')}
+          ${tile('Pressure', c.pressure_msl != null ? `${Math.round(c.pressure_msl)} <span class="lw-u">hPa</span>` : '–', 'Close to QNH, in hectopascals (hPa)')}
         </div>
-        ${row('Pressure (mean sea level)', c.pressure_msl != null ? `${Math.round(c.pressure_msl)} hectopascals (hPa)` : 'Check with airfield', true)}
-        ${row('Visibility', esc(visText(c.visibility)))}
-        ${row('Cloud cover', c.cloud_cover != null ? `${Math.round(c.cloud_cover)}% total · ${Math.round(c.cloud_cover_low)}% low cloud` : 'Check with airfield')}
-        ${row('Cloud base (model estimate)', cb != null ? `about ${ftRound(cb * 3.28084).toLocaleString('en-GB')} feet (ft), ${Math.round(cb)} metres (m)` : 'Check with airfield')}
-        ${row('Weather', esc(WMO[c.weather_code] || 'Check with airfield'))}
-        ${row('Temperature / dew point', c.temperature_2m != null ? `${c.temperature_2m.toFixed(1)}°C / ${c.dew_point_2m != null ? c.dew_point_2m.toFixed(1) + '°C' : '–'}` : '–')}
-        <p class="lw-note">Winds, temperatures and the freezing level at height for ${esc(nm)} are in the <b>5 days</b> tab.</p>
-        <p class="lw-note">Met Office model value for ${esc(nm)} (${esc(a.icao)})${when ? ` at <b>${esc(ukTime(when))} UK time</b>, ${esc(ukDay(when))}` : ''}. Model data, not an observation.</p>`;
+        <div class="lw-sky"><b>Sky:</b> ${esc(WMO[c.weather_code] || NA)}${c.cloud_cover != null ? ` · cloud cover ${Math.round(c.cloud_cover)}% (low cloud ${Math.round(c.cloud_cover_low)}%)` : ''}</div>
+        <p class="lw-note">Model value for ${esc(nm)} (${esc(a.icao)}). Winds, temperatures and the freezing level at height are in the <b>5 days</b> tab.</p>`;
     } catch (e) {
       if (!state || AF().icao !== a.icao) return;
       body.innerHTML = `<p class="lw-err">Couldn't load current conditions. Check your connection and tap Refresh.</p>`;
@@ -1598,9 +1616,9 @@
     const head = r.own
       ? `<p class="lw-note">${esc(nm)} (${esc(a.icao)}) publishes its own METAR, so this is the report from the airfield itself.</p>`
       : `<p class="lw-note lw-near">${r.ownTried ? `${esc(nm)} (${esc(a.icao)}) has no METAR right now. ` : `${esc(nm)} (${esc(a.icao)}) does not publish a METAR. `}<b>Nearest reporting airport to ${esc(nm)}: ${esc(r.name)} (${esc(r.icao)}), about ${Math.round(r.nm)} nautical miles (NM) ${esc(compass(r.brg))}.</b> Conditions at ${esc(nm)} may differ.</p>`;
-    box.innerHTML = `<h2 class="lw-metar-h">Latest METAR (meteorological aerodrome report)</h2>
+    box.innerHTML = `<h2 class="lw-metar-h">Official airport report</h2><p class="lw-note lw-metar-sub">Latest METAR (meteorological aerodrome report): what was actually measured.</p>
       ${head}
-      ${AirfieldWeather.metarCard(r.s, `METAR ${esc(r.icao)} ${esc(r.name)}`)}`;
+      ${AirfieldWeather.metarCardClean(r.s, `${esc(r.name)} (${esc(r.icao)})`)}`;
   }
 
   /* ---------- 5-day forecast for the chosen airfield (v2, 27 Nov 2026; any airfield from v44) ----------
@@ -1720,5 +1738,5 @@
     }));
   }
 
-  window.LiveWeatherUI = { view, mount, unmount };
+  window.LiveWeatherUI = { view, mount, unmount, _t: { bindPicker, pickerHtml } };
 })();

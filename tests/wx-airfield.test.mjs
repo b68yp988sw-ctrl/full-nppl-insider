@@ -76,5 +76,24 @@ test('METAR: no own report -> nearest station by distance, not a fixed one (Whit
   assert.equal(ka.own, false); assert.equal(ka.ownTried, true); assert.notEqual(ka.icao, 'EGWU');
 });
 
+test('Clear button: wipes the box, focuses it and prompts; picking shows the airfield with Clear ready', () => {
+  const c = load(); const ev = {};
+  const el = (extra) => ({ hidden: false, value: '', innerHTML: '', focused: false, attrs: {}, listeners: {}, addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
+    setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, focus() { this.focused = true; }, select() { this.selected = true; }, blur() { this.focused = false; }, ...extra });
+  const q = el(), list = el({ hidden: true }), x = el(), reset = el();
+  const els = { 'lw-af-q': q, 'lw-af-list': list, 'lw-af-x': x, 'lw-af-reset': reset };
+  c.document = { getElementById: id => els[id] || null }; 
+  vm.runInContext(fs.readFileSync(new URL('../js/live-weather-ui.js', import.meta.url), 'utf8'), c, { filename: 'live-weather-ui.js' });
+  const html = c.LiveWeatherUI._t.pickerHtml();
+  assert.match(html, /id="lw-af-x"/); assert.match(html, /value="Wycombe Air Park \(Booker\) \(EGTB\)"/); assert.match(html, /Clear/);
+  c.LiveWeatherUI._t.bindPicker();
+  q.value = 'Wycombe Air Park (Booker) (EGTB)';
+  const fire = (o, t, e) => (o.listeners[t] || []).forEach(f => f(e || { preventDefault() {}, target: o }));
+  fire(q, 'focus'); assert.ok(q.selected, 'picked airfield is selected so typing replaces it'); assert.equal(list.hidden, true);
+  fire(x, 'click');
+  assert.equal(q.value, ''); assert.ok(q.focused, 'input focused'); assert.equal(list.hidden, false); assert.equal(x.hidden, true);
+  assert.match(list.innerHTML, /Type an airfield name or code/);
+  q.value = 'shoreham'; fire(q, 'input'); assert.equal(x.hidden, false); assert.match(list.innerHTML, /EGKA/);
+});
 for (const [name, fn] of tests) { try { await fn(); pass++; console.log('ok  ', name); } catch (e) { console.error('FAIL', name, '\n', e.message); process.exitCode = 1; } }
 console.log(`\n${pass} tests passed`);
