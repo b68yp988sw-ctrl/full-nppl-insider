@@ -131,6 +131,36 @@
     if (seed && !WA.list.some(a => a.icao === seed.icao)) return `${seed.name} is not in the aerodrome section (AD 2) of the UK Aeronautical Information Publication (AIP), so the app has no checked position for its weather. Pick a nearby airfield instead.`;
     return 'No airfield found. The list has the aerodromes in the UK Aeronautical Information Publication (AIP), section AD 2; farm strips and unlicensed airfields are not in it.';
   }
+  /* Scroll the airfield search fully into view below the sticky top bar and clock, then flash it once. */
+  function revealPicker() {
+    const box = document.getElementById('lw-af');
+    const q = document.getElementById('lw-af-q');
+    if (!box) return;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stack = document.getElementById('top-stack');
+    const gap = 8;
+    const topOffset = (stack ? stack.getBoundingClientRect().height : 0) + gap;
+    const y = Math.max(0, window.scrollY + box.getBoundingClientRect().top - topOffset);
+    const flash = () => {
+      box.classList.remove('lw-af-flash');
+      void box.offsetWidth;
+      box.classList.add('lw-af-flash');
+      const done = ev => { if (!ev || ev.target === box) box.classList.remove('lw-af-flash'); };
+      box.addEventListener('animationend', done, { once: true });
+      setTimeout(() => done(), 1600);
+      if (q) q.focus({ preventScroll: true });
+    };
+    if (reduce || Math.abs((window.scrollY || 0) - y) < 2) {
+      if (Math.abs((window.scrollY || 0) - y) >= 2) window.scrollTo(0, y);
+      flash();
+      return;
+    }
+    let finished = false;
+    const finish = () => { if (finished) return; finished = true; window.removeEventListener('scrollend', finish); flash(); };
+    window.addEventListener('scrollend', finish, { once: true });
+    setTimeout(finish, 650);
+    window.scrollTo({ top: y, behavior: 'smooth' });
+  }
   function bindPicker() {
     const q = document.getElementById('lw-af-q'), list = document.getElementById('lw-af-list'); if (!q || !list) return;
     let hits = [], hi = -1;
@@ -158,7 +188,7 @@
     q.addEventListener('blur', () => setTimeout(close, 150));
     document.getElementById('lw-af-reset').addEventListener('click', () => pick(WA.DEFAULT.icao));
     const ch = document.getElementById('lw-af-change');
-    if (ch) ch.addEventListener('click', () => { document.getElementById('lw-af').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => q.focus({ preventScroll: true }), 350); });
+    if (ch) ch.addEventListener('click', revealPicker);
     function pick(icao) {
       q.value = ''; close(); q.blur();
       const before = AF().icao; WA.set(icao);
