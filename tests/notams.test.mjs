@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import { parseCoord, parseValidity, parseNotamBlock, parsePib, categoryOf, titleOf, isUkNotam } from '../server/fetch-notams.mjs';
+
+const require = createRequire(import.meta.url);
+const Geom = require('../js/notams-geom.js');
 
 let pass = 0;
 const test = (name, fn) => { try { fn(); pass++; console.log('ok  ', name); } catch (e) { console.error('FAIL', name, '\n', e.message); process.exitCode = 1; } };
@@ -111,7 +115,7 @@ test('live uk-notams.json has a real PIB and UK NOTAMs', () => {
 });
 
 // UI helpers
-const ctx = { console, Date, Math, JSON, Intl, setTimeout, clearTimeout, AbortController, document: { getElementById() { return null; }, createElement() { return { style: {}, appendChild() {} }; }, head: { appendChild() {} }, addEventListener() {}, removeEventListener() {} }, window: {}, location: { href: '' } };
+const ctx = { console, Date, Math, JSON, Intl, setTimeout, clearTimeout, AbortController, NotamsGeom: Geom, document: { getElementById() { return null; }, createElement() { return { style: {}, appendChild() {} }; }, head: { appendChild() {} }, addEventListener() {}, removeEventListener() {} }, window: {}, location: { href: '' } };
 ctx.window = ctx;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(new URL('../js/notams-ui.js', import.meta.url), 'utf8'), ctx, { filename: 'notams-ui.js' });
@@ -296,6 +300,98 @@ test('shouldShowBackToMap: hidden at the top, shown after scrolling past the map
   assert.equal(T.shouldShowBackToMap(-40), true);
   assert.equal(T.shouldShowBackToMap(120, 200), true);
   assert.equal(T.shouldShowBackToMap(200, 200), false);
+});
+
+test('parseGeometry: official area bounded by coordinates is a polygon, first point not repeated', () => {
+  const text = `UAS OPR BEYOND VISUAL LINE OF SIGHT (BVLOS) UTILISING VISUAL
+OBSERVERS (EXTENDED LINE OF SIGHT) WI AREA BOUNDED BY:
+515141N 0005614W - 515155N 0005550W - 515131N 0005512W -
+515109N 0005426W - 515047N 0005341W - 515039N 0005323W -
+515028N 0005251W - 514943N 0005153W - 514838N 0005024W -
+514820N 0005004W - 514805N 0005034W - 514843N 0005112W -
+515015N 0005320W - 515141N 0005614W (AYLESBURY). MAX HGT 500FT AGL.`;
+  const g = Geom.parseGeometry(text);
+  assert.equal(g.kind, 'polygon');
+  assert.equal(g.points.length, 13);
+  assert.equal(g.latlngs.length, 13);
+  const first = Geom.parseCoord('515141N 0005614W');
+  const last = Geom.parseCoord('515015N 0005320W');
+  assert.ok(Math.abs(g.points[0].lat - first.lat) < 1e-6);
+  assert.ok(Math.abs(g.points[12].lat - last.lat) < 1e-6);
+});
+
+test('parseGeometry: official corridor with either-side width is a route, not a polygon', () => {
+  const text = 'UNLIT SUSPENDED WIRES WI 0.5NM EITHER SIDE OF TRACK AND 0.5NM RADIUS OF PSN 541219N 0020602W - 541213N 0020554W (BUCKDEN WOOD LANE, NORTH YORKSHIRE).';
+  const g = Geom.parseGeometry(text);
+  assert.equal(g.kind, 'route');
+  assert.equal(g.points.length, 2);
+  assert.equal(g.halfWidthNm, 0.5);
+  const buf = Geom.corridorLatLngs(g.points, g.halfWidthNm);
+  assert.ok(buf && buf.length >= 4);
+});
+
+test('parseGeometry: BTN PSN underslung-load corridor', () => {
+  const text = 'CIVIL AIRCRAFT NOTIFICATION PROCEDURE - UNDERSLUNG LOADS OPR WI 2NM EITHER SIDE OF TRACK AND 2NM RADIUS BTN PSN 533705N 0015816W - 533731N 0020122W (CALDERDALE, WEST YORKSHIRE)';
+  const g = Geom.parseGeometry(text);
+  assert.equal(g.kind, 'route');
+  assert.equal(g.halfWidthNm, 2);
+  assert.equal(g.points.length, 2);
+});
+
+test('parseGeometry: a single-point drone notice does not invent a route', () => {
+  const text = 'UAS OPR WI 1NM RADIUS OF PSN 512011N 0003211W (EXAMPLE). MAX HGT 400FT AGL.';
+  assert.equal(Geom.parseGeometry(text), null);
+  assert.equal(Geom.extractCoords(text).length, 1);
+  const closed = 'AD CLSD TO VISITING FIXED-WING ACFT';
+  assert.equal(Geom.parseGeometry(closed), null);
+});
+
+test('parseGeometry: several crane positions are not treated as a flight route', () => {
+  const text = `ADD THREE NEW CRANES TO LONDON CITY AD OBSTACLES
+OBSTACLE ID: 2026/CR/048 TYPE: TOWER CRANE 1 POSITION: 512958N 0000340E
+OBSTACLE ID: 2026/CR/049 TYPE: TOWER CRANE 2 POSITION: 512959N 0000342E
+OBSTACLE ID: 2026/CR/050 TYPE: TOWER CRANE 3 POSITION: 513001N 0000345E`;
+  assert.equal(Geom.parseGeometry(text), null);
+  const craneTrack = 'LIT CRANE OPR PSN 515215N 0002311W - 515214N 0002248W - 515221N 0002217W - 515226N 0002144W - 515233N 0002106W (LUTON AD PERIMETER TRACK) MAX HEIGHT 26FT AGL';
+  assert.equal(Geom.parseGeometry(craneTrack), null);
+});
+
+test('parseGeometry: live bulletin has real official areas and a few corridors, not invented paths', () => {
+  let polygons = 0, routes = 0, circleOnlyDrone = 0, drones = 0;
+  const droneRe = /\b(UAS|RPAS|UNMANNED|DRONE|UAV)\b/i;
+  for (const n of live.notams) {
+    const g = Geom.parseGeometry(n.text || '');
+    if (g && g.kind === 'polygon') polygons++;
+    else if (g && g.kind === 'route') routes++;
+    if (droneRe.test(n.text || '')) {
+      drones++;
+      if (!g) circleOnlyDrone++;
+    }
+  }
+  assert.ok(polygons >= 50, 'expected dozens of official area polygons, got ' + polygons);
+  assert.ok(routes >= 2, 'expected a few official corridors, got ' + routes);
+  assert.ok(circleOnlyDrone > 50, 'many drone notices are still a point and radius only, got ' + circleOnlyDrone);
+  assert.ok(drones > 100);
+});
+
+test('view: enlarge button, Your airfields and Search NOTAMs sit together under the map', () => {
+  const html = ctx.NotamsUI.view({ setNav() {}, titleEl: { textContent: '' }, btnBack: { hidden: false } });
+  const iMap = html.indexOf('id="nm-mapwrap"');
+  const iExpand = html.indexOf('id="nm-expand"');
+  const iAf = html.indexOf('Your airfields');
+  const iKw = html.indexOf('Search NOTAMs');
+  const iList = html.indexOf('id="nm-list"');
+  assert.ok(iMap >= 0 && iExpand > iMap);
+  assert.ok(iAf > iExpand && iKw > iAf && iKw < iList);
+  assert.match(html, /aria-label="Expand map"/);
+  assert.match(html, /e\.g\. drone, Booker, parachute/);
+  assert.match(html, /nm-find/);
+  const ayles = live.notams.find(n => n.id === 'H5886/26');
+  if (ayles) {
+    const line = Geom.geometryLine(ayles);
+    assert.match(line, /Official area from the notice/);
+    assert.equal(T.geometryOf(ayles).kind, 'polygon');
+  }
 });
 
 console.log(pass + ' tests passed');

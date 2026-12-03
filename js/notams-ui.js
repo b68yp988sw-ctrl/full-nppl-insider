@@ -1,4 +1,4 @@
-/* Live NOTAMs page (v49, 1 Dec 2026).
+/* Live NOTAMs page (v50, 3 Dec 2026).
  * Data: data/uk-notams.json, built from the official UK National Air Traffic Services (NATS)
  * public Pre-flight Information Bulletin (PIB) by server/fetch-notams.mjs (updated about once an hour).
  * Map: Leaflet 1.9.4 (bundled). Opens on the whole United Kingdom; you can pin your own airfields.
@@ -125,6 +125,42 @@
     } else {
       fillOpacity = large ? 0.04 : 0.07;
       opacity = z <= 6 ? 0.9 : 0.96;
+    }
+    const g = geometryOf(row.n);
+    if (g && g.kind === 'polygon' && g.latlngs && g.latlngs.length >= 3) {
+      return {
+        kind: 'polygon',
+        latlngs: g.latlngs,
+        color: col,
+        style: {
+          color: col,
+          weight: selected ? 2.6 : 1.6,
+          fillColor: col,
+          fillOpacity: selected ? 0.22 : (anySel ? 0.05 : 0.12),
+          fill: true,
+          opacity: selected ? 1 : (anySel ? 0.45 : 0.95),
+          lineJoin: 'round',
+          lineCap: 'round'
+        }
+      };
+    }
+    if (g && g.kind === 'route' && g.latlngs && g.latlngs.length >= 2) {
+      return {
+        kind: 'route',
+        latlngs: g.latlngs,
+        points: g.points,
+        halfWidthNm: g.halfWidthNm,
+        color: col,
+        style: {
+          color: col,
+          weight: selected ? 3.4 : 2.4,
+          opacity: selected ? 1 : (anySel ? 0.45 : 0.95),
+          fill: false,
+          dashArray: null,
+          lineJoin: 'round',
+          lineCap: 'round'
+        }
+      };
     }
     if (asPoint) {
       return {
@@ -276,39 +312,44 @@
     ctx.titleEl.textContent = 'NOTAMs';
     ctx.btnBack.hidden = false;
     return `<div class="nm">
-      <div class="nm-mapwrap" id="nm-mapwrap">
-        <div id="nm-map" class="nm-map" aria-label="UK NOTAM map"></div>
-        <div id="nm-mapmsg" class="nm-mapmsg" hidden></div>
-      </div>
-      <div class="nm-basemap" role="group" aria-label="Map or satellite view">
-        <button type="button" class="nm-base on" data-nm-base="map" aria-pressed="true">Map</button>
-        <button type="button" class="nm-base" data-nm-base="sat" aria-pressed="false">Satellite</button>
-      </div>
-      <section class="nm-selected" id="nm-selected" hidden aria-live="polite"></section>
-      <section class="nm-card nm-airfields" aria-label="Your airfields">
-        <p class="nm-search-lab">Your airfields</p>
-        <p class="nm-af-help">Type an airfield to pin it on the map. Add as many as you like — for example your departure, destination and an alternate.</p>
-        <div class="nm-af-chips" id="nm-af-chips"></div>
-        <div class="nm-search nm-af-search" id="nm-af-search">
-          <label class="nm-search-lab" for="nm-q" id="nm-q-lab">Type your airfield</label>
-          <input type="search" id="nm-q" class="nm-q" placeholder="e.g. Booker or EGTB" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="nm-suggest">
-          <div id="nm-suggest" class="nm-suggest" hidden role="listbox"></div>
+      <div class="nm-mapstage" id="nm-mapstage">
+        <div class="nm-mapwrap" id="nm-mapwrap">
+          <div id="nm-map" class="nm-map" aria-label="UK NOTAM map"></div>
+          <div id="nm-mapmsg" class="nm-mapmsg" hidden></div>
+          <button type="button" class="nm-expand" id="nm-expand" aria-expanded="false" aria-label="Expand map" title="Expand map"><svg class="nm-expand-ic" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 3h4v1.6H4.6V7H3V3zm6 0h4v4h-1.6V4.6H9V3zM3 9h1.6v2.4H7V13H3V9zm8.4 0H13v4H9v-1.6h2.4V9z"/></svg> Expand</button>
         </div>
-        <button type="button" class="nm-af-add" id="nm-af-add">+ Add another airfield</button>
-        <button type="button" class="nm-af-clear" id="nm-af-clear" hidden>Clear all · Whole UK</button>
-        <div class="nm-row nm-af-rad" role="group" aria-label="Area">
-          <button type="button" class="nm-chip on" data-nm-rad="all" aria-pressed="true">Whole UK</button>
-          <button type="button" class="nm-chip" data-nm-rad="25" aria-pressed="false" aria-label="25 nautical miles of your airfields">25 NM</button>
-          <button type="button" class="nm-chip" data-nm-rad="50" aria-pressed="false" aria-label="50 nautical miles of your airfields">50 NM</button>
+        <div class="nm-basemap" role="group" aria-label="Map or satellite view">
+          <button type="button" class="nm-base on" data-nm-base="map" aria-pressed="true">Map</button>
+          <button type="button" class="nm-base" data-nm-base="sat" aria-pressed="false">Satellite</button>
         </div>
-        <p class="nm-af-hint" id="nm-af-hint" hidden>Add an airfield first to show only notices within 25 or 50 nautical miles (NM) of your airfields. Until then the map stays on the whole United Kingdom.</p>
+        <section class="nm-selected" id="nm-selected" hidden aria-live="polite"></section>
+      </div>
+      <section class="nm-card nm-find" aria-label="Your airfields and Search NOTAMs">
+        <div class="nm-find-af">
+          <p class="nm-search-lab">Your airfields</p>
+          <div class="nm-af-chips" id="nm-af-chips"></div>
+          <div class="nm-search nm-af-search" id="nm-af-search">
+            <label class="nm-search-lab" for="nm-q" id="nm-q-lab">Type your airfield</label>
+            <input type="search" id="nm-q" class="nm-q" placeholder="e.g. Booker or EGTB" aria-label="Type your airfield" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="nm-suggest">
+            <div id="nm-suggest" class="nm-suggest" hidden role="listbox"></div>
+          </div>
+          <div class="nm-find-af-row">
+            <button type="button" class="nm-af-add" id="nm-af-add">+ Add another airfield</button>
+            <button type="button" class="nm-af-clear" id="nm-af-clear" hidden>Clear all · Whole UK</button>
+            <div class="nm-row nm-af-rad" role="group" aria-label="Area">
+              <button type="button" class="nm-chip on" data-nm-rad="all" aria-pressed="true">Whole UK</button>
+              <button type="button" class="nm-chip" data-nm-rad="25" aria-pressed="false" aria-label="25 nautical miles of your airfields">25 NM</button>
+              <button type="button" class="nm-chip" data-nm-rad="50" aria-pressed="false" aria-label="50 nautical miles of your airfields">50 NM</button>
+            </div>
+          </div>
+          <p class="nm-af-hint" id="nm-af-hint" hidden>Add an airfield first to show only notices within 25 or 50 nautical miles (NM) of your airfields. Until then the map stays on the whole United Kingdom.</p>
+        </div>
+        <div class="nm-search nm-kw-wrap nm-find-kw">
+          <label class="nm-search-lab" for="nm-kw"><span class="nm-kw-ico" aria-hidden="true">🔍</span> Search NOTAMs</label>
+          <input type="search" id="nm-kw" class="nm-q" placeholder="e.g. drone, Booker, parachute" autocomplete="off" spellcheck="false">
+          <button type="button" class="nm-kw-clear" id="nm-kw-clear" hidden aria-label="Clear NOTAM search">×</button>
+        </div>
       </section>
-      <p class="nm-legend" id="nm-legend"><span><i class="nm-sw nm-sw-red"></i> Restricted, danger, prohibited or closed</span><span><i class="nm-sw nm-sw-amber"></i> Navigation warnings, displays and drones</span><span><i class="nm-sw nm-sw-info"></i> Obstacles and other notices</span></p>
-      <div class="nm-search nm-kw-wrap">
-        <label class="nm-search-lab" for="nm-kw">Search NOTAMs</label>
-        <input type="search" id="nm-kw" class="nm-q" placeholder="e.g. drone, crane, closed, L5937" autocomplete="off" spellcheck="false">
-        <button type="button" class="nm-kw-clear" id="nm-kw-clear" hidden aria-label="Clear NOTAM search">×</button>
-      </div>
       <div class="nm-note nm-safety" role="note">
         <p>From the official National Air Traffic Services (NATS) public bulletin, updated about once an hour. <b>Confirm official NOTAMs on NATS Aeronautical Information Service (AIS) or SkyDemon before flight.</b></p>
         <p class="nm-updated" id="nm-updated">Loading the bulletin…</p>
@@ -429,7 +470,20 @@
     return radiusNm == null || !(airfields && airfields.length);
   }
 
+  function geom() {
+    return (typeof NotamsGeom !== 'undefined') ? NotamsGeom : null;
+  }
+
+  function geometryOf(n) {
+    if (!n) return null;
+    if (n._geom !== undefined) return n._geom;
+    const G = geom();
+    n._geom = (G && G.parseGeometry) ? G.parseGeometry(n.text || '') : null;
+    return n._geom;
+  }
+
   function shouldPlotCircle(row) {
+    if (row && row.n && geometryOf(row.n)) return true;
     return !!(row && row.n && row.n.lat != null && row.n.lon != null && !row.wide);
   }
 
@@ -535,6 +589,8 @@
     const dist = (row.dist != null && near) ? `${row.dist < 10 ? row.dist.toFixed(1) : Math.round(row.dist)} nautical miles (NM) from ${esc(near.name || near.icao)}` : '';
     const height = heightLine(n.lower, n.upper);
     const rad = (n.radiusNm && !row.wide) ? `Radius ${n.radiusNm} nautical miles (NM)` : (row.wide ? 'Wide-area notice (not drawn to scale on the map)' : '');
+    const G = geom();
+    const shapeLine = (G && G.geometryLine) ? G.geometryLine(n) : '';
     return `<article class="nm-notam nm-notam-${row.badge}${selected ? ' on' : ''}" id="nm-card-${esc(n.id)}" data-nm-id="${esc(n.id)}">
       <header class="nm-notam-h">
         <span class="nm-badge nm-badge-${row.badge}">${esc(badgeLabel(n))}</span>
@@ -544,6 +600,7 @@
       <p class="nm-meta">${esc(loc)}${dist ? ' · ' + dist : ''}</p>
       <p class="nm-meta">${esc(validityLine(n))}</p>
       ${height ? `<p class="nm-meta">${esc(height)}</p>` : ''}
+      ${shapeLine ? `<p class="nm-meta">${esc(shapeLine)}</p>` : ''}
       ${rad ? `<p class="nm-meta">${esc(rad)}</p>` : ''}
       ${n.schedule ? `<p class="nm-meta">Published schedule (times in Coordinated Universal Time (UTC)): ${esc(n.schedule)}</p>` : ''}
       <pre class="nm-text">${esc(n.text)}</pre>
@@ -557,6 +614,8 @@
     const dist = (row.dist != null && near) ? `${row.dist < 10 ? row.dist.toFixed(1) : Math.round(row.dist)} nautical miles (NM) from ${near.name || near.icao}` : '';
     const height = heightLine(n.lower, n.upper);
     const rad = (n.radiusNm && !row.wide) ? `Radius ${n.radiusNm} nautical miles (NM)` : (row.wide ? 'Wide-area notice (not drawn to scale on the map)' : '');
+    const G = geom();
+    const shapeLine = (G && G.geometryLine) ? G.geometryLine(n) : '';
     return `<article class="nm-notam nm-notam-${row.badge} on nm-selected-card" data-nm-id="${esc(n.id)}">
       <header class="nm-selected-h">
         <p class="nm-search-lab">Selected notice</p>
@@ -571,6 +630,7 @@
         <p class="nm-meta">${esc(loc)}${dist ? ' · ' + dist : ''}</p>
         <p class="nm-meta">${esc(validityLine(n))}</p>
         ${height ? `<p class="nm-meta">${esc(height)}</p>` : ''}
+        ${shapeLine ? `<p class="nm-meta">${esc(shapeLine)}</p>` : ''}
         ${rad ? `<p class="nm-meta">${esc(rad)}</p>` : ''}
         ${n.schedule ? `<p class="nm-meta">Published schedule (times in Coordinated Universal Time (UTC)): ${esc(n.schedule)}</p>` : ''}
         <pre class="nm-text">${esc(n.text)}</pre>
@@ -613,15 +673,52 @@
   function makeShape(row, S, layer) {
     const want = styleFor(row, S);
     const n = row.n;
+    const G = geom();
     let shape;
-    if (want.kind === 'circle') {
+    if (want.kind === 'polygon') {
+      shape = L.polygon(want.latlngs, want.style);
+      shape._nmKind = 'polygon';
+    } else if (want.kind === 'route') {
+      const group = L.featureGroup();
+      const half = want.halfWidthNm;
+      if (half && G && G.corridorLatLngs) {
+        const buf = G.corridorLatLngs(want.points || [], half);
+        if (buf && buf.length >= 4) {
+          L.polygon(buf, {
+            color: want.color,
+            weight: 1.1,
+            fillColor: want.color,
+            fillOpacity: (S && S.selected === n.id) ? 0.16 : ((S && S.selected) ? 0.04 : 0.10),
+            fill: true,
+            opacity: (S && S.selected === n.id) ? 0.95 : ((S && S.selected) ? 0.35 : 0.75),
+            dashArray: '5, 5',
+            interactive: true
+          }).addTo(group);
+        }
+      }
+      L.polyline(want.latlngs, want.style).addTo(group);
+      (want.latlngs || []).forEach(ll => {
+        L.circleMarker(ll, {
+          radius: (S && S.selected === n.id) ? 4.2 : 3.1,
+          color: '#f8fafc',
+          weight: 1.2,
+          fillColor: want.color,
+          fillOpacity: 1,
+          opacity: 1
+        }).addTo(group);
+      });
+      group._nmKind = 'route';
+      shape = group;
+    } else if (want.kind === 'circle') {
       shape = L.circle([n.lat, n.lon], want.style);
+      shape._nmKind = 'circle';
     } else {
       const st = Object.assign({}, want.style);
       const r = st.radius;
       delete st.radius;
       shape = L.circleMarker([n.lat, n.lon], st);
       if (r != null) shape.setRadius(r);
+      shape._nmKind = 'point';
     }
     shape.bindPopup(popupHtml(n, row, S.fields), { maxWidth: 250, className: 'nm-popup', autoPan: false });
     shape.on('click', () => selectNotam(S, n.id, true));
@@ -674,11 +771,16 @@
     for (const row of (S.rows || []).filter(shouldPlotCircle)) {
       const want = styleFor(row, S);
       const shape = S.shapes.get(row.n.id);
-      const isCircle = !!(shape && shape instanceof L.Circle);
-      const needCircle = want.kind === 'circle';
-      if (shape && isCircle === needCircle) {
+      const haveKind = shape && shape._nmKind;
+      if (shape && haveKind === want.kind && (want.kind === 'circle' || want.kind === 'point')) {
         shape.setStyle(want.style);
         if (typeof shape.setRadius === 'function' && want.style.radius != null) shape.setRadius(want.style.radius);
+      } else if (shape && haveKind === want.kind && want.kind === 'polygon') {
+        shape.setStyle(want.style);
+      } else if (shape && haveKind === want.kind && want.kind === 'route') {
+        // Route groups mix a corridor, a line and waypoint dots — rebuild to keep styles in sync.
+        try { S.layer.removeLayer(shape); } catch (_) {}
+        S.shapes.set(row.n.id, makeShape(row, S, S.layer));
       } else {
         if (shape) {
           try { S.layer.removeLayer(shape); } catch (_) {}
@@ -700,7 +802,8 @@
     if (!id) return;
     const shape = S.shapes && S.shapes.get(id);
     const row = (S.rows || []).find(r => r.n.id === id);
-    if (row && shouldPlotCircle(row) && styleFor(row, S).kind === 'circle' && S.layer) {
+    const kind = row ? styleFor(row, S).kind : null;
+    if (row && shouldPlotCircle(row) && kind === 'circle' && S.layer) {
       const st = styleFor(row, S).style;
       S._selHalo = L.circle([row.n.lat, row.n.lon], {
         radius: st.radius, color: '#ffffff', weight: Math.max(3.2, (st.weight || 2) + 1.4),
@@ -774,7 +877,8 @@
   }
 
   function zoomToNotam(S, n, shape) {
-    if (!S.map || !n || n.lat == null || n.lon == null) return;
+    if (!S.map || !n) return;
+    const g = geometryOf(n);
     const radM = (n.radiusNm && n.radiusNm < WIDE_NM) ? n.radiusNm * 1852 : 0;
     let maxZoom = 15;
     if (radM >= 15 * 1852) maxZoom = 11;
@@ -782,6 +886,21 @@
     else if (radM >= 4 * 1852) maxZoom = 13;
     else if (radM >= 2 * 1852) maxZoom = 14;
     const pad = { paddingTopLeft: [28, 16], paddingBottomRight: [16, 28], maxZoom, animate: true };
+    if (g && g.latlngs && g.latlngs.length >= 2 && window.L && L.latLngBounds) {
+      try {
+        const b = L.latLngBounds(g.latlngs);
+        if (g.halfWidthNm) {
+          const d = g.halfWidthNm / 60;
+          b.extend([b.getSouth() - d, b.getWest() - d]);
+          b.extend([b.getNorth() + d, b.getEast() + d]);
+        }
+        if (b.isValid && b.isValid()) {
+          S.map.fitBounds(b, pad);
+          return;
+        }
+      } catch (_) {}
+    }
+    if (n.lat == null || n.lon == null) return;
     // Use the true geographic radius. At country zoom the shape may only be a
     // dot, whose bounds would zoom in too far and hide the ring.
     if (radM > 0 && typeof L !== 'undefined' && L.latLng) {
@@ -805,6 +924,30 @@
     const shape = S.shapes && S.selected && S.shapes.get(S.selected);
     if (shape && shape.openPopup) shape.openPopup();
     raiseSelected(S);
+  }
+
+  function setExpanded(S, on) {
+    S.expanded = !!on;
+    const stage = document.getElementById('nm-mapstage');
+    const btn = document.getElementById('nm-expand');
+    const root = document.querySelector('.nm');
+    if (stage) stage.classList.toggle('nm-map-full', S.expanded);
+    if (root) root.classList.toggle('nm-full', S.expanded);
+    document.documentElement.classList.toggle('nm-map-open', S.expanded);
+    if (btn) {
+      btn.setAttribute('aria-expanded', S.expanded ? 'true' : 'false');
+      btn.setAttribute('aria-label', S.expanded ? 'Close expanded map' : 'Expand map');
+      btn.setAttribute('title', S.expanded ? 'Close expanded map' : 'Expand map');
+      btn.innerHTML = S.expanded
+        ? '<svg class="nm-expand-ic" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M4.2 3.1 8 6.9l3.8-3.8 1.1 1.1L9.1 8l3.8 3.8-1.1 1.1L8 9.1l-3.8 3.8-1.1-1.1L6.9 8 3.1 4.2z"/></svg> Close'
+        : '<svg class="nm-expand-ic" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 3h4v1.6H4.6V7H3V3zm6 0h4v4h-1.6V4.6H9V3zM3 9h1.6v2.4H7V13H3V9zm8.4 0H13v4H9v-1.6h2.4V9z"/></svg> Expand';
+    }
+    const back = document.getElementById('nm-back-map');
+    if (back && S.expanded) back.hidden = true;
+    const size = () => { try { if (S.map) S.map.invalidateSize(); } catch (_) {} };
+    setTimeout(size, 60);
+    setTimeout(size, 220);
+    if (!S.expanded && S._onScroll) S._onScroll();
   }
 
   function scrollToMap(smooth) {
@@ -1121,12 +1264,25 @@
     };
     paintAirfields(S);
     bindFilters(S);
+    S.expanded = false;
+    const exp = document.getElementById('nm-expand');
+    if (exp) exp.addEventListener('click', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setExpanded(S, !S.expanded);
+    });
+    S._onKey = ev => {
+      if (ev.key === 'Escape' && S.expanded) { ev.preventDefault(); setExpanded(S, false); }
+    };
+    document.addEventListener('keydown', S._onKey);
+    S._onResize = () => { if (S.expanded && S.map) { try { S.map.invalidateSize(); } catch (_) {} } };
+    window.addEventListener('resize', S._onResize);
     const back = document.getElementById('nm-back-map');
     if (back) back.addEventListener('click', () => scrollToMap(true));
     const onScroll = S._onScroll = () => {
       if (state !== S || !back) return;
       const wrap = document.getElementById('nm-mapwrap');
-      const show = !!(wrap && shouldShowBackToMap(wrap.getBoundingClientRect().bottom));
+      const show = !S.expanded && !!(wrap && shouldShowBackToMap(wrap.getBoundingClientRect().bottom));
       back.hidden = !show;
     };
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -1200,8 +1356,11 @@
     try { if (S.abort) S.abort.abort(); } catch (_) {}
     try { if (S._docClick) document.removeEventListener('click', S._docClick); } catch (_) {}
     try { if (S._onScroll) window.removeEventListener('scroll', S._onScroll); } catch (_) {}
+    try { if (S._onKey) document.removeEventListener('keydown', S._onKey); } catch (_) {}
+    try { if (S._onResize) window.removeEventListener('resize', S._onResize); } catch (_) {}
+    try { document.documentElement.classList.remove('nm-map-open'); } catch (_) {}
     try { if (S.map) { S.map.remove(); } } catch (_) {}
   }
 
-  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, colourOf, metresPerPx, styleFor, overlapsWindow, nmBetween, matchesKeyword, addAirfield, removeAirfield, readSavedAirfields, writeSavedAirfields, isAllUkView, shouldPlotCircle, annotate, filtered, searchAirfields, selectedPanelHtml, shouldShowBackToMap, AF_KEY, UK_FIT, WIDE_NM, parseUsed: true } };
+  window.NotamsUI = { view, mount, unmount, _t: { formatLimit, heightLine, ukWhen, badgeOf, colourOf, metresPerPx, styleFor, overlapsWindow, nmBetween, matchesKeyword, addAirfield, removeAirfield, readSavedAirfields, writeSavedAirfields, isAllUkView, shouldPlotCircle, annotate, filtered, searchAirfields, selectedPanelHtml, shouldShowBackToMap, geometryOf, AF_KEY, UK_FIT, WIDE_NM, parseUsed: true } };
 })();
