@@ -3505,7 +3505,7 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 }
 
 /* v51: Live weather clean layout + airfield clear button */
-.lw-af-q { padding-right: 104px; text-overflow: ellipsis; }
+.lw-af-q { padding-right: 112px; text-overflow: ellipsis; }
 .lw-af-x { position: absolute; right: 6px; top: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1.5px solid #fbbf24; background: #2a1d05; color: #fde68a; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .lw-af-x[hidden] { display: none; }
 .lw-af-x:active { background: #4a3408; }
@@ -3541,3 +3541,57 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .lw-taf li { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); display: flex; flex-direction: column; gap: 2px; font-size: 16px; color: #f1f5f9; line-height: 1.4; }
 .lw-taf li b { color: #93c5fd; font-size: 14px; }
 .lw-af-q::-webkit-search-cancel-button, .lw-af-q::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+
+/* ===== v51b: Live weather colour-coded sections (same look as the Home page tiles) ===== */
+.lw-card, .lw-af { padding: 0; margin: 0 0 24px; border-radius: 22px; overflow: visible; background: #0d0c1e; border: 1.5px solid var(--b, rgba(255,255,255,.28)); box-shadow: 0 6px 18px rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.2); }
+.lw-ban { --c1:#475569; --c2:#1e293b; --neon:#cbd5e1; display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 20.5px 20.5px 0 0; background: linear-gradient(110deg, var(--c1) 0%, var(--c2) 100%); border-bottom: 3px solid var(--neon); color: #fff; }
+.lw-ban-ico { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 15px; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.35); }
+.lw-ban-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lw-ban-t { margin: 0; font-size: 22px; font-weight: 900; line-height: 1.15; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.lw-ban-s { font-size: 15px; line-height: 1.3; color: #f1f5f9; text-shadow: 0 1px 2px rgba(0,0,0,.5); overflow-wrap: anywhere; }
+.lw-ban-btn { flex: 0 0 auto; background: rgba(0,0,0,.35) !important; border-color: rgba(255,255,255,.7) !important; }
+.lw-ban-slate  { --c1:#475a8a; --c2:#1e2a55; --neon:#a5b4fc; }
+.lw-ban-sky    { --c1:#0284c7; --c2:#172a6b; --neon:#7dd3fc; }
+.lw-ban-teal   { --c1:#0d9488; --c2:#0b4440; --neon:#5eead4; }
+.lw-ban-amber  { --c1:#d97706; --c2:#6b3507; --neon:#fcd34d; }
+.lw-ban-violet { --c1:#7c3aed; --c2:#3b0d8c; --neon:#c4b5fd; }
+.lw-ban-indigo { --c1:#4f46e5; --c2:#1e1b6b; --neon:#a5b4fc; }
+#lw-af { --b: rgba(165,180,252,.7); position: relative; }
+#lw-now { --b: rgba(125,211,252,.8); }
+#lw-metar-card { --b: rgba(94,234,212,.8); }
+#lw-taf-card { --b: rgba(252,211,77,.8); }
+#lw-fc { --b: rgba(196,181,253,.8); }
+#lw-aloft { --b: rgba(165,180,252,.8); }
+.lw-sec-body, .lw-af-pad { padding: 16px; }
+.lw-af-pad { display: flex; flex-direction: column; gap: 10px; }
+.lw-af-pad .lw-af-reset { align-self: flex-start; }
+.lw-metar-wrap { margin: 0; }
+.lw-asof { margin: 0 0 12px; font-size: 15px; color: #cbd5e1; }
+.lw-tiles { gap: 12px; }
+.lw-tile { padding: 14px 12px; border-radius: 16px; background: #13183a; border: 1.5px solid rgba(255,255,255,.18); border-top: 4px solid var(--neon, #7dd3fc); }
+#lw-now .lw-tile { --neon: #38bdf8; } #lw-metar-card .lw-tile { --neon: #2dd4bf; }
+#lw-now .lw-tile-k { color: #7dd3fc; } #lw-metar-card .lw-tile-k { color: #5eead4; }
+.lw-tile-v { font-size: 32px; }
+.lw-sky { background: rgba(56,189,248,.12); border: 1px solid rgba(125,211,252,.35); font-size: 17px; }
+.lw-badge { display: block; text-align: center; margin: 0 0 14px; padding: 12px 14px; font-size: 19px; font-weight: 900; border-radius: 14px; border-width: 2px; }
+.lw-near-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(251,191,36,.12); border: 1px solid rgba(251,191,36,.5); color: #fde68a; font-size: 15px; font-weight: 700; }
+.lw-dl { margin: 14px 0 0; display: grid; gap: 8px; }
+.lw-dl > * { margin: 0; }
+.lw-dl dt { font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #5eead4; }
+.lw-dl dd { font-size: 16px; color: #f1f5f9; line-height: 1.4; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.lw-taf { display: grid; gap: 12px; margin: 0; }
+.lw-tw { border-radius: 16px; background: #1a1408; border: 1.5px solid rgba(252,211,77,.35); overflow: hidden; }
+.lw-tw-h { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; background: rgba(217,119,6,.28); }
+.lw-tw-time { font-size: 20px; font-weight: 900; color: #fff; }
+.lw-tw-type { font-size: 14px; font-weight: 800; color: #fcd34d; }
+.lw-tw-b { margin: 0; padding: 12px 14px 12px 32px; display: grid; gap: 6px; font-size: 17px; color: #f1f5f9; line-height: 1.35; }
+.lw-tw-b li::marker { color: #fcd34d; }
+.lw-af-change { margin: 0 0 12px; }
+.lw-raw summary { border-top: 1px solid rgba(255,255,255,.1); margin-top: 14px; }
+/* Warnings and Go / no-go panels (other modules): same card frame so every tab matches */
+#lw-ctl-warn, #lw-go { margin: 0 0 24px; border-radius: 22px; border: 1.5px solid rgba(251,146,60,.7); border-top: 8px solid #f97316; }
+#lw-go { border-color: rgba(52,211,153,.7); border-top-color: #10b981; padding: 14px; background: #0d0c1e; }
+.lw-ban-ico svg { filter: drop-shadow(0 0 4px var(--neon)); }
+.lw-fc-day, .lw-day { margin-bottom: 14px; }
+.lw-tw-b li { padding: 0; background: none; display: list-item; border-radius: 0; flex-direction: initial; }
+.lw-tw-b { padding-left: 34px; }

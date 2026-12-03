@@ -277,35 +277,48 @@
     </div>`;
   }
 
-  /* Clean layout (v51, Live weather page): plain-English tiles first, the coded report tucked under "Show raw code". */
-  function metarCardClean(s, label) {
+  /* Clean layout (v51, Live weather page): one coloured section, 1-line subtitle, crisp tiles, raw code tucked away. */
+  function metarCardClean(s, opt) {
     const o = s.metar, old = o.time && Date.now() - o.time > 75 * 60000;
-    const BADGE = { VFR: ['ok', 'Good: visual flight rules (VFR)'], MVFR: ['warn', 'Marginal: marginal VFR (MVFR)'], IFR: ['bad', 'Poor: instrument flight rules (IFR)'], LIFR: ['bad', 'Very poor: low instrument flight rules (LIFR)'] };
+    const BADGE = { VFR: ['ok', 'VFR · Good flying weather'], MVFR: ['warn', 'MVFR · Marginal'], IFR: ['bad', 'IFR · Poor'], LIFR: ['bad', 'LIFR · Very poor'] };
     const tile = (k, big, sub) => `<div class="lw-tile"><div class="lw-tile-k">${k}</div><div class="lw-tile-v">${big}</div>${sub ? `<div class="lw-tile-s">${sub}</div>` : ''}</div>`;
     const w = o.wind;
-    const windBig = !w ? '–' : !w.spd ? 'Calm' : `${w.dir == null ? 'Variable' : p3(w.dir) + '°'} <span class="lw-u">${w.spd} kt</span>`;
-    const windSub = !w || !w.spd ? '' : `${w.dir == null ? 'Variable direction (VRB)' : 'From ' + p3(w.dir) + '° true'}${w.gust ? `, gusting ${w.gust} knots (kt)` : ''}`;
-    const vis = o.vis == null ? null : o.cavok || o.vis >= 10000 ? ['10 km+', o.cavok ? 'Ceiling and visibility OK (CAVOK)' : 'Visibility 10 km or more'] : [o.vis >= 5000 ? (o.vis / 1000) + ' km' : o.vis.toLocaleString('en-GB') + ' m', 'Visibility'];
-    const ceil = o.ceil != null ? [o.ceil.toLocaleString('en-GB') + ' <span class="lw-u">ft</span>', 'Lowest broken or overcast cloud, above the airfield'] : (o.cloud.length || o.cavok ? ['No ceiling', 'No broken or overcast cloud'] : null);
+    const windBig = !w ? '–' : !w.spd ? 'Calm' : `${w.dir == null ? 'VRB' : p3(w.dir) + '°'} <span class="lw-u">${w.spd} kt</span>`;
+    const windSub = !w || !w.spd ? '' : (w.gust ? `Gusts ${w.gust} kt` : 'No gusts') + (w.from != null ? `, varying ${p3(w.from)}–${p3(w.to)}°` : '');
+    const vis = o.vis == null ? null : o.cavok || o.vis >= 10000 ? ['10 km+', o.cavok ? 'CAVOK' : 'Excellent'] : [o.vis >= 5000 ? (o.vis / 1000) + ' km' : o.vis.toLocaleString('en-GB') + ' m', o.vis >= 5000 ? 'Good' : 'Reduced'];
+    const ceil = o.ceil != null ? [o.ceil.toLocaleString('en-GB') + ' <span class="lw-u">ft</span>', 'Lowest cloud layer'] : (o.cloud.length || o.cavok ? ['None', 'No low cloud'] : null);
     const tiles = o.nil ? '' : [
       w && tile('Wind', windBig, windSub), vis && tile('Visibility', vis[0], vis[1]), ceil && tile('Cloud base', ceil[0], ceil[1]),
       o.temp != null && tile('Temperature', o.temp + '°C', `Dew point ${o.dew != null ? o.dew + '°C' : '–'}`),
-      o.qnh && tile('Pressure (QNH)', o.qnh + ' <span class="lw-u">hPa</span>', 'Altimeter setting, in hectopascals (hPa)')
+      o.qnh && tile('Pressure (QNH)', o.qnh + ' <span class="lw-u">hPa</span>', 'Altimeter setting')
     ].filter(Boolean).join('');
-    const cloudLine = o.nil || o.cavok || !o.cloud.length ? '' : `<div class="lw-line"><b>Cloud layers:</b> ${esc(cloudTxt(o.cloud))}</div>`;
-    const wxLine = !o.nil && o.wx.length ? `<div class="lw-line"><b>Weather:</b> ${esc(o.wx.join(', '))}</div>` : '';
-    const trend = !o.nil && o.trend ? `<div class="lw-line"><b>Next 2 hours:</b> ${esc(o.trend === 'NOSIG' ? 'No significant change expected (NOSIG)' : parseTaf('TAF XXXX ' + o.trend).map(x => x.lab + ': ' + x.txt).join(' · ') || o.trend)}</div>` : '';
+    const rows = [];
+    if (!o.nil && o.wx.length) rows.push(['Weather', o.wx.join(', ')]);
+    if (!o.nil && !o.cavok && o.cloud.length) rows.push(['Cloud', cloudTxt(o.cloud)]);
+    if (!o.nil && o.trend) rows.push(['Next 2 hours', o.trend === 'NOSIG' ? 'No significant change (NOSIG)' : parseTaf('TAF XXXX ' + o.trend).map(x => x.lab + ': ' + x.txt).join(' · ') || o.trend]);
     const b = !o.nil && BADGE[o.cat];
-    return `<div class="lw-mcard">
-      <div class="lw-mhead"><div class="lw-mlabel">${label}</div>
-        <div class="wx-age${old ? ' wx-old' : ''}">${o.time ? `Observed ${fmtLD(o.time)} UK time · <b>${ago(o.time)}</b>${old ? ' · old report' : ''}` : 'Observation time unknown'}</div></div>
+    const ago_ = o.time ? ` · ${fmtL(o.time)} UK time (${ago(o.time)})` : '';
+    const subtitle = `${opt.sub}${ago_}${old ? ' · OLD' : ''}`;
+    return `<section class="lw-card lw-sec lw-sec-teal" id="lw-metar-card">
+      ${opt.banner('teal', 'radio', 'Official airport report', subtitle)}
+      <div class="lw-sec-body">
       ${b ? `<div class="lw-badge lw-badge-${b[0]}">${b[1]}</div>` : ''}
-      ${o.nil ? `<p class="lw-line">${esc(o.nilTxt)}</p>` : `<div class="lw-tiles">${tiles}</div>${wxLine}${cloudLine}${trend}`}
+      ${opt.near ? `<p class="lw-near-note">${esc(opt.name)} has no METAR, so conditions here may differ.</p>` : ''}
+      ${o.nil ? `<p class="lw-line">${esc(o.nilTxt)}</p>` : `<div class="lw-tiles">${tiles}</div>${rows.length ? `<dl class="lw-dl">${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>` : ''}`}
       <details class="lw-raw"><summary>Show raw METAR code</summary><code class="wx-raw">${esc(o.raw)}</code></details>
-      ${s.taf ? `<h3 class="lw-sub">Forecast for this airport (TAF)</h3><p class="lw-note">Terminal aerodrome forecast (TAF). Times are UK local time.</p>
-        <ul class="lw-taf">${parseTaf(s.taf).map(x => `<li><b>${esc(x.lab)}</b><span>${esc(x.txt)}</span></li>`).join('')}</ul>
-        <details class="lw-raw"><summary>Show raw TAF code</summary><code class="wx-raw">${esc(s.taf)}</code></details>` : `<p class="lw-note">No TAF issued for ${esc(o.icao)} right now.</p>`}
-    </div>`;
+      </div></section>`;
+  }
+  function tafCardClean(s, opt) {
+    const t = s.taf;
+    return `<section class="lw-card lw-sec lw-sec-amber" id="lw-taf-card">
+      ${opt.banner('amber', 'clock', 'Airport forecast (TAF)', `${opt.place} · UK local time`)}
+      <div class="lw-sec-body">
+      ${t ? `<div class="lw-taf">${parseTaf(t).map(x => {
+        const l = String(x.lab).replace(/(Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)[a-z]*day? \d+ [A-Za-z]+ /g, '$1 ').replace(/(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]* (\d\d:\d\d)/g, '$1 $2');
+        const m = l.match(/^(.*?)\s*((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d\d:\d\d.*)$/); const type = m ? (m[1] || 'Forecast') : l, time = m ? m[2].replace(/ UK time$/, '').replace(/^(\w{3}) (\d\d:\d\d) to \1 /, '$1 $2 to ') : '';
+        return `<div class="lw-tw"><div class="lw-tw-h"><span class="lw-tw-time">${esc(time || type)}</span>${time ? `<span class="lw-tw-type">${esc(type.replace(/^Main forecast$/, 'Main forecast'))}</span>` : ''}</div><ul class="lw-tw-b">${esc(x.txt).split(' · ').map(l => `<li>${l}</li>`).join('')}</ul></div>`; }).join('')}</div>
+      <details class="lw-raw"><summary>Show raw TAF code</summary><code class="wx-raw">${esc(t)}</code></details>` : `<p class="lw-line">No TAF issued for ${esc(s.metar.icao)} right now.</p>`}
+      </div></section>`;
   }
 
   async function forecast(lat, lon, force) {
@@ -382,5 +395,5 @@
     </div>`;
   }
 
-  window.AirfieldWeather = { mount, shell, station, metarCard, metarCardClean, _t: { parseMetar, parseTaf, comps, distBrg, runways, category, groups, dToDate } };
+  window.AirfieldWeather = { mount, shell, station, metarCard, metarCardClean, tafCardClean, _t: { parseMetar, parseTaf, comps, distBrg, runways, category, groups, dToDate } };
 })();

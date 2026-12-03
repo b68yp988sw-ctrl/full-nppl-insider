@@ -39,6 +39,18 @@
   const compass = deg => POINTS16[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
   const p3 = n => String(Math.round(n) % 360 || 360).padStart(3, '0');
 
+  const IC = {
+    pin: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/>',
+    wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8a2.5 2.5 0 1 1-2.5 2.5"/>',
+    radio: '<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.5l3.5 2"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    layers: '<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>'
+  };
+  /* Colour-coded section banner, same look as the Home page tiles: gradient, bright border, icon badge, big title. */
+  const banner = (theme, icon, title, sub, extra, ids) => `<header class="lw-ban lw-ban-${theme}"><span class="lw-ban-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[icon]}</svg></span>
+    <span class="lw-ban-txt"><h2 class="lw-ban-t"${ids && ids.h ? ` id="${ids.h}"` : ''}>${title}</h2><span class="lw-ban-s"${ids && ids.s ? ` id="${ids.s}"` : ''}>${sub}</span></span>${extra || ''}</header>`;
+
   let state = null; // live page state; null when the page is not mounted
 
   function view(ctx) {
@@ -89,22 +101,22 @@
       ${hasWarn ? `<div id="lw-ctl-warn" class="lw-ctl lw-ctl-col" hidden>${WxWarnings.panelHtml()}</div>` : ''}
       ${hasGo ? FlyCheck.panelHtml() : ''}
       <section class="lw-card lw-fc" id="lw-fc" hidden aria-labelledby="lw-fc-h">
-        <div class="lw-card-h"><h2 id="lw-fc-h">5-day forecast for ${esc(afLabel())}</h2><button type="button" class="lw-refresh" id="lw-fc-refresh">Refresh</button></div>
-        <p class="lw-note lw-fc-intro">Tap a day to see it hour by hour.</p>
-        <div id="lw-fc-body"><p class="lw-note">Loading the 5-day forecast…</p></div>
+        ${banner('violet', 'cal', '5-day forecast', esc(afLabel()) + ' · tap a day for hours', '<button type="button" class="lw-refresh lw-ban-btn" id="lw-fc-refresh">Refresh</button>', { h: 'lw-fc-h', s: 'lw-fc-sub' })}
+        <div class="lw-sec-body"><div id="lw-fc-body"><p class="lw-note">Loading the 5-day forecast…</p></div></div>
       </section>
       <section class="lw-card" id="lw-aloft" hidden aria-labelledby="lw-aloft-h">
-        <div class="lw-card-h"><h2 id="lw-aloft-h">Winds and temperatures at height for ${esc(afLabel())}</h2></div>
+        ${banner('indigo', 'layers', 'Winds aloft', esc(afLabel()) + ' · wind and temperature at height', '', { h: 'lw-aloft-h', s: 'lw-aloft-sub' })}<div class="lw-sec-body">
         <label class="lw-aloft-sel">Time <select id="lw-aloft-time" aria-label="Forecast time"></select></label>
-        <div id="lw-aloft-body"><p class="lw-note">Loading winds and temperatures at height…</p></div>
+        <div id="lw-aloft-body"><p class="lw-note">Loading winds and temperatures at height…</p></div></div>
       </section>
 
       <section class="lw-card" id="lw-now" aria-labelledby="lw-now-h">
-        <div class="lw-card-h"><h2 id="lw-now-h">${esc(afLabel())} now</h2><button type="button" class="lw-refresh" id="lw-refresh">Refresh</button></div>
+        ${banner('sky', 'wind', 'Right now', esc(afLabel()) + ' · Met Office model', '<button type="button" class="lw-refresh lw-ban-btn" id="lw-refresh">Refresh</button>', { h: 'lw-now-h', s: 'lw-now-sub' })}
+        <div class="lw-sec-body">
         ${WA ? '<button type="button" class="lw-af-change" id="lw-af-change">Change airfield</button>' : ''}
-        <div id="lw-now-body" class="lw-now-body"><p class="lw-note">Loading current conditions…</p></div>
+        <div id="lw-now-body" class="lw-now-body"><p class="lw-note">Loading current conditions…</p></div></div>
       </section>
-      <section class="lw-card" id="lw-metar"><div id="lw-metar-body"><p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p></div></section>
+      <div id="lw-metar" class="lw-metar-wrap"><div id="lw-metar-body"><p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p></div></div>
 
       <div class="lw-disc">${hasGo ? esc(FlyCheck.DISCLAIMER) + ' ' : ''}For awareness only. Always get an official briefing (Met Office / NATS) before flight.</div>
       <p class="lw-attr">Map: Leaflet · base maps © Esri, HERE, Garmin, © OpenStreetMap contributors. Satellite pictures: © EUMETSAT (Meteosat Third Generation, GeoColour), through EUMETView. Background imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Wind, rain, temperature, pressure, forecast cloud, conditions and 5-day forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match (CC BY 4.0). METAR: MET Norway (api.met.no, CC BY 4.0).${WA ? ' Airfield positions and runways: UK Aeronautical Information Publication (AIP), section AD 2, AIRAC (Aeronautical Information Regulation and Control) cycle of 29 Oct 2026 (NATS); METAR station positions: aviationweather.gov.' : ''}${hasWarn ? ' Warnings: Met Office Weather Warnings, © Crown copyright, Met Office, through Met Office Weather DataHub.' : ''}</p>
@@ -115,14 +127,14 @@
   const pickLabel = () => `${AF().name} (${AF().icao})`;
   function pickerHtml() {
     return `<div class="lw-af" id="lw-af">
-        <div class="lw-af-top"><span class="lw-af-k">Your airfield</span><b class="lw-af-cur" id="lw-af-cur">${esc(AF().name)} · ${esc(AF().icao)}</b>
-          <button type="button" class="lw-af-reset" id="lw-af-reset"${WA.isDefault() ? ' hidden' : ''}>Back to Booker</button></div>
+        ${banner('slate', 'pin', 'Your airfield', `<span id="lw-af-cur">${esc(AF().name)} · ${esc(AF().icao)}</span>`)}
+        <div class="lw-af-pad"><button type="button" class="lw-af-reset" id="lw-af-reset"${WA.isDefault() ? ' hidden' : ''}>Back to Booker</button>
         <div class="lw-af-box">
           <input type="search" id="lw-af-q" class="lw-af-q" value="${esc(pickLabel())}" placeholder="Type an airfield or code" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
             role="combobox" aria-label="Search for an airfield by name or ICAO code" aria-autocomplete="list" aria-expanded="false" aria-controls="lw-af-list">
           <button type="button" class="lw-af-x" id="lw-af-x" aria-label="Clear the airfield and type a new one"${pickLabel() ? '' : ' hidden'}>✕ <span>Clear</span></button>
           <ul class="lw-af-list" id="lw-af-list" role="listbox" aria-label="Airfields" hidden></ul>
-        </div>
+        </div></div>
       </div>`;
   }
   function noMatchText(q) {
@@ -220,9 +232,9 @@
     document.getElementById('lw-af-cur').textContent = `${a.name} · ${a.icao}`;
     document.getElementById('lw-af-reset').hidden = WA.isDefault();
     const qq = document.getElementById('lw-af-q'); if (qq) qq.value = pickLabel();
-    document.getElementById('lw-now-h').textContent = `${lab} now`;
-    document.getElementById('lw-fc-h').textContent = `5-day forecast for ${lab}`;
-    document.getElementById('lw-aloft-h').textContent = `Winds and temperatures at height for ${lab}`;
+    document.getElementById('lw-now-sub').textContent = `${lab} · Met Office model`;
+    document.getElementById('lw-fc-sub').textContent = `${lab} · tap a day for hours`;
+    document.getElementById('lw-aloft-sub').textContent = `${lab} · wind and temperature at height`;
     document.getElementById('lw-map').setAttribute('aria-label', `Weather map, ${lab} marked`);
     document.getElementById('lw-now-body').innerHTML = '<p class="lw-note">Loading current conditions…</p>';
     document.getElementById('lw-metar-body').innerHTML = '<p class="lw-note">Loading the latest METAR (meteorological aerodrome report)…</p>';
@@ -1588,17 +1600,16 @@
       const cb = c.cloud_base, NA = 'Check with airfield';
       const tile = (k, big, sub, cls) => `<div class="lw-tile${cls ? ' ' + cls : ''}"><div class="lw-tile-k">${k}</div><div class="lw-tile-v">${big}</div>${sub ? `<div class="lw-tile-s">${sub}</div>` : ''}</div>`;
       const windBig = c.wind_speed_10m != null ? `<span class="lw-windarrow" style="transform:rotate(${(c.wind_direction_10m + 180) % 360}deg)" aria-hidden="true">↑</span> ${Math.round(c.wind_speed_10m)} <span class="lw-u">kt</span>` : '–';
-      const windSub = c.wind_speed_10m != null ? `From the ${compass(c.wind_direction_10m)} (${p3(c.wind_direction_10m)}° true)${c.wind_gusts_10m != null ? `<br>Gusts ${Math.round(c.wind_gusts_10m)} knots (kt)` : ''}` : NA;
+      const windSub = c.wind_speed_10m != null ? `From ${p3(c.wind_direction_10m)}° (${compass(c.wind_direction_10m).replace('north','N').replace('south','S').replace('east','E').replace('west','W').replace(/-/g,'')})${c.wind_gusts_10m != null ? `<br>Gusts ${Math.round(c.wind_gusts_10m)} kt` : ''}` : NA;
       body.innerHTML = `
-        <p class="lw-asof">${when ? `Met Office model forecast for <b>${esc(ukTime(when))} UK time</b>, ${esc(ukDay(when))}` : 'Met Office model forecast'}. Model data, not an observation.</p>
+        <p class="lw-asof">${when ? `Forecast for <b>${esc(ukTime(when))} UK time</b> · ${esc(ukDay(when))}` : 'Forecast'} · model, not measured</p>
         <div class="lw-tiles">
           ${tile('Wind', windBig, windSub)}
-          ${tile('Visibility', c.visibility != null ? esc(visText(c.visibility).replace(' or more', '+')) : '–', cb != null ? `Cloud base about ${ftRound(cb * 3.28084).toLocaleString('en-GB')} feet (ft)` : 'Cloud base: ' + NA)}
+          ${tile('Visibility', c.visibility != null ? esc(visText(c.visibility).replace(' or more', '+')) : '–', cb != null ? `Cloud base ~${ftRound(cb * 3.28084).toLocaleString('en-GB')} ft` : 'Cloud base: ' + NA)}
           ${tile('Temperature', c.temperature_2m != null ? c.temperature_2m.toFixed(1) + '°C' : '–', c.dew_point_2m != null ? `Dew point ${c.dew_point_2m.toFixed(1)}°C` : '')}
-          ${tile('Pressure', c.pressure_msl != null ? `${Math.round(c.pressure_msl)} <span class="lw-u">hPa</span>` : '–', 'Close to QNH, in hectopascals (hPa)')}
+          ${tile('Pressure', c.pressure_msl != null ? `${Math.round(c.pressure_msl)} <span class="lw-u">hPa</span>` : '–', 'Near QNH, sea level')}
         </div>
-        <div class="lw-sky"><b>Sky:</b> ${esc(WMO[c.weather_code] || NA)}${c.cloud_cover != null ? ` · cloud cover ${Math.round(c.cloud_cover)}% (low cloud ${Math.round(c.cloud_cover_low)}%)` : ''}</div>
-        <p class="lw-note">Model value for ${esc(nm)} (${esc(a.icao)}). Winds, temperatures and the freezing level at height are in the <b>5 days</b> tab.</p>`;
+        <div class="lw-sky"><b>Sky:</b> ${esc(WMO[c.weather_code] || NA)}${c.cloud_cover != null ? ` · ${Math.round(c.cloud_cover)}% cloud` : ''}</div>`;
     } catch (e) {
       if (!state || AF().icao !== a.icao) return;
       body.innerHTML = `<p class="lw-err">Couldn't load current conditions. Check your connection and tap Refresh.</p>`;
@@ -1613,12 +1624,9 @@
     let r = null; try { r = await WA.metarFor(a, force); } catch (_) {}
     if (!state || S.metarSeq !== seq) return;
     if (!r) { box.innerHTML = `<p class="lw-err">Couldn't load a METAR (meteorological aerodrome report) for or near ${esc(nm)} (${esc(a.icao)}) right now. Check your connection and tap Refresh.</p>`; return; }
-    const head = r.own
-      ? `<p class="lw-note">${esc(nm)} (${esc(a.icao)}) publishes its own METAR, so this is the report from the airfield itself.</p>`
-      : `<p class="lw-note lw-near">${r.ownTried ? `${esc(nm)} (${esc(a.icao)}) has no METAR right now. ` : `${esc(nm)} (${esc(a.icao)}) does not publish a METAR. `}<b>Nearest reporting airport to ${esc(nm)}: ${esc(r.name)} (${esc(r.icao)}), about ${Math.round(r.nm)} nautical miles (NM) ${esc(compass(r.brg))}.</b> Conditions at ${esc(nm)} may differ.</p>`;
-    box.innerHTML = `<h2 class="lw-metar-h">Official airport report</h2><p class="lw-note lw-metar-sub">Latest METAR (meteorological aerodrome report): what was actually measured.</p>
-      ${head}
-      ${AirfieldWeather.metarCardClean(r.s, `${esc(r.name)} (${esc(r.icao)})`)}`;
+    const sub = r.own ? `Measured at ${esc(nm)} (${esc(a.icao)})` : `Nearest reporting airport: ${esc(r.name)} (${esc(r.icao)}), ${Math.round(r.nm)} NM ${esc(compass(r.brg))}`;
+    box.innerHTML = AirfieldWeather.metarCardClean(r.s, { sub, banner: (theme, icon, t, st, ex) => banner(theme, icon, t, st, ex), near: !r.own, name: nm }) +
+      AirfieldWeather.tafCardClean(r.s, { banner: (theme, icon, t, st) => banner(theme, icon, t, st), place: r.own ? esc(nm) : `${esc(r.name)} (${esc(r.icao)})` });
   }
 
   /* ---------- 5-day forecast for the chosen airfield (v2, 27 Nov 2026; any airfield from v44) ----------
