@@ -27,7 +27,6 @@
  *   tiles and weather data are never served stale from the app cache. JSON is fetched with cache: 'no-store'. */
 (function () {
   'use strict';
-  const AMERSHAM = { lat: 51.6766, lon: -0.6076 };
   const WA = typeof WxAirfield !== 'undefined' ? WxAirfield : null;
   const BOOKER = { lat: 51.61167, lon: -0.80833, name: 'Wycombe Air Park (Booker)', icao: 'EGTB', rwy: [] };
   const AF = () => WA ? WA.get() : BOOKER;                      // the chosen airfield
@@ -299,8 +298,6 @@
       };
       map.createPane('lw-sat'); map.getPane('lw-sat').style.zIndex = 300; map.getPane('lw-sat').style.pointerEvents = 'none';
       placePin();
-      const pin2 = L.divIcon({ className: 'lw-pin lw-pin-sm', html: '<span class="lw-pin-dot"></span><span class="lw-pin-t">Amersham</span>', iconSize: [8, 8], iconAnchor: [4, 4] });
-      L.marker([AMERSHAM.lat, AMERSHAM.lon], { icon: pin2, keyboard: false, interactive: false, zIndexOffset: 900 }).addTo(map);
       map.getContainer().lwMap = map;
       if (typeof WxWarnings !== 'undefined') WxWarnings.setMap(map);
       document.getElementById('lw-splay').addEventListener('click', toggleSatPlay);
@@ -843,7 +840,7 @@
     if (S.heatF) S.heatF.setOpacity(op);
   }
   /* Towns likely labelled on the street map. minZ is the zoom at which the name typically appears.
-   * Numbers are shifted or dropped so they do not sit on these names, or on the chosen airfield and Amersham pins. */
+   * Numbers are shifted or dropped so they do not sit on these names, or on the chosen airfield pin. */
   const PLACES = [
     ['London',51.5074,-0.1278,4],['Birmingham',52.4862,-1.8904,4],['Manchester',53.4808,-2.2426,4],['Glasgow',55.8642,-4.2518,4],
     ['Edinburgh',55.9533,-3.1883,4],['Leeds',53.8008,-1.5491,4],['Dublin',53.3498,-6.2603,4],['Belfast',54.5973,-5.9301,4],
@@ -1004,7 +1001,7 @@
     if (S.kt) { map.removeLayer(S.kt); S.kt = null; }
     const sz = map.getSize(), ms = [], z = map.getZoom(), ppd = 256 * Math.pow(2, z) / 360;
     const mr = map.getContainer().getBoundingClientRect();
-    const pins = [map.latLngToContainerPoint([AF().lat, AF().lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
+    const pins = [map.latLngToContainerPoint([AF().lat, AF().lon])];
     const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup')].map(el => el.getBoundingClientRect());
     const towns = placeBoxes(map);
     const half0 = S.mode === 'pres' ? 32 : 24, hh = 11;
@@ -1188,7 +1185,7 @@
     const lines = isoContours(S.fine || S.grid, k, 4);
     const taken = [];
     const sz = map.getSize(), mr = map.getContainer().getBoundingClientRect();
-    const pins = [map.latLngToContainerPoint([AF().lat, AF().lon]), map.latLngToContainerPoint([AMERSHAM.lat, AMERSHAM.lon])];
+    const pins = [map.latLngToContainerPoint([AF().lat, AF().lon])];
     const boxes = [...document.querySelectorAll('#lw-wbadge:not([hidden]), #lw-map .leaflet-control-zoom, #lw-map .lw-pin-t, #lw-map .leaflet-control-attribution, #lw-map .leaflet-popup, #lw-map .lw-kt')].map(el => el.getBoundingClientRect());
     const towns = placeBoxes(map);
     const z = map.getZoom(), maxLab = z < 6 ? 1 : z < 7.5 ? 2 : 3, minGap = z < 6 ? 100 : 78;
