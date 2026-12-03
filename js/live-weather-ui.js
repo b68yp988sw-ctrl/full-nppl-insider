@@ -37,6 +37,7 @@
   const ukDay = d => d.toLocaleDateString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' });
   const POINTS16 = ['north', 'north-north-east', 'north-east', 'east-north-east', 'east', 'east-south-east', 'south-east', 'south-south-east', 'south', 'south-south-west', 'south-west', 'west-south-west', 'west', 'west-north-west', 'north-west', 'north-north-west'];
   const compass = deg => POINTS16[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+  const P16 = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
   const p3 = n => String(Math.round(n) % 360 || 360).padStart(3, '0');
 
   const IC = {
@@ -45,11 +46,12 @@
     radio: '<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.5l3.5 2"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    alert: '<path d="M12 3.5l9.5 16.5h-19L12 3.5z"/><path d="M12 10v4.5M12 17.4v.1"/>',
     layers: '<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>'
   };
   /* Colour-coded section banner, same look as the Home page tiles: gradient, bright border, icon badge, big title. */
-  const banner = (theme, icon, title, sub, extra, ids) => `<header class="lw-ban lw-ban-${theme}"><span class="lw-ban-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[icon]}</svg></span>
-    <span class="lw-ban-txt"><h2 class="lw-ban-t"${ids && ids.h ? ` id="${ids.h}"` : ''}>${title}</h2><span class="lw-ban-s"${ids && ids.s ? ` id="${ids.s}"` : ''}>${sub}</span></span>${extra || ''}</header>`;
+  const banner = (theme, icon, title, sub, extra, ids, acc, pill) => `<header class="lw-ban lw-ban-${theme}${acc ? ' lw-acc-h' : ''}"${acc ? ` role="button" tabindex="0" aria-expanded="false" data-acc="${acc}"` : ''}><span class="lw-ban-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[icon]}</svg></span>
+    <span class="lw-ban-txt"><h2 class="lw-ban-t"${ids && ids.h ? ` id="${ids.h}"` : ''}>${title}</h2><span class="lw-ban-s"${ids && ids.s ? ` id="${ids.s}"` : ''}>${sub}</span>${pill || ''}</span>${extra || ''}${acc ? '<span class="lw-chev" aria-hidden="true">⌄</span>' : ''}</header>`;
 
   let state = null; // live page state; null when the page is not mounted
 
@@ -98,7 +100,7 @@
           <div id="lw-spot-body"></div>
         </section>
       </div>
-      ${hasWarn ? `<div id="lw-ctl-warn" class="lw-ctl lw-ctl-col" hidden>${WxWarnings.panelHtml()}</div>` : ''}
+      ${hasWarn ? `<div id="lw-ctl-warn" class="lw-ctl lw-ctl-col lw-card" hidden>${banner('red', 'alert', 'Weather warnings', 'Met Office · tap a day')}<div class="lw-sec-body">${WxWarnings.panelHtml()}</div></div>` : ''}
       ${hasGo ? FlyCheck.panelHtml() : ''}
       <section class="lw-card lw-fc" id="lw-fc" hidden aria-labelledby="lw-fc-h">
         ${banner('violet', 'cal', '5-day forecast', esc(afLabel()) + ' · tap a day for hours', '<button type="button" class="lw-refresh lw-ban-btn" id="lw-fc-refresh">Refresh</button>', { h: 'lw-fc-h', s: 'lw-fc-sub' })}
@@ -110,9 +112,10 @@
         <div id="lw-aloft-body"><p class="lw-note">Loading winds and temperatures at height…</p></div></div>
       </section>
 
-      <section class="lw-card" id="lw-now" aria-labelledby="lw-now-h">
-        ${banner('sky', 'wind', 'Right now', esc(afLabel()) + ' · Met Office model', '<button type="button" class="lw-refresh lw-ban-btn" id="lw-refresh">Refresh</button>', { h: 'lw-now-h', s: 'lw-now-sub' })}
+      <section class="lw-card lw-acc open" id="lw-now" data-acc="now" aria-labelledby="lw-now-h">
+        ${banner('sky', 'wind', 'Right now', 'Loading…', '', { h: 'lw-now-h', s: 'lw-now-sub' }, 'now')}
         <div class="lw-sec-body">
+        <div class="lw-body-top"><span class="lw-body-af">${esc(afLabel())}</span><button type="button" class="lw-refresh" id="lw-refresh">Refresh</button></div>
         ${WA ? '<button type="button" class="lw-af-change" id="lw-af-change">Change airfield</button>' : ''}
         <div id="lw-now-body" class="lw-now-body"><p class="lw-note">Loading current conditions…</p></div></div>
       </section>
@@ -232,7 +235,7 @@
     document.getElementById('lw-af-cur').textContent = `${a.name} · ${a.icao}`;
     document.getElementById('lw-af-reset').hidden = WA.isDefault();
     const qq = document.getElementById('lw-af-q'); if (qq) qq.value = pickLabel();
-    document.getElementById('lw-now-sub').textContent = `${lab} · Met Office model`;
+    document.getElementById('lw-now-sub').textContent = 'Loading…'; const ba = document.querySelector('.lw-body-af'); if (ba) ba.textContent = lab;
     document.getElementById('lw-fc-sub').textContent = `${lab} · tap a day for hours`;
     document.getElementById('lw-aloft-sub').textContent = `${lab} · wind and temperature at height`;
     document.getElementById('lw-map').setAttribute('aria-label', `Weather map, ${lab} marked`);
@@ -301,6 +304,7 @@
     // The popup button sits inside Leaflet, which stops clicks bubbling, so listen in the capture phase.
     document.getElementById('lw-mapwrap').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-lw-goto]'); if (b) { const el = document.getElementById(b.dataset.lwGoto); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, true);
     if (WA) bindPicker();
+    bindAcc(); applyAcc();
     loadNow(false);
     if (typeof WxWarnings !== 'undefined') WxWarnings.init();
     if (typeof FlyCheck !== 'undefined') FlyCheck.mount();
@@ -1601,6 +1605,7 @@
       const tile = (k, big, sub, cls) => `<div class="lw-tile${cls ? ' ' + cls : ''}"><div class="lw-tile-k">${k}</div><div class="lw-tile-v">${big}</div>${sub ? `<div class="lw-tile-s">${sub}</div>` : ''}</div>`;
       const windBig = c.wind_speed_10m != null ? `<span class="lw-windarrow" style="transform:rotate(${(c.wind_direction_10m + 180) % 360}deg)" aria-hidden="true">↑</span> ${Math.round(c.wind_speed_10m)} <span class="lw-u">kt</span>` : '–';
       const windSub = c.wind_speed_10m != null ? `From ${p3(c.wind_direction_10m)}° (${compass(c.wind_direction_10m).replace('north','N').replace('south','S').replace('east','E').replace('west','W').replace(/-/g,'')})${c.wind_gusts_10m != null ? `<br>Gusts ${Math.round(c.wind_gusts_10m)} kt` : ''}` : NA;
+      { const sb = document.getElementById('lw-now-sub'); if (sb) sb.textContent = c.wind_speed_10m != null ? `${Math.round(c.wind_speed_10m)} kt ${P16[Math.round(((c.wind_direction_10m % 360) + 360) % 360 / 22.5) % 16]}${c.visibility != null ? ' · ' + visText(c.visibility).replace(' or more', '+') : ''}` : 'Conditions loaded'; }
       body.innerHTML = `
         <p class="lw-asof">${when ? `Forecast for <b>${esc(ukTime(when))} UK time</b> · ${esc(ukDay(when))}` : 'Forecast'} · model, not measured</p>
         <div class="lw-tiles">
@@ -1616,6 +1621,20 @@
     }
     loadMetar(force);
   }
+  function applyAcc() {
+    const S = state; if (!S) return;
+    const cur = S.acc == null ? 'now' : S.acc;
+    document.querySelectorAll('.lw-acc').forEach(el => {
+      const on = el.dataset.acc === cur; el.classList.toggle('open', on);
+      const h = el.querySelector('.lw-acc-h'); if (h) h.setAttribute('aria-expanded', String(on));
+    });
+  }
+  function bindAcc() {
+    const root = document.querySelector('.lw'); if (!root || root.dataset.accBound) return; root.dataset.accBound = '1';
+    const tog = h => { const S = state; if (!S) return; const id = h.dataset.acc; S.acc = (S.acc == null ? 'now' : S.acc) === id ? '' : id; applyAcc(); };
+    root.addEventListener('click', e => { const h = e.target.closest('.lw-acc-h'); if (h && !e.target.closest('button')) tog(h); });
+    root.addEventListener('keydown', e => { const h = e.target.closest && e.target.closest('.lw-acc-h'); if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tog(h); } });
+  }
   async function loadMetar(force) {
     const S = state; if (!S) return;
     const box = document.getElementById('lw-metar-body');
@@ -1625,8 +1644,9 @@
     if (!state || S.metarSeq !== seq) return;
     if (!r) { box.innerHTML = `<p class="lw-err">Couldn't load a METAR (meteorological aerodrome report) for or near ${esc(nm)} (${esc(a.icao)}) right now. Check your connection and tap Refresh.</p>`; return; }
     const sub = r.own ? `Measured at ${esc(nm)} (${esc(a.icao)})` : `Nearest reporting airport: ${esc(r.name)} (${esc(r.icao)}), ${Math.round(r.nm)} NM ${esc(compass(r.brg))}`;
-    box.innerHTML = AirfieldWeather.metarCardClean(r.s, { sub, banner: (theme, icon, t, st, ex) => banner(theme, icon, t, st, ex), near: !r.own, name: nm }) +
-      AirfieldWeather.tafCardClean(r.s, { banner: (theme, icon, t, st) => banner(theme, icon, t, st), place: r.own ? esc(nm) : `${esc(r.name)} (${esc(r.icao)})` });
+    box.innerHTML = AirfieldWeather.metarCardClean(r.s, { sub, banner: (theme, icon, t, st, ex, ids, acc, pill) => banner(theme, icon, t, st, ex, ids, acc, pill), near: !r.own, name: nm }) +
+      AirfieldWeather.tafCardClean(r.s, { banner: (theme, icon, t, st, ex, ids, acc, pill) => banner(theme, icon, t, st, ex, ids, acc, pill), place: r.own ? esc(nm) : `${esc(r.name)} (${esc(r.icao)})` });
+    applyAcc();
   }
 
   /* ---------- 5-day forecast for the chosen airfield (v2, 27 Nov 2026; any airfield from v44) ----------

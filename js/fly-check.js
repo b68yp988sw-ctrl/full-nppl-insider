@@ -471,17 +471,20 @@
   let S = null;
   function panelHtml() {
     return `<section class="lw-card fcx" id="lw-go" hidden aria-labelledby="fcx-h">
-      <div class="lw-card-h"><h2 id="fcx-h">Go / no-go check for ${esc(afShort())} (${esc(AREA[0].icao)})</h2><button type="button" class="lw-refresh" id="fcx-refresh">Refresh</button></div>
-      <p class="lw-note fcx-intro">Pick when you want to fly. The app checks every forecast hour in that time against your own limits and shows the worst.</p>
+      <header class="lw-ban lw-ban-emerald"><span class="lw-ban-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg></span>
+        <span class="lw-ban-txt"><h2 class="lw-ban-t" id="fcx-h">Go / no-go</h2><span class="lw-ban-s" id="fcx-sub">${esc(afShort())} (${esc(AREA[0].icao)}) · checked against your limits</span></span><button type="button" class="lw-refresh lw-ban-btn" id="fcx-refresh">Refresh</button></header>
+      <div class="lw-sec-body">
+      <p class="lw-note fcx-intro">Pick when you want to fly. The app checks every forecast hour against your limits and shows the worst.</p>
       <div class="fcx-days" id="fcx-days" role="group" aria-label="Day"></div>
       <div class="fcx-pick">
         <label>Take-off<select id="fcx-start"></select></label>
         <label>Flying for<select id="fcx-dur"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3" selected>3 hours</option></select></label>
       </div>
-      <label class="lw-check"><input type="checkbox" id="fcx-area" checked> Include the local area (points 10 nautical miles (NM) north, east, south and west of <span id="fcx-area-af">${esc(afShort())}</span>)</label>
+      <label class="lw-check"><input type="checkbox" id="fcx-area" checked> <span>Include the local area (points 10 nautical miles (NM) north, east, south and west of <span id="fcx-area-af">${esc(afShort())}</span>)</span></label>
       <div id="fcx-out" aria-live="polite"><p class="lw-note">Loading the forecast…</p></div>
       <div class="lw-disc fcx-disc">${esc(DISCLAIMER)}</div>
       <button type="button" class="btn btn-secondary fcx-lim" data-go="settings">Change my limits in Settings</button>
+      </div>
     </section>`;
   }
 
@@ -559,7 +562,7 @@
   /* The Live weather page changed airfield: new points, new runways, new METAR; reload if the panel is showing. */
   function airfieldChanged(visible) {
     AREA = makeArea(AFC(), afShort());
-    const h = document.getElementById('fcx-h'); if (h) h.textContent = `Go / no-go check for ${afShort()} (${AREA[0].icao})`;
+    const h = document.getElementById('fcx-sub'); if (h) h.textContent = `${afShort()} (${AREA[0].icao}) · checked against your limits`;
     const t = document.getElementById('fcx-area-af'); if (t) t.textContent = afShort();
     if (S) { S.d = null; S.obs = null; S.start = null; }
     const out = document.getElementById('fcx-out'); if (out) out.innerHTML = '<p class="lw-note">Loading the forecast…</p>';

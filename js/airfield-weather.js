@@ -299,10 +299,13 @@
     const b = !o.nil && BADGE[o.cat];
     const ago_ = o.time ? ` · ${fmtL(o.time)} UK time (${ago(o.time)})` : '';
     const subtitle = `${opt.sub}${ago_}${old ? ' · OLD' : ''}`;
-    return `<section class="lw-card lw-sec lw-sec-teal" id="lw-metar-card">
-      ${opt.banner('teal', 'radio', 'Official airport report', subtitle)}
+    const headline = o.nil ? 'No report' : [w ? (!w.spd ? 'Calm' : `${w.dir == null ? 'VRB' : p3(w.dir) + '°'} ${w.spd} kt`) : null, o.ceil != null ? `cloud ${o.ceil.toLocaleString('en-GB')} ft` : (o.cloud.length || o.cavok ? 'no low cloud' : null)].filter(Boolean).join(' · ');
+    const pill = !o.nil && o.cat ? `<span class="lw-pill lw-pill-${(BADGE[o.cat] || ['ok'])[0]}">${o.cat}</span>` : '';
+    return `<section class="lw-card lw-sec lw-sec-teal lw-acc" id="lw-metar-card" data-acc="metar">
+      ${opt.banner('teal', 'radio', 'Official airport report', headline, '', null, 'metar', pill)}
       <div class="lw-sec-body">
-      ${b ? `<div class="lw-badge lw-badge-${b[0]}">${b[1]}</div>` : ''}
+      <p class="lw-asof">${subtitle}</p>
+      ${b ? `<p class="lw-cat-line"><span class="lw-pill lw-pill-${b[0]}">${o.cat}</span> ${b[1].split(' · ')[1]}</p>` : ''}
       ${opt.near ? `<p class="lw-near-note">${esc(opt.name)} has no METAR, so conditions here may differ.</p>` : ''}
       ${o.nil ? `<p class="lw-line">${esc(o.nilTxt)}</p>` : `<div class="lw-tiles">${tiles}</div>${rows.length ? `<dl class="lw-dl">${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>` : ''}`}
       <details class="lw-raw"><summary>Show raw METAR code</summary><code class="wx-raw">${esc(o.raw)}</code></details>
@@ -310,9 +313,18 @@
   }
   function tafCardClean(s, opt) {
     const t = s.taf;
-    return `<section class="lw-card lw-sec lw-sec-amber" id="lw-taf-card">
-      ${opt.banner('amber', 'clock', 'Airport forecast (TAF)', `${opt.place} · UK local time`)}
+    let head = 'No forecast issued';
+    if (t) {
+      const per = parseTaf(t), txt = per.map(x => x.txt).join(' ');
+      const bits = [];
+      if (/rain|drizzle|shower|snow|thunder/i.test(txt)) bits.push('rain possible'); else if (/fog|mist/i.test(txt)) bits.push('mist possible');
+      if (/(broken|overcast)[^·]*at ([\d,]+) feet/i.test(txt) && per.some(x => { const m = /(?:broken|overcast)[^·]*? at ([\d,]+) feet/i.exec(x.txt); return m && +m[1].replace(/,/g, '') <= 1000; })) bits.push('low cloud');
+      head = `${per.length} period${per.length === 1 ? '' : 's'}${bits.length ? ' · ' + bits.join(' & ') : ''}`;
+    }
+    return `<section class="lw-card lw-sec lw-sec-amber lw-acc" id="lw-taf-card" data-acc="taf">
+      ${opt.banner('amber', 'clock', 'Airport forecast (TAF)', head, '', null, 'taf')}
       <div class="lw-sec-body">
+      <p class="lw-asof">${opt.place} · UK local time</p>
       ${t ? `<div class="lw-taf">${parseTaf(t).map(x => {
         const l = String(x.lab).replace(/(Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)[a-z]*day? \d+ [A-Za-z]+ /g, '$1 ').replace(/(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]* (\d\d:\d\d)/g, '$1 $2');
         const m = l.match(/^(.*?)\s*((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d\d:\d\d.*)$/); const type = m ? (m[1] || 'Forecast') : l, time = m ? m[2].replace(/ UK time$/, '').replace(/^(\w{3}) (\d\d:\d\d) to \1 /, '$1 $2 to ') : '';
