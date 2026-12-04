@@ -74,14 +74,15 @@ const Chart500 = (() => {
   /* ---------- styles ---------- */
   const ST = {
     chart: {
-      water: { fill: '#a6d6ef', line: '#3e9fd6', lw: 0.7 }, wood: { fill: '#94c55f' },
-      town: { fill: '#f5dc2c', line: '#6f5f12', lw: 0.7 },
-      river: { line: '#46a6dc', lw: [0.8, 1.05], minLen: 1.6 },
-      aroad2: { line: '#e2403a', lw: 1.25 },
-      aroad: { line: '#d8352c', lw: [1.2, 3.3], inner: '#fff4ec', ilw: 1.1 },
-      mway: { line: '#c3242c', lw: [1.9, 4.2], inner: '#ffffff', ilw: 1.6 },
-      rail: { line: '#262626', lw: [0.9, 1.25], ticks: true },
-      village: { fill: '#f5dc2c', line: '#3a3a3a' }, nameCol: '#2b2b2b', graticule: true
+      /* v3: colours sampled from the reference photo (white-balanced); weights matched side by side */
+      water: { fill: '#9fd0ec', line: '#2f95cf', lw: 0.8 }, wood: { fill: '#8fac57' },
+      town: { fill: '#f2d22a', line: '#3b3317', lw: 1.0 },
+      river: { line: '#3a9ed8', lw: [0.9, 1.2], minLen: 1.6 },
+      aroad2: { line: '#d8343c', lw: 1.0 },
+      aroad: { line: '#d42f38', lw: [1.1, 1.7] },
+      mway: { line: '#cf2a35', lw: [2.4, 4.6], inner: '#fbeef0', ilw: 2.0 },
+      rail: { line: '#1f1f1f', lw: [1.0, 1.4], ticks: true },
+      village: { fill: '#f2d22a', line: '#3a3a3a' }, nameCol: '#2b2b2b', graticule: true
     },
     sky: {
       water: { fill: '#b8dcf3', line: '#6fb2dd', lw: 0.6 }, wood: { fill: '#e2eed8' },
@@ -105,15 +106,18 @@ const Chart500 = (() => {
     if (!any) return;
     ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
   }
+  /* each feature is filled on its own (even-odd only within a feature, for its holes): overlapping features or the same
+     feature from two neighbouring cells must not cancel each other out (v3 fix: some towns such as Aylesbury showed white) */
   function drawPolys(ctx, feats, ox, oy, s, bb, fill, line, lw) {
-    ctx.beginPath(); let any = false;
+    const outline = new Path2D(); let any = false;
     feats.forEach(f => {
       if (f.b[2] * s < bb[0] || f.b[0] * s > bb[2] || f.b[3] * s < bb[1] || f.b[1] * s > bb[3]) return;
-      f.r.forEach(w => { ctx.moveTo(w[0] * s - ox, w[1] * s - oy); for (let i = 2; i < w.length; i += 2) ctx.lineTo(w[i] * s - ox, w[i + 1] * s - oy); ctx.closePath(); any = true; });
+      const p = new Path2D();
+      f.r.forEach(w => { p.moveTo(w[0] * s - ox, w[1] * s - oy); for (let i = 2; i < w.length; i += 2) p.lineTo(w[i] * s - ox, w[i + 1] * s - oy); p.closePath(); });
+      if (fill) { ctx.fillStyle = fill; ctx.fill(p, 'evenodd'); }
+      outline.addPath(p); any = true;
     });
-    if (!any) return;
-    if (fill) { ctx.fillStyle = fill; ctx.fill('evenodd'); }
-    if (line && lw) { ctx.lineWidth = lw; ctx.strokeStyle = line; ctx.stroke(); }
+    if (any && line && lw) { ctx.lineWidth = lw; ctx.strokeStyle = line; ctx.stroke(outline); }
   }
   /* railway ticks: short cross bars every ~16 px along the line, as on paper charts */
   function railTicks(ctx, feats, ox, oy, s, bb, color) {
@@ -203,6 +207,15 @@ const Chart500 = (() => {
     });
     return [...best.values()].map(v => v.n);
   }
+  function villageDots(ctx, all, ox, oy, s, size) {
+    const seen = new Set();
+    all.forEach(n => {
+      if (n.t !== 'Village') return;
+      const k = Math.floor(n.x * s / 34) + ':' + Math.floor(n.y * s / 34); if (seen.has(k)) return; seen.add(k);
+      const x = n.x * s - ox, y = n.y * s - oy; if (x < -6 || x > size + 6 || y < -6 || y > size + 6) return;
+      ctx.beginPath(); ctx.arc(x, y, 2.9, 0, Math.PI * 2); ctx.fillStyle = ST.chart.village.fill; ctx.fill(); ctx.lineWidth = 0.8; ctx.strokeStyle = ST.chart.village.line; ctx.stroke();
+    });
+  }
   function drawNames(ctx, names, ox, oy, s, size, z, st) {
     names.forEach(n => {
       const x = n.x * s - ox, y = n.y * s - oy;
@@ -236,7 +249,7 @@ const Chart500 = (() => {
           const get = k => parts.flatMap(p => p[k] || []);
           ctx.lineJoin = 'round'; ctx.lineCap = 'round';
           const hi = z >= 9 ? 1 : 0;
-          if (style.wood && z >= 9) drawPolys(ctx, get('wood'), ox, oy, s, bb, style.wood.fill, null, 0);
+          if (style.wood && z >= (style === ST.chart ? 8 : 9)) drawPolys(ctx, get('wood'), ox, oy, s, bb, style.wood.fill, null, 0);
           drawPolys(ctx, get('water'), ox, oy, s, bb, style.water.fill, style.water.line, style.water.lw);
           drawPolys(ctx, get('town'), ox, oy, s, bb, style.town.fill, style.town.line, style.town.lw);
           /* small streams are left out until zoomed in, as on the paper chart */
@@ -253,6 +266,8 @@ const Chart500 = (() => {
           });
           if (style.graticule) graticule(ctx, c, ox, oy, s, size, style.graticule);
           if (z >= 7) drawNames(ctx, namesFor(get('name'), z), ox, oy, s, size, z, style);
+          /* zoom 9: village dots without names (the paper chart marks small settlements with yellow dots) */
+          if (z === 9 && style === ST.chart) villageDots(ctx, get('name'), ox, oy, s, size);
           done(null, tile);
         }).catch(e => done(e, tile));
         return tile;

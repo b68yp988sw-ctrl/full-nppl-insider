@@ -12,8 +12,10 @@ SHADE = '--shade' in sys.argv
 # elevation (ft) -> colour, banded like a layer-tint aeronautical chart (cream lowland -> buff -> brown)
 # v2: stepped layer tints in the manner of a 1:500,000 aeronautical chart (near-white lowland, buff to brown above
 # 500 ft) with a thin darker edge where the band changes; no hill shading (the paper chart has none).
-STOPS = [(-1e9, (205, 230, 242)), (0, (244, 245, 238)), (500, (242, 229, 204)), (1000, (234, 213, 177)), (1500, (225, 196, 152)),
-         (2000, (214, 178, 131)), (3000, (199, 158, 113)), (4000, (182, 140, 98))]
+# v3: colours sampled from Christopher's photo of the paper chart (white-balanced) and matched by eye:
+# pale green-cream lowland, peach/tan from 500 ft, darker browns higher. Band levels are our own choice.
+STOPS = [(-1e9, (196, 226, 240)), (0, (232, 239, 221)), (500, (238, 211, 172)), (1000, (224, 189, 148)), (1500, (210, 169, 126)),
+         (2000, (196, 151, 106)), (3000, (180, 133, 90)), (4000, (162, 116, 78))]
 
 def tile_range(z):
     def tx(lon): return int((lon + 180) / 360 * 2 ** z)
@@ -52,7 +54,7 @@ def render(z, x, y):
     sea = core < -10  # below -3 m: sea (the Fens and other low land stay land)
     img[sea] = STOPS[0][1]
     if not SHADE:
-        img[edge] *= 0.86
+        img[edge] *= 0.88
         img[sea] = STOPS[0][1]
         d = os.path.join(OUT, str(z), str(x)); os.makedirs(d, exist_ok=True)
         Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).save(os.path.join(d, f'{y}.webp'), 'WEBP', quality=80, method=6)
