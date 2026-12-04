@@ -84,6 +84,8 @@ const SHELL = [
   './js/chart500.js',
   './assets/fonts/RobotoCondensed-var.woff2',
   './data/uk-chart-data.js',
+  './data/chart-mef.js',
+  './data/chart-obstacles.js',
   './css/fly-check.css',
   './js/vendor/leaflet/leaflet.js',
   './js/vendor/leaflet/leaflet.css',

@@ -193,6 +193,139 @@ const Chart500 = (() => {
       }
     }
   }
+  /* ---------- Maximum Elevation Figures and obstacles (1:500,000 tab) ---------- */
+  /* data/chart-mef.js and data/chart-obstacles.js are built by server/build-mef.py from the NATS AIS obstacle datasets
+     (UK AIP ENR 5.4) and OS Terrain 50 / Copernicus GLO-30; they load only when the chart tab draws */
+  let extraP = null;
+  function loadExtra() {
+    if (extraP) return extraP;
+    if (typeof document === 'undefined') return (extraP = Promise.resolve());
+    const one = (src, ok) => new Promise(res => {
+      if (ok()) return res();
+      const sc = document.createElement('script'); sc.src = src; sc.onload = sc.onerror = () => res(); document.head.appendChild(sc);
+    });
+    extraP = Promise.all([one('data/chart-mef.js', () => !!window.CHART_MEF), one('data/chart-obstacles.js', () => !!window.CHART_OBS)]);
+    return extraP;
+  }
+  /* MEF in feet -> [thousands, hundreds]: 1200 -> [1, 2] drawn as a large 1 and a smaller raised 2; 900 -> [0, 9] */
+  function mefDigits(ft) { const h = Math.round(ft / 100); return [Math.floor(h / 10), h % 10]; }
+  const MEF_COL = '#4b5592', MEF_FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif";
+  /* where the figure goes in its square: the candidate spot (inner 60% of the square) furthest from aerodromes, beacons,
+     VRPs and labelled obstacles, as the paper chart puts it in clear space; worked out once, the same at every zoom */
+  const mefPos = new Map();
+  function mefSpot(r) {
+    const key = r[0] + ',' + r[1];
+    if (mefPos.has(key)) return mefPos.get(key);
+    const D = typeof window !== 'undefined' && window.UK_CHART, O = typeof window !== 'undefined' && window.CHART_OBS;
+    const pts = [];
+    const near = (la, lo) => la > r[0] - 0.1 && la < r[0] + 0.6 && lo > r[1] - 0.15 && lo < r[1] + 0.65;
+    if (D) {
+      (D.apt || []).forEach(a => { if (near(a[2], a[3])) pts.push([a[2], a[3], 1]); });
+      (D.nav || []).forEach(n => { if (near(n[2], n[3])) pts.push([n[2], n[3], 1.3]); });
+      (D.vrp || []).forEach(v => { if (near(v[1], v[2])) pts.push([v[1], v[2], 0.6]); });
+    }
+    if (O) O.list.forEach(o => { if (near(o[0], o[1])) pts.push([o[0], o[1], 0.5]); });
+    let best = [r[0] + 0.25, r[1] + 0.25], bs = -1;
+    const k = Math.cos((r[0] + 0.25) * Math.PI / 180);
+    for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+      const la = r[0] + 0.12 + 0.26 * i / 6, lo = r[1] + 0.12 + 0.26 * j / 6;
+      let d = 1e9;
+      pts.forEach(p => { const dy = (p[0] - la), dx = (p[1] - lo) * k; d = Math.min(d, Math.sqrt(dx * dx + dy * dy) / p[2]); });
+      const sc = Math.min(d, 0.12) - 0.05 * Math.hypot(la - r[0] - 0.25, (lo - r[1] - 0.25) * k); /* prefer the middle when clear */
+      if (sc > bs) { bs = sc; best = [la, lo]; }
+    }
+    if (D) mefPos.set(key, best);
+    return best;
+  }
+  function drawMEF(ctx, ox, oy, s, size, z) {
+    const M = typeof window !== 'undefined' && window.CHART_MEF;
+    if (!M || z < 7) return;
+    M.q.forEach(r => {
+      const [la, lo] = r.length > 12 ? [r[11], r[12]] : mefSpot(r), x = wx(lo) * s - ox, y = wy(la) * s - oy;
+      if (x < -160 || x > size + 160 || y < -120 || y > size + 120) return;
+      const pxDeg = (wy(r[0]) - wy(r[0] + 1)) * s;
+      const H = Math.max(17, Math.min(72, 0.06 * pxDeg)); /* digit height: about 0.06 degree of latitude, as on the paper chart */
+      const [th, hu] = mefDigits(r[2]);
+      ctx.fillStyle = MEF_COL; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+      ctx.font = `600 ${Math.round(H * 1.36)}px ${MEF_FONT}`;
+      const t1 = String(th), w1 = ctx.measureText(t1).width;
+      const fs2 = Math.round(H * 0.95);
+      const w2 = (ctx.font = `600 ${fs2}px ${MEF_FONT}`, ctx.measureText(String(hu)).width);
+      const x0 = x - (w1 + w2 + H * 0.08) / 2, yb = y + H / 2;
+      ctx.font = `600 ${Math.round(H * 1.36)}px ${MEF_FONT}`; ctx.fillText(t1, x0, yb);
+      ctx.font = `600 ${fs2}px ${MEF_FONT}`; ctx.fillText(String(hu), x0 + w1 + H * 0.08, yb - H * 0.32);
+    });
+  }
+  /* obstacles shown at each zoom: the highest in each screen cell (world-pixel grid, so neighbouring tiles agree);
+     labelled ones carry "AMSL" in italics over "(AGL)", as in the chart legend */
+  const obsSel = new Map();
+  function obstaclesFor(z) {
+    const O = typeof window !== 'undefined' && window.CHART_OBS;
+    if (!O) return [];
+    const zi = Math.floor(z);
+    if (obsSel.has(zi)) return obsSel.get(zi);
+    const s = 2 ** zi, cell = zi >= 11 ? 14 : zi >= 10 ? 22 : zi >= 9 ? 30 : 40, lcell = zi >= 11 ? 60 : zi >= 10 ? 80 : 110;
+    const used = new Set(), lused = new Set(), out = [];
+    O.list.forEach(o => { /* list is sorted highest first */
+      const X = wx(o[1]) * s, Y = wy(o[0]) * s;
+      const k = Math.floor(X / cell) + ':' + Math.floor(Y / cell);
+      if (used.has(k)) return; used.add(k);
+      const lk = Math.floor(X / lcell) + ':' + Math.floor(Y / lcell), lab = zi >= 9 && !lused.has(lk);
+      if (lab) lused.add(lk);
+      out.push({ la: o[0], lo: o[1], amsl: o[2], agl: o[3], lit: !!(o[4] & 1), multi: !!(o[4] & 2), lab, X, Y });
+    });
+    obsSel.set(zi, out);
+    return out;
+  }
+  const OBS_COL = '#2f3587';
+  function obstacleGlyph(ctx, x, y, o, k) {
+    const hi = o.agl >= 1000, H = (hi ? 17 : 12) * k, W = (hi ? 4.6 : 3.6) * k;
+    ctx.strokeStyle = OBS_COL; ctx.fillStyle = OBS_COL; ctx.lineWidth = (hi ? 1.9 : 1.4) * k; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+    const one = dx => { ctx.beginPath(); ctx.moveTo(x + dx - W, y); ctx.lineTo(x + dx, y - H); ctx.lineTo(x + dx + W, y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + dx, y - 2.2 * k, 1.3 * k, 0, 7); ctx.fill(); };
+    if (o.multi) { one(-3.2 * k); one(3.2 * k); } else one(0);
+    if (o.lit) { /* lighted: short rays above the top */
+      ctx.lineWidth = 1 * k; ctx.beginPath();
+      [[-1, -0.55], [0, -1], [1, -0.55]].forEach(([dx, dy]) => { ctx.moveTo(x + dx * 2.2 * k, y - H - 1.5 * k + dy * 1.2 * k); ctx.lineTo(x + dx * 5 * k, y - H - 1.5 * k + dy * 5 * k); });
+      ctx.stroke();
+    }
+    return H;
+  }
+  function drawObstacles(ctx, ox, oy, s, size, z) {
+    if (z < 8) return;
+    const k = z >= 10 ? 1.15 : z >= 9 ? 1 : 0.85;
+    obstaclesFor(z).forEach(o => {
+      const x = o.X * (s / 2 ** Math.floor(z)) - ox, y = o.Y * (s / 2 ** Math.floor(z)) - oy;
+      if (x < -60 || x > size + 60 || y < -40 || y > size + 40) return;
+      obstacleGlyph(ctx, x, y, o, k);
+      if (!o.lab) return;
+      const fs = Math.round((z >= 10 ? 13 : 12) * (k > 1 ? 1.05 : 1));
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = OBS_COL;
+      ctx.font = `italic 700 ${fs}px ${FONT}`; ctx.fillText(String(o.amsl), x + 6 * k, y - 6 * k);
+      if (o.agl >= 0) { ctx.font = `500 ${fs - 1}px ${FONT}`; ctx.fillText('(' + o.agl + ')', x + 6 * k, y + fs - 5 * k); }
+    });
+  }
+
+  /* overlay above the airspace (as printed on the paper chart): obstacles, then the MEFs */
+  function makeChartOverlay(L, opts) {
+    const Layer = L.GridLayer.extend({
+      createTile(c, done) {
+        const tile = document.createElement('canvas');
+        const dpr = Math.min(2, window.devicePixelRatio || 1), size = 256;
+        tile.width = size * dpr; tile.height = size * dpr;
+        const ctx = tile.getContext('2d'); ctx.scale(dpr, dpr);
+        const s = 2 ** c.z, ox = c.x * size, oy = c.y * size;
+        Promise.all([fontP, loadExtra()]).then(() => {
+          drawObstacles(ctx, ox, oy, s, size, c.z);
+          drawMEF(ctx, ox, oy, s, size, c.z);
+          done(null, tile);
+        }).catch(e => done(e, tile));
+        return tile;
+      }
+    });
+    return new Layer(Object.assign({ tileSize: 256, minZoom: 5, maxZoom: 16, updateWhenZooming: false, keepBuffer: 2 }, opts && opts.layer || {}));
+  }
+
   /* place names: decluttered on a fixed world-pixel grid so neighbouring tiles agree on which names are shown */
   function namesFor(all, z) {
     const s = 2 ** z, cw = z >= 10 ? 110 : z >= 9 ? 130 : 160, ch = z >= 10 ? 34 : 44;
@@ -417,6 +550,6 @@ const Chart500 = (() => {
     return id + (t ? '/' + t : '') + (a.vn && /NOTAM|notified/i.test(a.vn) ? '*' : '');
   }
 
-  return { makeBase, makeAirspace, aspStyle, limitsChart, limitsFt, shortName, drpLabel, ftTxt, FONT, wx, wy, ORDER };
+  return { mefDigits, mefSpot, obstaclesFor, loadExtra, makeChartOverlay, makeBase, makeAirspace, aspStyle, limitsChart, limitsFt, shortName, drpLabel, ftTxt, FONT, wx, wy, ORDER };
 })();
 window.Chart500 = Chart500;

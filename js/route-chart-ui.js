@@ -313,7 +313,7 @@ const RouteChartUI = (() => {
   function applyBase() {
     if (!S || !S.map) return;
     const c5 = !!S.tiles.chartBase;
-    const want = S.tab === 'sat' ? ['sat', 'satLabels'] : (S.tab === 'caa' ? (c5 ? ['terrain', 'chartBase'] : ['topo']) : (c5 ? ['skyBase'] : ['gray', 'grayLabels']));
+    const want = S.tab === 'sat' ? ['sat', 'satLabels'] : (S.tab === 'caa' ? (c5 ? ['terrain', 'chartBase', 'chartOver'] : ['topo']) : (c5 ? ['skyBase'] : ['gray', 'grayLabels']));
     Object.keys(S.tiles).forEach(k => {
       const on = want.includes(k);
       if (on && !S.map.hasLayer(S.tiles[k])) S.tiles[k].addTo(S.map);
@@ -526,7 +526,14 @@ const RouteChartUI = (() => {
         mk([n[2], n[3]], `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">${sym}</svg>` + (z >= 9 ? lab(n[0] + ' ' + n[5], 'rc-lab-nav') : ''), 16, 16, 8, 8);
       });
     }
-    if (z >= 8 && tab !== 'simple') {
+    if (chart && z >= 8) {
+      /* 1:500,000 tab: obstacles are drawn on the chart tiles (js/chart500.js, full NATS AIS obstacle data); here they
+         only become keep-outs so airspace labels are not placed over them */
+      window.Chart500.obstaclesFor(z).forEach(o => {
+        if (!b.contains([o.la, o.lo])) return;
+        S.ptBoxes.push(o.lab ? { ll: [o.la, o.lo], w: 44, h: 34, ax: 4, ay: 20 } : { ll: [o.la, o.lo], w: 10, h: 14, ax: 5, ay: 13 });
+      });
+    } else if (z >= 8 && tab !== 'simple') {
       S.data.obs.forEach(o => {
         if (!b.contains([o[1], o[2]])) return;
         const col = tab === 'sat' ? '#ffffff' : (chart ? '#34338a' : '#1e1b4b');
@@ -1101,6 +1108,8 @@ const RouteChartUI = (() => {
         <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#f97316" fill-opacity=".15" stroke="#ea580c" stroke-dasharray="4 3" stroke-width="1.6"/></svg>NOTAM on your route</li>
         ${t === 'caa' ? `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M2 5h30" stroke="#262626" stroke-width="1.2"/><path d="M8 2v6M16 2v6M24 2v6" stroke="#262626"/><path d="M2 12h30" stroke="#d42f38" stroke-width="1.7"/></svg>Railway, main road</li>
         <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><rect x="2" y="2" width="14" height="12" fill="#f2d22a" stroke="#3b3317" stroke-width="1"/><rect x="18" y="2" width="14" height="12" fill="#eed3ac"/></svg>Town, high ground (layer tints from 500 ft)</li>
+        <li><svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><text x="7" y="19" font-size="21" font-weight="700" fill="#4b5592" font-family="Arial Narrow,Arial">1</text><text x="19" y="12" font-size="14" font-weight="700" fill="#4b5592" font-family="Arial Narrow,Arial">2</text></svg>Maximum Elevation Figure (MEF): highest known feature in the 30′ × 30′ square, terrain or obstacle, plus an allowance for unknown features, in thousands and hundreds of feet above mean sea level (AMSL); 1² = 1,200 ft. <b>Not a safety altitude.</b></li>
+        <li><svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><path d="M4.4 20 8 8l3.6 12" fill="none" stroke="#2f3587" stroke-width="1.4"/><circle cx="8" cy="17.8" r="1.3" fill="#2f3587"/><path d="M15.4 20 19 8l3.6 12M21.8 20 25.4 8 29 20" fill="none" stroke="#2f3587" stroke-width="1.4"/><path d="M23 5.5l-1.6-2M25.4 4.5V1.5M27.8 5.5l1.6-2" stroke="#2f3587"/></svg>Obstacle: single; multiple (lighted). Top in feet AMSL in italics, (height above ground level, AGL) in brackets. UK AIP ENR 5.4 / NATS VFR obstacle data</li>
         <li><svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><rect x="3" y="1" width="28" height="20" fill="#fff" stroke="#34338a" stroke-width="1.4"/><text x="17" y="9.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="#34338a">HEN</text><text x="17" y="18" font-size="7" text-anchor="middle" fill="#34338a">433.5</text></svg>Radio beacon: ident over frequency. VHF omnidirectional range (VOR) and distance measuring equipment (DME) in MHz, with a compass rose; non-directional beacon (NDB) in kHz, with a dotted circle</li>` : ''}
         </ul>${mini ? `<p class="rc-key-n">Only airspace that matters at ${fmtFt(S.route.alt)} is shown: what you are in, or within 1,000 ft above you. Tap the map (with "Tap shows info" on) for the full details.</p>` : '<p class="rc-key-n">Tap the map (with "Tap shows info" on) for any airspace\'s class, limits, unit and frequency.</p>'}`;
       return;
@@ -1451,6 +1460,7 @@ const RouteChartUI = (() => {
       map.createPane('rc-labels'); map.getPane('rc-labels').style.zIndex = 350; map.getPane('rc-labels').style.pointerEvents = 'none';
       map.createPane('rc-base'); map.getPane('rc-base').style.zIndex = 210; map.getPane('rc-base').style.pointerEvents = 'none';
       map.createPane('rc-asp'); map.getPane('rc-asp').style.zIndex = 380; map.getPane('rc-asp').style.pointerEvents = 'none';
+      map.createPane('rc-mef'); map.getPane('rc-mef').style.zIndex = 385; map.getPane('rc-mef').style.pointerEvents = 'none';
       const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
       const AIR = ' · Airspace: UK AIP, <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a>';
       S.tiles = {
@@ -1467,6 +1477,7 @@ const RouteChartUI = (() => {
         attribution: 'Terrain: Terrarium/SRTM · © Crown copyright OS (OGL) · © OpenStreetMap' + AIR });
       if (window.Chart500) {
         S.tiles.chartBase = Chart500.makeBase(L, { style: 'chart', layer: { pane: 'rc-base' } });
+        S.tiles.chartOver = Chart500.makeChartOverlay(L, { layer: { pane: 'rc-mef' } }); /* obstacles and Maximum Elevation Figures, above the airspace */
         S.tiles.skyBase = Chart500.makeBase(L, { style: 'sky', layer: { pane: 'rc-base', attribution: '© Crown copyright OS (OGL) · © OpenStreetMap' + AIR } });
       }
       applyBase();
