@@ -514,24 +514,56 @@
         x: [['me', cs + ', leaving the ATZ to the ' + compass16(trackDeg(dep, pointAt(route, depAtz.sOut))) + ', ' + sayAlt(alt0) + ', changing to [next frequency].'],
           ['atc', UT(depUnit) === 'AG' || UT(depUnit) === 'AFIS' ? cs + ', roger.' : cs + ', frequency change approved.']] }));
     }
-    var basicDone = false, transits = [];
+    /* ---- en-route: one "engagement" per radio unit the route needs (CAP 413 / CAA SSL 22 / UK AIP ENR 2.2) ----
+       Each engagement voices: initial call ("pass your message"), the full message, the squawk and its read-back
+       (radar units), "identified", the clearance or approval and its read-back, the entering report, the leaving
+       report, then either a handover ("contact X on Y", read back) or "squawk 7000, frequency change approved". */
+    function fq(u) { return u && u.f ? ' ' + u.f : ''; }
+    var places = (opts.places || []).filter(function (p) { return p && isFinite(p.lat) && isFinite(p.lon) && p.name; });
+    function nearestPlace(p, maxNm) {
+      var best = null;
+      places.concat([{ name: depName, lat: dep.lat, lon: dep.lon }, { name: arrName, lat: arr.lat, lon: arr.lon }]).forEach(function (q) {
+        var d = distNm(p, q); if (!best || d < best.d) best = { d: d, q: q };
+      });
+      return best && (maxNm == null || best.d <= maxNm) ? best : null;
+    }
+    function posAt(s) { /* "3 miles north-east of Reading" from the nearest reporting point / town / airfield */
+      var p = pointAt(route, s), b = nearestPlace(p);
+      if (!b) return posFrom(s);
+      if (b.d < 0.8) return 'overhead ' + b.q.name;
+      var nm = Math.max(1, Math.round(b.d));
+      return nm + (nm === 1 ? ' mile ' : ' miles ') + compass16(trackDeg(b.q, p)) + ' of ' + b.q.name;
+    }
+    function pointName(s) { /* entry / exit point: "at" a VRP or place within 4 NM of the boundary, else a position */
+      var b = nearestPlace(pointAt(route, s), 4);
+      return b ? 'at ' + b.q.name : posAt(s);
+    }
+    function hdgAt(s) {
+      var l = A.legs.find(function (q) { return s >= q.start - 1e-6 && s <= q.end + 1e-6; }) || A.legs[A.legs.length - 1];
+      var h = l.headingM != null ? l.headingM : l.trackM;
+      var v = Math.round(((h % 360) + 360) % 360) || 360;
+      return ('00' + v).slice(-3);
+    }
+    function isRadar(u) { return !!u && /(Radar|Approach|Director|Zone|Mil|Control|LARS)$/i.test(u.cs || ''); }
     var floorS = depAtz ? Math.max(0.2, depAtz.sOut - 0.3) + 0.05 : 0;
+    var tenMin = gs * 10 / 60;
+    var E = [];
+    function addEng(e) {
+      /* the same unit for adjoining pieces (a CTR and its CTA, MATZ stubs): one engagement */
+      var prev = E.find(function (p) { return p.unit === e.unit && p.type === e.type && e.sIn <= p.sOut + 0.5; });
+      if (prev) { prev.sOut = Math.max(prev.sOut, e.sOut); prev.parts.push(e.x); return prev; }
+      e.parts = [e.x]; E.push(e); return e;
+    }
+    var basicDone = false;
     A.airspace.forEach(function (x) {
       if (x.startsInside && x.kind === 'ATZ') return;
+      if (x.endsInside && x.kind === 'ATZ') return;
       var ctrl = (x.kind === 'CTR' || x.kind === 'CTA' || x.kind === 'TMA');
       var u = x.svc;
       if (x.vertical !== 'inside') {
-        /* below controlled airspace: a Basic Service from that unit is a sensible option */
         if (!basicDone && ctrl && x.vertical === 'below' && /[CD]/.test(x.cls) && u) {
           basicDone = true;
-          var sB = Math.max(0.5, x.sIn - 3);
-          calls.push(X({ s: sB, kind: 'basic', title: 'Basic Service (optional)', unit: u.cs, f: u.f, src: u.src, why: u.why, ref: x, ut: UT(u),
-            x: [['me', u.cs + ', ' + cs + ', request Basic Service.'],
-              ['atc', cs + ', ' + u.cs + ', pass your message.'],
-              ['me', flt + ', ' + posFrom(sB) + ', altitude ' + sayAlt(x.alt) + ', QNH [pressure], VFR, tracking ' + arrName + '.'],
-              ['atc', cs + ', roger, Basic Service, squawk [code].'],
-              ['rb', 'Basic Service, squawk [code], ' + cs + '.']],
-            note: 'Below ' + x.name + ' (base ' + limitText(x.lo) + '). A Basic Service is optional in Class G.' }));
+          addEng({ type: 'basic', unit: U(u), u: u, x: x, sIn: Math.max(0.5, x.sIn - 3), sOut: x.sOut, name: x.name });
         }
         if (x.vertical === 'below' && x.margin <= 500 && (ctrl || x.kind === 'D' || x.kind === 'R' || x.kind === 'P')) {
           calls.push({ s: Math.max(0.3, x.sIn - 1), kind: 'warn', title: 'Airspace base close above', warn: true, ref: x,
@@ -545,92 +577,158 @@
         return;
       }
       if (ctrl && /[BCD]/.test(x.cls)) {
-        var sC = Math.max(0.3, floorS + 0.6, x.sIn - Math.min(10, Math.max(five, 5)));
-        /* still inside an earlier zone transit at that point? Then you are talking to that unit: ask it to change frequency first. */
-        var prevT = transits.find(function (t) { return t.sIn < x.sIn && t.sOut >= x.sIn - 0.05 && t.unit !== U(u); });
-        var hand = null;
-        if (prevT && sC < prevT.sOut) {
-          sC = Math.max(prevT.sIn + 0.6, x.sIn - 3);
-          hand = prevT;
-        }
-        transits.push({ sIn: x.sIn, sOut: x.sOut, unit: U(u), f: F(u), why: u && u.why, src: S(u), name: x.name, sCall: sC });
-        if (hand) {
-          calls.push(X({ s: Math.max(hand.sIn + 0.3, sC - 0.6), kind: 'handover', title: 'Ask to change frequency', unit: hand.unit, f: hand.f, why: hand.why, src: hand.src, ref: x, ut: 'ATC',
-            x: [['me', hand.unit + ', ' + cs + ', request frequency change to ' + U(u) + (F(u) ? ' ' + F(u) : '') + ' for transit of the ' + titleCase(x.name) + '.'],
-              ['atc', cs + ', frequency change approved.']],
-            note: 'You are still inside the ' + titleCase(hand.name) + ' talking to ' + hand.unit + '. Do not leave the frequency without telling them. The controller may instead co-ordinate with the next unit for you.' }));
-        }
-        var zn = x.kind === 'CTR' ? 'zone' : titleCase(x.name);
-        calls.push(X({ s: sC, kind: 'transit', title: 'Zone transit request', unit: U(u), f: F(u), src: S(u), why: u && u.why, ref: x, ut: 'ATC',
-          x: [['me', U(u) + ', ' + cs + ', request zone transit.'],
-            ['atc', cs + ', ' + U(u) + ', pass your message.'],
-            ['me', flt + ', ' + posFrom(sC) + ', altitude ' + sayAlt(x.alt) + ', QNH [pressure], VFR, request transit of the ' + titleCase(x.name) + ' via [entry point] and [exit point].'],
-            ['atc', cs + ', squawk [code], cleared to cross the ' + zn + ', VFR, not above altitude ' + sayAlt(x.alt) + ', QNH [pressure], report entering the ' + zn + ' at [entry point].'],
-            ['rb', 'Squawk [code], cleared to cross the ' + zn + ', VFR, not above altitude ' + sayAlt(x.alt) + ', QNH [pressure], wilco, ' + cs + '.']],
-          note: 'Class ' + x.cls + ' ' + x.kindName + ' from ' + limitText(x.lo) + ' to ' + limitText(x.hi) + ', boundary at NM ' + x.sIn.toFixed(1) + '. Either avoid it (re-route around, or stay below its base if the base allows) or get a clearance: do not enter until you hear "cleared to cross".' +
-            (hand ? ' You are still in the ' + titleCase(hand.name) + ' with ' + hand.unit + ' when you need this call, so you ask them first (previous card).' : '') +
-            (x.sIn - Math.max(sC, depAtz ? depAtz.sOut : 0) < 5 && !hand ? ' The boundary is close after departure: plan this call before take-off and make it as soon as you leave the airfield frequency.' : '') }));
-        calls.push({ s: Math.max(sC + 0.2, x.sIn - 0.5), kind: 'warn', title: 'Controlled airspace boundary', warn: true, ref: x,
+        addEng({ type: 'transit', unit: U(u), u: u, x: x, sIn: x.sIn, sOut: x.sOut, name: x.name });
+        calls.push({ s: Math.max(0.3, x.sIn - 0.5), kind: 'warn', title: 'Controlled airspace boundary', warn: true, ref: x,
           note: 'Boundary of ' + x.name + ' (Class ' + x.cls + ') ahead. No clearance yet? Hold clear: orbit or turn away before the boundary.' });
         return;
       }
-      if (x.kind === 'ATZ' && !x.endsInside) {
-        var sA = Math.max(0.3, x.sIn - 5);
-        var inT = transits.find(function (t) { return t.sIn <= x.sIn + 0.05 && t.sOut >= x.sOut - 0.05 && t.unit !== U(u); });
-        if (inT) {
-          sA = Math.max(sA, inT.sCall + 0.7);
-          calls.push(X({ s: sA - 0.3, kind: 'handover', title: 'Ask to change frequency', unit: inT.unit, f: inT.f, why: inT.why, src: inT.src, ref: x, ut: 'ATC',
-            x: [['me', inT.unit + ', ' + cs + ', request frequency change to ' + U(u) + (F(u) ? ' ' + F(u) : '') + ' for the ' + titleCase(x.name) + '.'],
-              ['atc', cs + ', frequency change approved.']],
-            note: 'The ' + titleCase(x.name) + ' is inside the ' + titleCase(inT.name) + '. Simplest: route clear of the ATZ. The controller may instead co-ordinate with the ATZ unit for you.' }));
-        }
-        var aT = UT(u), side = sideAt(x.sIn), ent = ['me', cs + ', entering the ATZ from the ' + side + ', ' + sayAlt(x.alt) + '.'];
-        calls.push(X({ s: sA, kind: 'atz', title: 'ATZ transit', unit: U(u), f: F(u), src: S(u), why: u && u.why, ref: x, ut: aT,
-          x: [['me', U(u) + ', ' + cs + ', request ATZ transit.'],
-            ['atc', cs + ', ' + U(u) + ', pass your message.'],
-            ['me', cs + ', ' + type + ', ' + posFrom(sA) + ', altitude ' + sayAlt(x.alt) + ', QNH [pressure], request transit of your ATZ.']].concat(
-            aT === 'TWR' || aT === 'ATC' ? [
-              ['atc', cs + ', cleared to cross the ATZ, not above altitude ' + sayAlt(x.alt) + ', QNH [pressure], report entering the ATZ.'],
-              ['rb', 'Cleared to cross the ATZ, not above altitude ' + sayAlt(x.alt) + ', QNH [pressure], wilco, ' + cs + '.'],
-              ent, ['atc', cs + ', roger, report leaving the ATZ.'], ['rb', 'Wilco, ' + cs + '.']
-            ] : aT === 'AFIS' ? [
-              ['atc', cs + ', runway [designator] in use, QNH [pressure], [traffic information], report entering the ATZ.'],
-              ['rb', 'Runway [designator], QNH [pressure], wilco, ' + cs + '.'],
-              ent, ['atc', cs + ', roger, report leaving the ATZ.'], ['rb', 'Wilco, ' + cs + '.']
-            ] : [
-              ['atc', cs + ', runway [designator] [left/right]-hand, QNH [pressure], [reported traffic].'],
-              ['rb', 'Runway [designator], QNH [pressure], ' + cs + '.'],
-              ent, ['atc', cs + ', roger.']
-            ]).concat(inT ? [
-              ['me', cs + ', leaving the ATZ to the ' + compass16(trackDeg(pointAt(route, Math.max(0, x.sOut - 0.2)), pointAt(route, Math.min(total, x.sOut + 0.2)))) + ', ' + sayAlt(x.alt) + ', changing to ' + inT.unit + (inT.f ? ' ' + inT.f : '') + '.'],
-              ['atc', cs + ', roger.']
-            ] : []),
-          note: 'Rule 11: ATC permission, or AFIS/air-ground information, before entering the ATZ in its hours.' +
-            (inT ? ' This ATZ is inside the ' + titleCase(inT.name) + ': simplest is to route clear of it; if you must cross it, you need ' + inT.unit + '\'s clearance for the ' + titleCase(inT.name) + ' and the ATZ unit\'s permission or information.' : '') }));
-        return;
-      }
-      if (x.kind === 'MATZ') {
-        var sM = x.sIn - Math.max(15, five); /* 15 NM or 5 minutes, whichever comes first */
-        calls.push(X({ s: Math.max(0.3, sM), kind: 'matz', title: 'MATZ penetration', unit: U(u), f: F(u), src: S(u), why: u && u.why, ref: x, ut: 'ATC',
-          x: [['me', U(u) + ', ' + cs + ', request Basic Service and MATZ penetration.'],
-            ['atc', cs + ', ' + U(u) + ', pass your message.'],
-            ['me', flt + ', ' + posFrom(Math.max(0.3, sM)) + ', altitude ' + sayAlt(x.alt) + ', QNH [pressure], VFR, tracking ' + arrName + '.'],
-            ['atc', cs + ', roger, squawk [code], Basic Service.'],
-            ['rb', 'Squawk [code], Basic Service, ' + cs + '.'],
-            ['atc', cs + ', MATZ penetration approved at [height] feet on [aerodrome] QFE [pressure] hectopascals, report entering the MATZ.'],
-            ['rb', 'MATZ penetration approved at [height] feet on [aerodrome] QFE [pressure] hectopascals, wilco, ' + cs + '.']],
-          note: 'Not compulsory for civil pilots but strongly recommended. The ATZ inside it is compulsory.' }));
-        return;
-      }
+      if (x.kind === 'ATZ') { addEng({ type: 'atz', unit: U(u), u: u, x: x, sIn: x.sIn, sOut: x.sOut, name: x.name }); return; }
+      if (x.kind === 'MATZ') { addEng({ type: 'matz', unit: U(u), u: u, x: x, sIn: x.sIn, sOut: x.sOut, name: x.name }); return; }
+      if (x.kind === 'RMZ') { addEng({ type: 'rmz', unit: U(u), u: u, x: x, sIn: x.sIn, sOut: x.sOut, name: x.name }); return; }
       if (x.kind === 'D' || x.kind === 'R' || x.kind === 'P') {
         calls.push({ s: Math.max(0.3, x.sIn - 3), kind: 'warn', title: x.kindName + ' ahead', warn: true, danger: x.kind !== 'D', ref: x,
-          note: x.name + ': ' + (x.kind === 'D' ? 'check if it is active (NOTAMs / AIP ENR 5.1) and use DACS or DAAIS where shown. If active, go around it.' : (x.kind === 'P' ? 'flight prohibited. Re-route.' : 'flight restricted. Check the AIP conditions or re-route.')) });
+          note: x.name + ': ' + (x.kind === 'D' ? 'check if it is active (NOTAMs / AIP ENR 5.1) and use the Danger Area Crossing Service (DACS) or Danger Area Activity Information Service (DAAIS) where the AIP shows one (check AIP: the unit is not in this app\'s data). If active, go around it.' : (x.kind === 'P' ? 'flight prohibited. Re-route.' : 'flight restricted. Check the AIP conditions or re-route.')) });
         return;
       }
-      if (x.kind === 'TMZ' || x.kind === 'RMZ') {
+      if (x.kind === 'TMZ') {
         calls.push({ s: Math.max(0.3, x.sIn - 3), kind: 'warn', title: x.kindName + ' ahead', warn: true, ref: x,
-          note: x.kind === 'TMZ' ? x.name + ': transponder (Mode S) required inside.' : x.name + ': make two-way radio contact before entering' + (u ? ' (' + u.cs + (u.f ? ' ' + u.f : '') + ')' : '') + '.' });
+          note: x.name + ': transponder (Mode S) on with altitude (ALT) before entering. No radio call is required for a TMZ unless the AIP gives a listening frequency (check AIP).' });
       }
+    });
+    /* en route with nobody to talk to: a Basic Service from a Lower Airspace Radar Service (LARS) unit in range */
+    var sJoin0 = Math.max(0.5, ((A.airspace.find(function (x) { return x.kind === 'ATZ' && x.endsInside; }) || {}).sIn || total) - 10);
+    if (!E.some(function (e) { return e.type !== 'atz'; }) && opts.lars && opts.lars.length && total > 15) {
+      var mid = pointAt(route, total / 2), lb = null;
+      opts.lars.forEach(function (l) { var d = distNm(mid, { lat: l.p[0], lon: l.p[1] }); if (d <= (l.r || 30) && (!lb || d < lb.d)) lb = { d: d, l: l }; });
+      if (lb) {
+        var lu = { cs: lb.l.u + (/ (Radar|Approach|Zone|Mil)$/.test(lb.l.u) ? '' : ' [Radar/Approach: check AIP]'), f: lb.l.f, src: 'AIP', why: 'UK AIP ENR 1.6 LARS: ' + lb.l.u + ' ' + lb.l.f + (lb.l.h ? ' (hours ' + lb.l.h + ')' : '') };
+        E.push({ type: 'lars', unit: lu.cs, u: lu, x: null, sIn: floorS + 1.5, sOut: sJoin0 - 0.5, name: 'LARS', parts: [] });
+      }
+    }
+    E.sort(function (a, b) { return a.sIn - b.sIn; });
+    /* an ATZ inside a zone you are transiting: you are on the zone controller's frequency, so no separate call is
+       voiced; the honest advice is to route clear of it or ask the controller (check AIP for local procedures) */
+    E = E.filter(function (e) {
+      if (e.type !== 'atz') return true;
+      var host = E.find(function (t) { return t.type === 'transit' && t.sIn <= e.sIn + 0.05 && t.sOut >= e.sOut - 0.05; });
+      if (!host) return true;
+      calls.push({ s: Math.max(0.3, e.sIn - 1.5), kind: 'warn', title: 'ATZ inside the ' + titleCase(host.name), warn: true, ref: e.x,
+        note: 'Your line clips the ' + titleCase(e.name) + ' (' + e.unit + fq(e.u) + ') while you are in the ' + titleCase(host.name) + ' with ' + host.unit + '. Rule 11 still applies to the ATZ. Simplest: adjust the route to stay clear of it. Otherwise ask ' + host.unit + ' before the ATZ (check AIP for any local arrangement).' });
+      return false;
+    });
+    /* when each engagement's first call is made */
+    E.forEach(function (e) {
+      var lead = e.type === 'transit' ? tenMin : e.type === 'matz' ? Math.max(15, five) : e.type === 'lars' ? 0 : e.type === 'basic' ? 0 : 5;
+      e.sCall = Math.max(floorS + 0.6, 0.3, e.sIn - lead);
+    });
+    var arrEng = { type: 'arrival', unit: AU(arrUnit), u: arrUnit, sCall: Math.min(sJoin0, total - 0.5) };
+    function relAt(e, nx) {
+      var hasEnt = e.type === 'transit' || e.type === 'matz' || e.type === 'atz' || e.type === 'rmz';
+      /* hand over inside only when the next airspace adjoins this one; otherwise report leaving first */
+      var stillIn = hasEnt && nx.sCall < e.sOut - 0.3 && nx.type !== 'arrival' && nx.sIn != null && nx.sIn <= e.sOut + 3;
+      return { stillIn: stillIn, s: hasEnt ? (stillIn ? Math.min(e.sOut - 0.2, Math.max(e.sIn + 0.4, nx.sCall - 0.4, nx.sIn - 4)) : e.sOut) : Math.max(e.sCall + 1.5, nx.sCall - 0.5) };
+    }
+    E.forEach(function (e, i) {
+      var nx = E[i + 1] || arrEng, r = relAt(e, nx);
+      e.rel = r; if (r.stillIn && nx !== arrEng) nx.handed = e;
+      if (nx.sCall < r.s + 0.4 || r.stillIn) nx.sCall = r.s + 0.4; /* handed over: the next unit is called straight after */
+    });
+    E.forEach(function (e, i) {
+      var u = e.u, ut = UT(u), radar = isRadar(u) || e.type === 'transit';
+      var nx = E[i + 1] || arrEng;
+      var name = titleCase(e.name), zn = e.type === 'transit' ? (e.x.kind === 'CTR' ? 'zone' : 'controlled airspace') : e.type === 'matz' ? 'MATZ' : e.type === 'atz' ? 'ATZ' : e.type === 'rmz' ? 'RMZ' : '';
+      var cmatz = e.type === 'matz' && /\//.test(e.name);
+      var base = { unit: e.unit, f: F(u), src: S(u), why: u && u.why, ref: e.x, ut: radar ? 'ATC' : ut, eng: i, engType: e.type, engName: e.name };
+      function push(o) { calls.push(X(Object.assign({}, base, o))); }
+      var ent = e.type === 'transit' || e.type === 'matz' || e.type === 'atz' || e.type === 'rmz' ? pointName(e.sIn) : null;
+      var ext = ent ? pointName(e.sOut) : null;
+      var altE = e.x ? sayAlt(e.x.alt) : sayAlt(altAt(route, e.sCall));
+      /* 1. initial call, message, squawk */
+      var req = e.type === 'transit' ? 'request Basic Service and zone transit' : e.type === 'matz' ? 'request Basic Service and MATZ penetration'
+        : e.type === 'atz' ? 'request ATZ transit' : 'request Basic Service';
+      var msg = flt + ', ' + posAt(e.sCall) + ', altitude ' + altE + ', QNH [pressure], VFR, ' +
+        (e.type === 'transit' ? 'request transit of the ' + name + ' entering ' + ent + ', leaving ' + ext :
+          e.type === 'matz' ? 'heading ' + hdgAt(e.sCall) + ' degrees, request penetration of the ' + name + ' MATZ' + (cmatz ? ' (combined MATZ)' : '') :
+          e.type === 'atz' ? 'request transit of your ATZ' :
+          e.type === 'rmz' ? 'tracking ' + arrName + ', will enter the ' + name + ' ' + ent :
+          'tracking ' + arrName) + '.';
+      var xs = [['me', U(u) + ', ' + cs + ', ' + req + '.'], ['atc', cs + ', ' + U(u) + ', pass your message.'], ['me', msg]];
+      if (e.handed && e.type === 'transit') { /* handed over by the previous controller: no new freecall, keep the squawk until told */
+        xs = [['me', U(u) + ', ' + cs + ', ' + posAt(e.sCall) + ', altitude ' + altE + ', QNH [pressure], squawking [code], request transit of the ' + name + ' entering ' + ent + ', leaving ' + ext + '.'],
+          ['atc', cs + ', ' + U(u) + ', roger, squawk [code].'], ['rb', 'Squawk [code], ' + cs + '.']];
+      } else if (e.type === 'atz') {
+        xs = xs.concat(ut === 'TWR' || ut === 'ATC' ? [
+          ['atc', cs + ', cleared to cross the ATZ, not above altitude ' + altE + ', QNH [pressure], report entering the ATZ.'],
+          ['rb', 'Cleared to cross the ATZ, not above altitude ' + altE + ', QNH [pressure], wilco, ' + cs + '.']
+        ] : ut === 'AFIS' ? [
+          ['atc', cs + ', runway [designator] in use, QNH [pressure], [traffic information], report entering the ATZ.'],
+          ['rb', 'Runway [designator], QNH [pressure], wilco, ' + cs + '.']
+        ] : [
+          ['atc', cs + ', runway [designator] [left/right]-hand, QNH [pressure], [reported traffic].'],
+          ['rb', 'Runway [designator], QNH [pressure], ' + cs + '.']
+        ]);
+      } else if (radar) {
+        xs = xs.concat([['atc', cs + ', roger, Basic Service, squawk [code].'], ['rb', 'Basic Service, squawk [code], ' + cs + '.']]);
+      } else {
+        xs = xs.concat([['atc', cs + ', roger, Basic Service.'], ['rb', 'Basic Service, ' + cs + '.']]);
+      }
+      push({ s: e.sCall, kind: e.type === 'transit' ? 'transit' : e.type === 'matz' ? 'matz' : e.type === 'atz' ? 'atz' : e.type === 'rmz' ? 'rmz' : 'basic', phase: 'call',
+        title: e.type === 'transit' ? 'Zone transit request' : e.type === 'matz' ? 'MATZ penetration request' : e.type === 'atz' ? 'ATZ transit request' : e.type === 'rmz' ? 'RMZ: radio contact' : 'Basic Service', x: xs,
+        note: e.type === 'transit' ? 'Class ' + e.x.cls + ' ' + e.x.kindName + ' from ' + limitText(e.x.lo) + ' to ' + limitText(e.x.hi) + ', boundary at NM ' + e.sIn.toFixed(1) + '. Call about 10 minutes before the boundary (CAA SSL 22). Remain outside until you hear "cleared to cross". Plan B: route around, or below the base if the base allows.'
+          : e.type === 'matz' ? 'Call ' + U(u) + ' at least 15 NM or 5 minutes before the MATZ boundary, whichever is sooner (UK AIP ENR 2.2). A MATZ is not controlled airspace for civil pilots, but a penetration service is strongly recommended.' + (cmatz ? ' This is a combined MATZ (CMATZ): one call to the controlling unit published in ENR 2.2 covers the whole CMATZ.' : '') + ' The ATZ inside the MATZ is separate: MATZ penetration approval does not include it; you need permission to enter the ATZ itself.'
+          : e.type === 'atz' ? 'Rule 11: ATC permission, or AFIS/air-ground information, before entering the ATZ in its hours.'
+          : e.type === 'rmz' ? 'Radio Mandatory Zone (RMZ): two-way contact before entering, and keep listening while inside.'
+          : e.type === 'lars' ? 'Lower Airspace Radar Service (LARS): optional Basic Service en route. ' + (u && u.why ? u.why : '')
+          : 'Below ' + e.name + ' (base ' + limitText(e.x.lo) + '). A Basic Service is optional in Class G.' });
+      /* 2. identified + clearance / approval (a short while later, as the controller works it) */
+      var sClr = Math.min(Math.max(e.sCall + 1.2, e.sIn - 3), Math.max(e.sCall + 0.6, e.sIn - 0.8));
+      if (e.type === 'transit') {
+        var clr = 'cleared to cross the ' + zn + ', VFR, not above altitude ' + altE + ', QNH [pressure]';
+        push({ s: sClr, kind: 'transit', phase: 'clear', title: 'Clearance', x: [
+          ['atc', cs + ', identified ' + posAt(sClr) + ', ' + clr + ', report entering the ' + zn + ' ' + ent + '.'],
+          ['rb', titleCase(clr.charAt(0)) + clr.slice(1) + ', wilco, ' + cs + '.']],
+          note: 'Read back the clearance in the order given, with any altitude limits. Do not enter until you have it.' });
+      } else if (e.type === 'matz') {
+        var ad = titleCase(e.name.split('/')[0]);
+        push({ s: sClr, kind: 'matz', phase: 'clear', title: 'MATZ penetration approved', x: [
+          ['atc', cs + ', identified ' + posAt(sClr) + ', MATZ penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, report entering the MATZ.'],
+          ['rb', 'MATZ penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, wilco, ' + cs + '.']],
+          note: 'Set the QFE you are given (height above the military aerodrome) and fly the height approved. Wording from CAA SSL 22 (CAP 3275).' });
+      } else if (radar && e.type !== 'atz') {
+        push({ s: sClr, kind: 'basic', phase: 'clear', title: 'Identified', x: [['atc', cs + ', identified ' + posAt(sClr) + ', Basic Service.'], ['rb', 'Basic Service, ' + cs + '.']] });
+      }
+      /* 3. entering */
+      if (ent) {
+        push({ s: e.sIn, kind: e.type === 'transit' ? 'transit' : e.type, phase: 'enter', title: 'Entering the ' + zn, x:
+          e.type === 'transit' ? [['me', cs + ', entering the ' + zn + ' ' + ent + '.'], ['atc', cs + ', roger, radar control service, report leaving the ' + zn + ' ' + ext + '.'], ['rb', 'Radar control service, wilco, ' + cs + '.']]
+          : e.type === 'rmz' ? [['me', cs + ', entering the RMZ ' + ent + ', ' + altE + '.'], ['atc', cs + ', roger, report leaving the RMZ.'], ['rb', 'Wilco, ' + cs + '.']]
+          : (ut === 'AG' && e.type === 'atz') ? [['me', cs + ', entering the ATZ from the ' + sideAt(e.sIn) + ', ' + altE + '.'], ['atc', cs + ', roger.']]
+          : [['me', cs + ', entering the ' + zn + (e.type === 'atz' ? ' from the ' + sideAt(e.sIn) : '') + ', ' + altE + '.'], ['atc', cs + ', roger, report leaving' + (e.type === 'atz' ? ' the ATZ' : '') + '.'], ['rb', 'Wilco, ' + cs + '.']] });
+      }
+      /* 4. leaving / handover */
+      var nx1 = E[i + 1] || arrEng; /* the very next engagement (same unit: carry on, no handover) */
+      if (nx1.unit === e.unit && nx1 !== arrEng) return;
+      var stillIn = e.rel.stillIn, sRel = e.rel.s; /* stillIn: the next unit is needed before you are out */
+      if (sRel > total - 0.3) return;
+      var nxt = nx.unit + fq(nx.u);
+      var lx;
+      if (e.type === 'transit' && stillIn) {
+        lx = [['atc', cs + ', contact ' + nx.unit + (nx.u && nx.u.f ? ' on ' + nx.u.f : '') + '.'], ['rb', nxt + ', ' + cs + '.']];
+      } else if (ent && !stillIn) {
+        var leave = ['me', cs + ', leaving the ' + zn + (e.type === 'transit' ? ' ' + ext : ' to the ' + compass16(trackDeg(pointAt(route, Math.max(0, e.sOut - 0.2)), pointAt(route, Math.min(total, e.sOut + 0.2))))) + ', ' + altE + '.'];
+        var handNow = nx.sCall <= e.sOut + 2;
+        lx = [leave].concat(radar ? (handNow && e.type === 'transit'
+          ? [['atc', cs + ', roger, contact ' + nx.unit + (nx.u && nx.u.f ? ' on ' + nx.u.f : '') + '.'], ['rb', nxt + ', ' + cs + '.']]
+          : [['atc', cs + ', roger, squawk 7000, frequency change approved.'], ['rb', 'Squawk 7000, frequency change approved, ' + cs + '.'], ['me', cs + ', changing to ' + nxt + '.'], ['atc', cs + ', roger.']])
+          : [['atc', cs + ', roger.'], ['me', cs + ', changing to ' + nxt + '.'], ['atc', cs + ', roger.']]);
+      } else {
+        lx = [['me', cs + ', request frequency change to ' + nxt + '.']].concat(radar
+          ? [['atc', cs + ', squawk 7000, frequency change approved.'], ['rb', 'Squawk 7000, frequency change approved, ' + cs + '.']]
+          : [['atc', cs + ', frequency change approved.'], ['rb', 'Frequency change approved, ' + cs + '.']]);
+      }
+      push({ s: sRel, kind: 'handover', phase: 'leave', title: stillIn || !ent ? 'Handover to ' + nx.unit : 'Leaving the ' + zn, x: lx,
+        note: (stillIn ? 'You need ' + nx.unit + ' before you are out of the ' + name + '. The controller normally hands you over ("contact ..."); if not, ask: "request frequency change to ' + nxt + '". ' : '') +
+          'Squawk 7000 (conspicuity) when a radar unit releases you, unless told to keep your code or given a frequency monitoring code. Tell the unit before you leave its frequency (CAA SSL 22).' });
     });
     (A.near || []).forEach(function (n) {
       if (n.kind === 'D' || n.kind === 'R' || n.kind === 'P') {
@@ -691,7 +789,15 @@
     /* Nothing is said before the departure call, and en-route calls wait until you are leaving the departure ATZ. */
     var floor = depAtz ? Math.max(0.2, depAtz.sOut - 0.3) : 0;
     calls.forEach(function (c) { if (c.kind !== 'departure' && c.kind !== 'leave-atz' && c.s < floor + 0.05) c.s = floor + 0.05; });
-    calls.sort(function (x, y) { return x.s - y.s || prio(x) - prio(y); });
+    var lastRel = calls.filter(function (c) { return c.phase === 'leave'; }).reduce(function (m, c) { return Math.max(m, c.s); }, -1);
+    calls.forEach(function (c) { if (c.kind === 'join' && c.s < lastRel + 0.5) c.s = Math.min(total - 0.6, lastRel + 0.5); });
+    /* inside one engagement the phases keep their order: call, clearance, entering, leaving */
+    var PH = { call: 0, clear: 1, enter: 2, leave: 3 }, lastS = {};
+    calls.filter(function (c) { return c.eng != null; }).sort(function (a, b) { return a.eng - b.eng || PH[a.phase] - PH[b.phase]; }).forEach(function (c) {
+      if (lastS[c.eng] != null && c.s < lastS[c.eng] + 0.15) c.s = lastS[c.eng] + 0.15;
+      lastS[c.eng] = c.s;
+    });
+    calls.sort(function (x, y) { return x.s - y.s || (x.eng != null && x.eng === y.eng ? PH[x.phase] - PH[y.phase] : prio(x) - prio(y)); });
     /* leaving the departure ATZ: say which unit you are changing to (CAA SSL 22: good practice) */
     calls.forEach(function (c, i) {
       if (c.kind !== 'leave-atz') return;
@@ -705,7 +811,7 @@
     calls.forEach(function (c, i) { c.i = i; c.etaMin = minutesAt(A.legs, c.s, gs); });
     return calls;
   }
-  function prio(c) { return ({ departure: 0, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, atz: 4, warn: 5, join: 6, circuit: 7 })[c.kind] || 5; }
+  function prio(c) { return ({ departure: 0, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, rmz: 3, atz: 4, warn: 5, join: 6, circuit: 7 })[c.kind] || 5; }
   function titleCase(s) { return String(s || '').toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }).replace(/\b(Ctr|Cta|Tma|Atz|Matz|Tmz|Rmz)\b/g, function (m) { return m.toUpperCase(); }); }
   function callAt(calls, s) {
     var cur = null;

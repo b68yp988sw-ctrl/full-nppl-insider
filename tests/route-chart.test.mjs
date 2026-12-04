@@ -162,17 +162,23 @@ test('radio: Class D transit request is made before the boundary, with the clear
   const A = C.analyse(r, asp);
   const sIn = A.airspace[0].sIn;
   const calls = C.radioSequence(r, A, { callsign: 'G-ABCD' });
-  const tr = calls.find(c => c.kind === 'transit');
+  const tr = calls.find(c => c.kind === 'transit' && c.phase === 'call');
   assert.ok(tr, 'has a transit call');
   assert.ok(tr.s < sIn, 'call comes before entering (' + tr.s + ' < ' + sIn + ')');
   assert.equal(tr.unit, 'Test Radar');
   assert.equal(tr.f, '125.000');
-  assert.match(tr.pilot[0], /^Test Radar, G-ABCD, request zone transit\.$/);
-  assert.equal(tr.readback[0], 'Squawk [code], cleared to cross the zone, VFR, not above altitude 2,000 feet, QNH [pressure], wilco, G-ABCD.');
+  assert.match(tr.pilot[0], /^Test Radar, G-ABCD, request Basic Service and zone transit\.$/); /* CAA SSL 22 */
+  assert.equal(tr.readback[0], 'Basic Service, squawk [code], G-ABCD.');
+  const cl = calls.find(c => c.kind === 'transit' && c.phase === 'clear');
+  assert.ok(cl.s > tr.s && cl.s < sIn);
+  assert.match(cl.x[0][1], /^G-ABCD, identified .*, cleared to cross the zone, VFR, not above altitude 2,000 feet, QNH \[pressure\], report entering the zone /);
+  assert.equal(cl.readback[0], 'Cleared to cross the zone, VFR, not above altitude 2,000 feet, QNH [pressure], wilco, G-ABCD.');
   const w = calls.find(c => c.kind === 'warn' && c.ref && c.ref.name === 'TEST CTR');
   assert.ok(w && w.s > tr.s && w.s < sIn, 'boundary warning after the call and before the boundary');
-  assert.equal(C.callAt(calls, sIn).kind, 'warn');
+  const en = calls.find(c => c.phase === 'enter' && c.eng === tr.eng);
+  assert.ok(en.s >= sIn - 1e-6 && /radar control service, report leaving the zone/.test(en.x[1][1]));
 });
+
 test('radio: below a Class D CTA you get an optional Basic Service call, not a transit', () => {
   const cta = box('TEST CTA', 'CTA', 'D', [2500, 'ALT'], [4500, 'ALT']);
   cta.s = ['Test Radar', '125.000', 'AIP'];
@@ -251,37 +257,34 @@ test('radio: the circuit call goes to the Tower, the joining call to Approach', 
   assert.ok(/If East Approach is not open/.test(j.note) && /East Tower 123.155/.test(j.note));
   assert.ok(j.s < c.s);
 });
-test('radio: back-to-back zones: ask the first unit for a frequency change before calling the next one', () => {
+test('radio: back-to-back zones: the first controller hands you over ("contact ... on ...", read back) before the next request', () => {
   const r = { wps: [{ lat: 51, lon: -0.6, name: 'A' }, { lat: 51, lon: 0.6, name: 'B' }], alt: 2000, legAlts: [] };
   const z1 = { n: 'ONE CTR', k: 'CTR', c: 'D', lo: [0, 'SFC'], hi: [2500, 'ALT'], g: [50.9, -0.45, 50.9, 0.0, 51.1, 0.0, 51.1, -0.45], s: ['One Radar', '125.625', 'AIP'] };
   const z2 = { n: 'TWO CTA 1', k: 'CTA', c: 'D', lo: [1500, 'ALT'], hi: [2500, 'ALT'], g: [50.9, 0.0, 50.9, 0.4, 51.1, 0.4, 51.1, 0.0], s: ['Two Radar', '133.440', 'AIP'] };
   const A = C.analyse(r, [z1, z2]);
   const calls = C.radioSequence(r, A, {});
-  const t = calls.filter(c => c.kind === 'transit');
+  const t = calls.filter(c => c.kind === 'transit' && c.phase === 'call');
   assert.equal(t.length, 2);
   assert.equal(t[0].unit, 'One Radar'); assert.equal(t[1].unit, 'Two Radar');
-  assert.ok(t[0].s < t[1].s, 'first zone first');
   const x2 = A.airspace.find(x => x.name === 'TWO CTA 1');
-  assert.ok(t[1].s < x2.sIn, 'second request before its boundary');
-  const h = calls.find(c => c.kind === 'handover');
-  assert.ok(h && h.unit === 'One Radar' && /request frequency change to Two Radar 133.440/.test(h.pilot[0]), JSON.stringify(h));
+  assert.ok(t[0].s < t[1].s && t[1].s < x2.sIn, 'second request after the first, before its boundary');
+  const h = calls.find(c => c.phase === 'leave' && c.unit === 'One Radar');
+  assert.deepEqual(h.x, [['atc', 'G-XXXX, contact Two Radar on 133.440.'], ['rb', 'Two Radar 133.440, G-XXXX.']]);
   assert.ok(h.s < t[1].s && h.s > t[0].s, 'handover between the two requests');
-  assert.equal(t[1].pilot[0], 'Two Radar, G-XXXX, request zone transit.');
-  assert.ok(/still in the One CTR with One Radar/.test(t[1].note));
-  /* the zone note always says: avoid it or get a clearance */
-  assert.ok(/Either avoid it/.test(t[0].note) && /cleared to cross/.test(t[0].note));
-  /* the departure call warns about the zone before take-off */
-  assert.ok(/Before take-off: your route enters the One CTR \(Class D\)/.test(calls[0].note) && /One Radar 125.625/.test(calls[0].note));
+  /* handed over: no new freecall, the pilot keeps the squawk */
+  assert.match(t[1].pilot[0], /^Two Radar, G-XXXX, .*squawking \[code\], request transit of the Two CTA 1/);
 });
-test('radio: an ATZ inside a zone you are transiting: route clear, or ask the zone controller first', () => {
+
+test('radio: an ATZ inside a zone you are transiting: no separate call voiced, a warning to route clear or ask the controller', () => {
   const r = { wps: [{ lat: 51, lon: -0.6, name: 'A' }, { lat: 51, lon: 0.6, name: 'B' }], alt: 2000, legAlts: [] };
   const z1 = { n: 'ONE CTR', k: 'CTR', c: 'D', lo: [0, 'SFC'], hi: [2500, 'ALT'], g: [50.9, -0.45, 50.9, 0.45, 51.1, 0.45, 51.1, -0.45], s: ['One Radar', '125.625', 'AIP'] };
   const atz = box('INNER ATZ', 'ATZ', 'D', [0, 'SFC'], [2200, 'ALT'], 0, 51, 0.03); atz.s = ['Inner Radio', '122.605', 'AIP'];
   const calls = C.radioSequence(r, C.analyse(r, [z1, atz]), {});
-  const a = calls.find(c => c.kind === 'atz'), h = calls.find(c => c.kind === 'handover');
-  assert.ok(h && /^One Radar, .*frequency change to Inner Radio 122.605/.test(h.pilot[0]) && h.s < a.s);
-  assert.ok(/route clear of it/.test(a.note));
+  assert.ok(!calls.some(c => c.kind === 'atz'));
+  const w = calls.find(c => c.warn && /ATZ inside the One CTR/.test(c.title));
+  assert.ok(w && /Inner Radio 122.605/.test(w.note) && /stay clear/.test(w.note) && /ask One Radar/.test(w.note));
 });
+
 test('radio: a blank frequency stays blank, with the reason carried for "check AIP"', () => {
   const r = route(2000);
   const z = box('BLANK CTR', 'CTR', 'D', [0, 'SFC'], [2500, 'ALT']); z.s = ['Blank Radar', '', 'AIP', 'AD 2.18 lists 2 frequencies for Blank Radar with no VFR designation'];
@@ -322,11 +325,13 @@ test('radio v3: ATZ transit with air/ground radio is information only; with a To
   const far = { lat: 51, lon: 1.5, name: 'Far' };
   const r = { wps: [W, far], alt: 2000, legAlts: [] };
   const mk = cs => { const a = box('MID ATZ', 'ATZ', 'G', [0, 'SFC'], [2500, 'ALT'], 0.2, 51, 0.03); a.s = [cs, '130.000', 'AIP']; return a; };
-  const ag = C.radioSequence(r, C.analyse(r, [mk('Mid Radio')]), {}).find(c => c.kind === 'atz');
-  assert.ok(!ag.x.some(e => /cleared/.test(e[1])) && ag.x.some(e => /entering the ATZ from the west/.test(e[1])), JSON.stringify(ag.x));
+  const agCalls = C.radioSequence(r, C.analyse(r, [mk('Mid Radio')]), {}).filter(c => c.engType === 'atz');
+  const agx = agCalls.flatMap(c => c.x);
+  assert.ok(!agx.some(e => /cleared/.test(e[1])) && agx.some(e => /entering the ATZ from the west/.test(e[1])), JSON.stringify(agx));
   const tw = C.radioSequence(r, C.analyse(r, [mk('Mid Tower')]), {}).find(c => c.kind === 'atz');
   assert.ok(tw.x.some(e => /cleared to cross the ATZ, not above altitude 2,000 feet/.test(e[1])));
 });
+
 test('radio v3: leaving the departure ATZ names the next unit', () => {
   const r = { wps: [{ lat: 51, lon: -0.6, name: 'A' }, { lat: 51, lon: 0.6, name: 'B' }], alt: 2000, legAlts: [] };
   const dz = box('DEP ATZ', 'ATZ', 'G', [0, 'SFC'], [2000, 'ALT'], -0.6, 51, 0.03); dz.s = ['A Radio', '120.000', 'AIP'];
@@ -334,6 +339,89 @@ test('radio v3: leaving the departure ATZ names the next unit', () => {
   const calls = C.radioSequence(r, C.analyse(r, [dz, z1]), { depUnit: { cs: 'A Radio', f: '120.000', src: 'AIP', svc: 'A/G' } });
   const l = calls.find(c => c.kind === 'leave-atz');
   assert.ok(l && /changing to One Radar 125.625\.$/.test(l.x[0][1]), l && l.x[0][1]);
+});
+
+/* ---- v4: every unit the route needs: entry, squawk (radar units) and exit, in order; MATZ per CAA SSL 22 / ENR 2.2;
+   handover order on the real Booker -> Shoreham and Booker -> Oxford (Benson MATZ) routes ---- */
+function engs(calls) {
+  const m = new Map();
+  calls.filter(c => c.eng != null).forEach(c => { if (!m.has(c.eng)) m.set(c.eng, []); m.get(c.eng).push(c); });
+  return [...m.values()];
+}
+test('radio v4: every crossed unit gives call, squawk + read-back (radar), entering and leaving, in that order', () => {
+  const r = { wps: [{ lat: 51, lon: -1.2, name: 'A' }, { lat: 51, lon: 1.4, name: 'B' }], alt: 2000, legAlts: [] };
+  const ctr = box('ONE CTR', 'CTR', 'D', [0, 'SFC'], [2500, 'ALT'], -0.5, 51, 0.1); ctr.s = ['One Radar', '125.625', 'AIP'];
+  const matz = box('BIG', 'MATZ', 'G', [0, 'SFC'], [3000, 'ALT'], 0.3, 51, 0.08); matz.s = ['Big Zone', '131.000', 'AIP'];
+  const rmz = box('THREE RMZ', 'RMZ', '', [0, 'SFC'], [3000, 'ALT'], 0.75, 51, 0.05); rmz.s = ['Three Radar', '120.055', 'AIP'];
+  const atz = box('MID ATZ', 'ATZ', 'G', [0, 'SFC'], [2500, 'ALT'], 1.1, 51, 0.03); atz.s = ['Mid Tower', '130.000', 'AIP'];
+  const A = C.analyse(r, [ctr, matz, rmz, atz]);
+  const calls = C.radioSequence(r, A, { groundspeedKt: 90, arrUnit: { cs: 'B Radio', f: '122.000', src: 'AIP', svc: 'A/G' } });
+  const E4 = engs(calls);
+  assert.deepEqual(E4.map(g => g[0].engType), ['transit', 'matz', 'rmz', 'atz']);
+  E4.forEach(g => {
+    const ph = g.map(c => c.phase);
+    const want = g[0].engType === 'atz' ? ['call', 'enter', 'leave'] : ['call', 'clear', 'enter', 'leave'];
+    assert.deepEqual(ph, want, g[0].engType + ' ' + ph);
+    for (let i = 1; i < g.length; i++) assert.ok(g[i].s > g[i - 1].s, 'phases in distance order');
+    const x = g.flatMap(c => c.x);
+    assert.ok(/pass your message/.test(x[1][1]), 'pass your message');
+    if (g[0].engType !== 'atz') assert.ok(x.some(e => e[0] === 'atc' && /squawk \[code\]/.test(e[1])) && x.some(e => e[0] === 'rb' && /squawk \[code\]/i.test(e[1])), 'squawk and read-back');
+    if (g[0].engType !== 'atz') assert.ok(x.some(e => /identified/.test(e[1])), 'identified');
+    const leave = g[g.length - 1].x;
+    assert.ok(leave.some(e => /squawk 7000, frequency change approved|contact .* on \d{3}\.\d{3}|^G-XXXX, roger\.$/.test(e[1])), 'released: ' + JSON.stringify(leave));
+    const ent = g.find(c => c.phase === 'enter'), ref = A.airspace.find(a => a.name === g[0].engName);
+    assert.ok(Math.abs(ent.s - ref.sIn) < 0.7, 'entering report at the boundary');
+  });
+  /* each unit lets you go before the next is called */
+  for (let i = 1; i < E4.length; i++) assert.ok(E4[i][0].s > E4[i - 1][E4[i - 1].length - 1].s, 'release before the next call');
+  /* no placeholders except day values */
+  calls.filter(c => c.x && c.eng != null).flatMap(c => c.x).forEach(e => (e[1].match(/\[[^\]]+\]/g) || []).forEach(t =>
+    assert.ok(/^\[(code|pressure|height|designator|runway designator|left\/right|parking position|number|sequence|direction|speed|reported traffic|traffic information)\]$/.test(t), 'placeholder ' + t + ' in ' + e[1])));
+});
+test('radio v4: MATZ: 15 NM / 5 min call, full message with heading, "MATZ penetration approved ... QFE ... hectopascals", report entering and leaving; CMATZ and ATZ notes', () => {
+  const r = { wps: [W, { lat: 51, lon: 1.5, name: 'Far' }], alt: 2000, legAlts: [], tas: 80 };
+  const m = box('ALPHA/BRAVO', 'MATZ', 'G', [0, 'SFC'], [3000, 'ALT'], 0.9, 51, 0.08); m.s = ['Alpha Zone', '131.000', 'AIP'];
+  const A = C.analyse(r, [m]);
+  const calls = C.radioSequence(r, A, { groundspeedKt: 240 }); /* 240 kt: 5 minutes = 20 NM, sooner than 15 NM */
+  const g = engs(calls)[0], mIn = A.airspace[0].sIn;
+  assert.ok(Math.abs((mIn - g[0].s) - 20) < 0.7, '5 minutes (20 NM at 240 kt) before, got ' + (mIn - g[0].s));
+  assert.equal(g[0].x[0][1], 'Alpha Zone, G-XXXX, request Basic Service and MATZ penetration.');
+  assert.match(g[0].x[2][1], /^G-XXXX, C42, West to Far, .*, altitude 2,000 feet, QNH \[pressure\], VFR, heading \d{3} degrees, request penetration of the Alpha\/Bravo MATZ \(combined MATZ\)\.$/);
+  const cl = g.find(c => c.phase === 'clear');
+  assert.match(cl.x[0][1], /MATZ penetration approved at \[height\] feet on Alpha QFE \[pressure\] hectopascals, report entering the MATZ\.$/);
+  assert.equal(cl.x[1][1], 'MATZ penetration approved at [height] feet on Alpha QFE [pressure] hectopascals, wilco, G-XXXX.');
+  assert.deepEqual(g.find(c => c.phase === 'enter').x.map(e => e[1]), ['G-XXXX, entering the MATZ, 2,000 feet.', 'G-XXXX, roger, report leaving.', 'Wilco, G-XXXX.']);
+  assert.match(g.find(c => c.phase === 'leave').x[0][1], /^G-XXXX, leaving the MATZ to the /);
+  assert.ok(/combined MATZ \(CMATZ\)/.test(g[0].note) && /does not include it/.test(g[0].note));
+});
+const RQ = require('../js/route-chart-core.js');
+function realRoute(a, b) {
+  globalThis.window = globalThis.window || {};
+  require('../data/uk-chart-data.js');
+  const U = globalThis.window.UK_CHART, ap = i => U.apt.find(x => x[0] === i);
+  const P = [ap(a), ap(b)];
+  const r = { wps: P.map(p => ({ lat: p[2], lon: p[3], name: p[1], short: p[1], icao: p[0] })), alt: 2000, legAlts: [], tas: 80, wind: { dir: 230, kt: 15, ref: 'T' } };
+  const An = RQ.analyse(r, U.asp, { svcFor: x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null });
+  return RQ.radioSequence(r, An, { groundspeedKt: 74, lars: U.lars, places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
+    depUnit: RQ.airfieldUnit(r.wps[0], null, U.asp, U.ad), arrUnit: RQ.airfieldUnit(r.wps[1], null, U.asp, U.ad, 'join'), arrCircuitUnit: RQ.airfieldUnit(r.wps[1], null, U.asp, U.ad) });
+}
+function unitOrder(calls) { const o = []; calls.filter(c => !c.warn && c.unit).forEach(c => { if (o[o.length - 1] !== c.unit) o.push(c.unit); }); return o; }
+test('radio v4: Booker -> Shoreham: Wycombe Radio, Heathrow Radar, Farnborough Radar, Gatwick Director, Shoreham Approach, Shoreham Tower, with handovers in order', () => {
+  const calls = realRoute('EGTB', 'EGKA');
+  assert.deepEqual(unitOrder(calls), ['Wycombe Radio', 'Heathrow Radar', 'Farnborough Radar', 'Gatwick Director', 'Shoreham Approach', 'Shoreham Tower']);
+  const lv = calls.filter(c => c.phase === 'leave');
+  assert.deepEqual(lv.map(c => c.x.find(e => e[0] === 'atc')[1]), [
+    'G-XXXX, contact Farnborough Radar on 133.440.', 'G-XXXX, roger, contact Gatwick Director on 126.825.', 'G-XXXX, roger, contact Shoreham Approach on 123.155.']);
+  lv.forEach(c => assert.ok(c.x.some(e => e[0] === 'rb' && /^\S.* \d{3}\.\d{3}, G-XXXX\.$/.test(e[1])), 'handover read back'));
+  assert.match(calls.find(c => c.kind === 'leave-atz').x[0][1], /changing to Heathrow Radar 125.625\.$/);
+});
+test('radio v4: Booker -> Oxford through the Benson MATZ: Wycombe Radio, Southern Mil (MATZ), Oxford Approach, Oxford Tower', () => {
+  const calls = realRoute('EGTB', 'EGTK');
+  assert.deepEqual(unitOrder(calls), ['Wycombe Radio', 'Southern Mil', 'Oxford Approach', 'Oxford Tower']);
+  const m = calls.find(c => c.kind === 'matz' && c.phase === 'call');
+  assert.equal(m.f, '120.905');
+  const l = calls.find(c => c.phase === 'leave' && c.unit === 'Southern Mil');
+  assert.ok(l.x.some(e => e[1] === 'G-XXXX, roger, squawk 7000, frequency change approved.') && l.x.some(e => e[1] === 'G-XXXX, changing to Oxford Approach 125.090.'));
 });
 
 console.log(`\n${pass} passed`);
