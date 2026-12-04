@@ -5,7 +5,8 @@
 (function (root) {
   'use strict';
   const ZOOM = 12.5;          /* same as the runways */
-  const LABEL_ZOOM = 13.5;    /* taxiway letters, holding positions */
+  const LABEL_ZOOM = 13.5;    /* taxiway letters, holding positions, windsocks */
+  const WS_ZOOM = 13.5;       /* windsocks: only where a fixed OpenStreetMap node is known */
   const NOTE = 'OpenStreetMap, not official / Check with airfield';
   const db = () => (root.UK_AERODROMES && root.UK_AERODROMES.ad) || {};
   const key = a => (a && a[0]) || ('@' + a[1] + '@' + Number(a[2]).toFixed(3) + ',' + Number(a[3]).toFixed(3)); /* same key as the runway data */
@@ -37,7 +38,13 @@
     if (!cache.has(k)) cache.set(k, decodeEntry(e));
     return cache.get(k);
   }
+  /* fixed windsock positions for this aerodrome (OpenStreetMap nodes only; empty when none are known for certain) */
+  function windsocks(a) {
+    const dbw = (root.UK_WINDSOCKS && root.UK_WINDSOCKS.ad) || {};
+    return dbw[key(a)] || [];
+  }
   const hasLayout = a => !!layout(a);
+
   const intersects = (bb, b) => !!bb && bb[1][0] >= b.s && bb[0][0] <= b.n && bb[1][1] >= b.w && bb[0][1] <= b.e; /* b = {s,w,n,e} */
 
   const KM = 111320, DEG = Math.PI / 180;
@@ -61,9 +68,9 @@
   /* Palettes. 'caa' (1:500,000), 'simple' and 'sim' sit on a pale chart; 'sat' is semi-opaque so the photograph shows through. */
   const PAL = {
     chart: { boundary: '#6d3a8f', boundaryOp: .8, apronFill: '#c9ccd6', apronOp: .9, apronLine: '#8a8ea0', taxi: '#6a6e7c', taxiCase: '#3f424e', taxiOp: 1, grass: '#a7cf86', grassCase: '#6c9b4f', unk: '#9a9eab', unkCase: '#6a6e7c',
-      centre: '#f2c500', hangar: '#8c8f9c', hangarLine: '#3f424e', term: '#d9a3a3', termLine: '#7a2f2f', tower: '#d9a3a3', lab: '#fff3a8', labInk: '#1b1b1b', hold: '#e1b100', holdLine: '#222' },
+      centre: '#f2c500', hangar: '#8c8f9c', hangarLine: '#3f424e', term: '#d9a3a3', termLine: '#7a2f2f', tower: '#d9a3a3', lab: '#fff3a8', labInk: '#1b1b1b', hold: '#e1b100', holdLine: '#222', sock: '#e85d04', sockBand: '#fff', pole: '#2a2a2a' },
     sat: { boundary: '#ffe27a', boundaryOp: .9, apronFill: '#d4d6dc', apronOp: .32, apronLine: '#ffffff', taxi: '#3b3f4a', taxiCase: '#ffffff', taxiOp: .62, grass: '#8fd16a', grassCase: '#e6f7d8', unk: '#c9ccd4', unkCase: '#ffffff',
-      centre: '#ffd400', hangar: '#ffffff', hangarLine: '#ffffff', term: '#ffb4b4', termLine: '#ffffff', tower: '#ffb4b4', lab: '#fff3a8', labInk: '#111', hold: '#ffd400', holdLine: '#000' }
+      centre: '#ffd400', hangar: '#ffffff', hangarLine: '#ffffff', term: '#ffb4b4', termLine: '#ffffff', tower: '#ffb4b4', lab: '#fff3a8', labInk: '#111', hold: '#ffd400', holdLine: '#000', sock: '#ff6a00', sockBand: '#fff', pole: '#111' }
   };
   const palette = tab => tab === 'sat' ? PAL.sat : PAL.chart;
   /* drawn width in pixels: true width where mapped, else 15 m; never thinner than 3 px (2.5 on Satellite) so it stays visible */
@@ -72,7 +79,16 @@
     return Math.max(minPx, m / mpp);
   }
 
-  /* a small swatch for the key: kind = 'taxi' | 'grass' | 'unk' | 'apron' | 'hangar' | 'term' | 'boundary' | 'label' */
+  /* a windsock: a fixed pole with an orange sock (white bands). The sock is drawn pointing right; it does not show the wind. */
+  function sockSvg(P, cx, cy, sc) {
+    const halo = `stroke="#fff" stroke-width="${((P.pole === '#111' ? 1.7 : 1.15) * sc).toFixed(2)}" paint-order="stroke"`;
+    return `<g transform="translate(${cx} ${cy}) scale(${sc})" ${halo}>
+      <path d="M0 6.5V-7" stroke="${P.pole}" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M0-6.2 L11-5.1 C12.2-3.6 12.2-.2 11 1.2 L0-1.1z" fill="${P.sock}" stroke="${P.pole}" stroke-width=".7" stroke-linejoin="round"/>
+      <path d="M3.3-5.6 3.3-0.7 M6.6-5.15 6.6-0.15 M9.4-4.7 9.4.4" stroke="${P.sockBand}" stroke-width="1.05" fill="none"/>
+    </g>`;
+  }
+  /* a small swatch for the key: kind = 'taxi' | 'grass' | 'unk' | 'apron' | 'hangar' | 'term' | 'boundary' | 'label' | 'windsock' */
   function keySvg(tab, kind) {
     const P = palette(tab), sat = tab === 'sat', bg = sat ? '<rect width="34" height="16" fill="#4b5b3a"/>' : '';
     const k = {
@@ -83,7 +99,9 @@
       hangar: `<rect x="5" y="4" width="10" height="8" fill="${P.hangar}" fill-opacity="${sat ? .55 : 1}" stroke="${P.hangarLine}" stroke-width="1"/><rect x="19" y="5" width="9" height="6" fill="${P.hangar}" fill-opacity="${sat ? .55 : 1}" stroke="${P.hangarLine}" stroke-width="1"/>`,
       term: `<rect x="4" y="3.5" width="26" height="9" fill="${P.term}" fill-opacity="${sat ? .7 : 1}" stroke="${P.termLine}" stroke-width="1.2"/><circle cx="17" cy="8" r="2.4" fill="${P.termLine}"/>`,
       boundary: `<rect x="2.5" y="2.5" width="29" height="11" fill="none" stroke="${P.boundary}" stroke-opacity="${P.boundaryOp}" stroke-width="1.5" stroke-dasharray="5 3"/>`,
-      label: `<rect x="11" y="3" width="12" height="10" rx="1.5" fill="${P.lab}" stroke="#000" stroke-width=".8"/><text x="17" y="11" text-anchor="middle" font-size="8.5" font-weight="800" font-family="Arial" fill="${P.labInk}">B</text>`
+      label: `<rect x="11" y="3" width="12" height="10" rx="1.5" fill="${P.lab}" stroke="#000" stroke-width=".8"/><text x="17" y="11" text-anchor="middle" font-size="8.5" font-weight="800" font-family="Arial" fill="${P.labInk}">B</text>`,
+      windsock: sockSvg(P, 17, 14, 1)
+
     }[kind] || '';
     return `<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">${bg}${k}</svg>`;
   }
@@ -95,7 +113,7 @@
     return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
   }
 
-  const API = { ZOOM, LABEL_ZOOM, NOTE, key, layout, hasLayout, decodeEntry, coords, intersects, along, pathLen, palette, widthPx, keySvg, pxSeg };
+  const API = { ZOOM, LABEL_ZOOM, WS_ZOOM, NOTE, key, layout, hasLayout, windsocks, decodeEntry, coords, intersects, along, pathLen, palette, widthPx, keySvg, sockSvg, pxSeg };
   root.AerodromeLayout = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

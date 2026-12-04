@@ -55,6 +55,7 @@ const RouteChartUI = (() => {
     dataP = loadScript('data/uk-chart-data.js', () => !!window.UK_CHART)
       .then(() => loadScript('data/uk-runways.js', () => !!window.UK_RUNWAYS).catch(() => null)) /* runway layouts: optional */
       .then(() => loadScript('data/uk-aerodromes.js', () => !!window.UK_AERODROMES).catch(() => null)) /* taxiways, aprons, buildings (OpenStreetMap): optional */
+      .then(() => loadScript('data/uk-windsocks.js', () => !!window.UK_WINDSOCKS).catch(() => null)) /* windsock positions (OpenStreetMap nodes only): optional */
       .then(() => window.UK_CHART).catch(e => { dataP = null; throw e; });
     return dataP;
   }
@@ -286,6 +287,7 @@ const RouteChartUI = (() => {
           <li>1:500,000 chart and Simple base maps: our own drawing. Terrain layer tints from the open Terrarium elevation tiles (SRTM, GMTED and others; AWS Open Data); towns, woods, water, rivers, roads, railways and place names in Great Britain from OS Open Zoomstack (contains OS data © Crown copyright and database right, Open Government Licence v3.0); Northern Ireland from OpenStreetMap (© OpenStreetMap contributors, ODbL). Condensed labels: Roboto Condensed (SIL Open Font License). Nothing is copied or traced from CAA charts.</li>
           <li>Runway layouts when you zoom in: runway ends, true bearings, length, width and surface from the UK AIP AD 2.12 and AD 2.13 (AIRAC 2612) for every aerodrome in the UK AIP. For aerodromes that are not in the UK AIP, the runway line mapped in <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (© OpenStreetMap contributors, ODbL), used only where its direction agrees with openAIP, drawn dashed and marked "Check with airfield". Where neither is reliable, no runway is drawn and the aerodrome is marked "Check with airfield". Our own drawing.</li>
           <li>Aerodrome layout when you zoom in (taxiways, taxiway letters, aprons and parking areas, the aerodrome boundary, hangars, terminals, control towers and holding positions): <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> aeroway data (© OpenStreetMap contributors, ODbL), simplified and saved in the app so it works offline. <b>OpenStreetMap, not official: Check with airfield.</b> It is drawn by volunteers, so some aerodromes have little or nothing mapped, taxiway widths and surfaces are only shown where they are mapped, and it can be out of date. Nothing is copied or traced from CAA charts, and the AIP runway drawing always stays on top.</li>
+          <li>Windsocks when you zoom in further (from zoom 13.5): a precise point from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (nodes tagged aeroway=windsock or man_made=windsock; © OpenStreetMap contributors, ODbL), only where the position is known for certain. Positions that are tagged approximate, or that a mapper says have been moved, or that could not be confirmed, are left out. Nothing is guessed. <b>OpenStreetMap, not official: Check with airfield.</b> If an aerodrome has no windsock on the chart, its position is not in this data.</li>
           <li>Lower Airspace Radar Service (LARS) notes: UK AIP ENR 1.6 (units, frequencies, Farnborough sectors).</li>
           <li>Satellite view: Esri World Imagery (© Esri and its data partners).</li>
         </ul>
@@ -555,13 +557,13 @@ const RouteChartUI = (() => {
      drawing always stays on top. Only the features on screen are added, and only from zoom 12.5. */
   function drawAero(g, a, z, tab, mk) {
     const AE = window.AerodromeLayout, AL = window.AirfieldLayout;
-    if (!AE || !AL || tab === 'script' || !S.adR) return;
-    const d = AE.layout(a);
-    if (!d || !d.bbox) return;
+    if (!AE || !AL || tab === 'script') return;
+    const d = AE.layout(a), socks = AE.windsocks(a);
     const vb = S.map.getBounds().pad(0.15), vbb = { s: vb.getSouth(), w: vb.getWest(), n: vb.getNorth(), e: vb.getEast() };
-    if (!AE.intersects(d.bbox, vbb)) return;
-    const sat = tab === 'sat', P = AE.palette(tab), mpp = AL.mPerPx(a[2], z), R = S.adR;
     const seen = ll => ll[0] >= vbb.s && ll[0] <= vbb.n && ll[1] >= vbb.w && ll[1] <= vbb.e;
+    const sat = tab === 'sat', P = AE.palette(tab), mpp = AL.mPerPx(a[2], z), R = S.adR;
+    const putSock = w => { const ll = [w[0], w[1]]; if (seen(ll)) mk(ll, `<span class="rc-ws" aria-hidden="true"><svg width="28" height="26" viewBox="0 0 28 26">${AE.sockSvg(P, 7, 16.5, 1.35)}</svg></span>`, 28, 26, 7, 16.5, true); };
+    if (!d || !d.bbox || !R || !AE.intersects(d.bbox, vbb)) { if (z >= AE.WS_ZOOM) socks.forEach(putSock); return; }
     const onScreen = pts => { let s = 90, n = -90, w = 180, e = -180; for (const p of pts) { if (p[0] < s) s = p[0]; if (p[0] > n) n = p[0]; if (p[1] < w) w = p[1]; if (p[1] > e) e = p[1]; } return AE.intersects([[s, w], [n, e]], vbb); };
     const base = { renderer: R, pane: 'rc-ad', interactive: false, smoothFactor: 0.6 };
     const line = (pts, o) => L.polyline(pts, Object.assign({ lineCap: 'butt', lineJoin: 'round' }, base, o)).addTo(g);
@@ -610,6 +612,8 @@ const RouteChartUI = (() => {
         }
       });
     }
+    /* windsocks: only the fixed OpenStreetMap node positions, from zoom 13.5. Never guessed. */
+    if (z >= AE.WS_ZOOM) socks.forEach(putSock);
   }
   function drawPoints() {
     if (!S || !S.map || !S.data) return;
@@ -1368,6 +1372,7 @@ const RouteChartUI = (() => {
       ${adSw('term', 'Terminal building, control tower (dot = tower only mapped as a point)')}
       ${adSw('boundary', 'Aerodrome boundary (dashed)')}
       ${adSw('label', 'Taxiway letter (black on yellow, like the airfield signs); yellow dots at the runway edge are holding positions')}
+      ${adSw('windsock', 'Windsock: a fixed mast, shown only where OpenStreetMap maps a precise point. The sock is drawn pointing right and does not show the wind. <b>OpenStreetMap, not official / Check with airfield.</b> If no sock is shown, its position is not known for certain')}
       <li class="rc-key-n"><span><b>OpenStreetMap, not official / Check with airfield.</b> The taxiways, aprons, boundary and buildings are mapped by volunteers (© OpenStreetMap contributors, ODbL) and shown from the same zoom as the runways. Some aerodromes have little or nothing mapped. Taxiway widths are the mapped width, or 15 metres where not mapped, and a taxiway is never drawn thinner than 3 pixels. Never use it to plan taxi routes: use the current official aerodrome chart.</span></li>` : '';
     const rwKey = AL ? `${rwSw('paved', 'aip', 'Runway, paved (asphalt or concrete): dark strip at its true width, dashed white centreline, white threshold bars, runway numbers painted at each end, arrows where the threshold is displaced')}
       ${rwSw('grass', 'aip', 'Runway, grass: green strip with white edge and corner markers and the runway numbers')}

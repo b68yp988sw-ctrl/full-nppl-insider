@@ -75,3 +75,12 @@ Nothing is copied or traced from CAA / AIP charts.
 3. `js/aerodromes.js` decodes and styles it. Taxiway surface is `p` (hard), `g` (grass / unpaved) or `u` (not mapped: drawn grey, no centreline, never assumed hard). Width is the mapped width, else 15 m, never thinner than 3 px.
 
 Tests: `node tests/aerodromes.test.mjs`, `python3 tests/py/test_uk_osm_aerodromes.py`.
+
+## Windsocks: `data/uk-windsocks.js`
+
+Shown from zoom 13.5 on the 1:500,000, Satellite, Simple and Radio sim tabs, only at a precise OpenStreetMap node (`aeroway=windsock` or `man_made=windsock`). **Not official: "OpenStreetMap, not official / Check with airfield".** Nothing is guessed or placed at a typical spot.
+
+1. Overpass: nodes only, saved as `data-src/osm_windsock/gb.json` (4 Dec 2026).
+2. `python3 server/uk_osm_windsocks.py <json> data/uk-windsocks.js` keeps a node only when it is inside the aerodrome's OpenStreetMap boundary (or, with no boundary, within 600 m of the aerodrome), and its tags do not say the location is approximate, relocated or uncertain. A short list of ids is excluded after a check against the satellite photograph.
+
+Tests: `node tests/aerodromes.test.mjs`, `python3 tests/py/test_uk_osm_windsocks.py`.

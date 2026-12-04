@@ -7,10 +7,11 @@ const ctx = { window: {}, console };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 const load = f => vm.runInContext(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ctx);
-load('data/uk-aerodromes.js'); load('data/uk-runways.js'); load('js/airfield-layout.js'); load('js/aerodromes.js');
-const AE = ctx.window.AerodromeLayout, AL = ctx.window.AirfieldLayout, D = ctx.window.UK_AERODROMES;
+load('data/uk-aerodromes.js'); load('data/uk-windsocks.js'); load('data/uk-runways.js'); load('js/airfield-layout.js'); load('js/aerodromes.js');
+const AE = ctx.window.AerodromeLayout, AL = ctx.window.AirfieldLayout, D = ctx.window.UK_AERODROMES, W = ctx.window.UK_WINDSOCKS;
 const chart = (() => { const s = fs.readFileSync(new URL('../data/uk-chart-data.js', import.meta.url), 'utf8'); return JSON.parse(s.slice(s.indexOf('{'), s.trimEnd().replace(/;$/, '').lastIndexOf('}') + 1)); })();
 const apt = icao => chart.apt.find(a => a[0] === icao);
+const same = (x, y) => assert.equal(JSON.stringify(x), JSON.stringify(y));
 let pass = 0;
 const test = (name, fn) => { try { fn(); pass++; console.log('ok  ', name); } catch (e) { console.error('FAIL', name, '\n', e.stack || e.message); process.exitCode = 1; } };
 
@@ -96,12 +97,70 @@ test('the chart code loads the data lazily, draws under the runways, and says "n
   assert.match(ui, /data\/uk-aerodromes\.js/); assert.match(ui, /getPane\('rc-ad'\)\.style\.zIndex = 382/); assert.match(ui, /getPane\('rc-rw'\)\.style\.zIndex = 383/);
   assert.match(ui, /OpenStreetMap, not official \/ Check with airfield/); assert.match(ui, /ODbL/);
   assert.match(ui, /if \(rwz\) drawAero/);
+  assert.match(ui, /data\/uk-windsocks\.js/);
+  assert.match(ui, /WS_ZOOM/);
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(sw, /\.\/js\/aerodromes\.js/); assert.match(sw, /\.\/data\/uk-aerodromes\.js/);
+  assert.match(sw, /\.\/data\/uk-windsocks\.js/);
   assert.match(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /js\/aerodromes\.js/);
 });
-test('version v54 in all three places', () => {
-  const v = 'v54-20261204-uk-chart-v10', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+test('version v55 in all three places', () => {
+  const v = 'v55-20261204-uk-chart-v11', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   assert.ok(rd('sw.js').includes("CACHE_VERSION = CACHE_PREFIX + '" + v + "'")); assert.ok(rd('js/app.js').includes('<b>' + v + '</b>')); assert.ok(rd('js/pwa.js').includes('sw.js?v=' + v));
 });
+
+test('windsocks: OpenStreetMap nodes only, marked not official, compact', () => {
+  assert.match(W.meta.source, /OpenStreetMap/); assert.match(W.meta.source, /Not official: Check with airfield/);
+  assert.match(W.meta.source, /Precise point positions only/);
+  const n = Object.values(W.ad).reduce((a, w) => a + w.length, 0);
+  assert.ok(Object.keys(W.ad).length >= 80 && n >= 100);
+  const bytes = fs.statSync(new URL('../data/uk-windsocks.js', import.meta.url)).size;
+  assert.ok(bytes < 40 * 1024, 'size ' + bytes);
+});
+test('every windsock belongs to a chart aerodrome and is a precise lat, lon, OpenStreetMap id', () => {
+  const keyed = new Map(chart.apt.map(a => [AL.key(a), a]));
+  for (const [k, ws] of Object.entries(W.ad)) {
+    assert.ok(keyed.has(k), 'unknown ' + k);
+    for (const w of ws) {
+      assert.equal(w.length, 3);
+      assert.ok(w[0] >= 49 && w[0] <= 61 && w[1] >= -9 && w[1] <= 3);
+      assert.ok(Number.isInteger(w[2]) && w[2] > 0);
+    }
+  }
+});
+test('Booker has the one sock confirmed on the photograph (north-east of 24); the unconfirmed southern one is left out', () => {
+  const ws = AE.windsocks(apt('EGTB'));
+  assert.equal(ws.length, 1);
+  assert.equal(ws[0][2], 7389445955);
+  assert.ok(Math.abs(ws[0][0] - 51.613984) < 1e-6 && Math.abs(ws[0][1] + 0.804323) < 1e-6);
+});
+test('Shoreham has the one sock confirmed near runway 20; the mapper-noted relocation and the unconfirmed west-side node are left out', () => {
+  const ws = AE.windsocks(apt('EGKA'));
+  assert.equal(ws.length, 1);
+  assert.equal(ws[0][2], 14192351251);
+  assert.ok(!ws.some(w => w[2] === 13438060418));
+});
+test('Popham has the three socks confirmed on the photograph; the farm strip to the north is not shown as Popham', () => {
+  const ids = AE.windsocks(apt('EGHP')).map(w => w[2]).sort((a, b) => a - b);
+  same(ids, [2478280450, 9578971874, 9578971875]);
+});
+test('Southampton and Denham have no windsock in the data: their positions are not known for certain, so none is drawn', () => {
+  same(AE.windsocks(apt('EGHI')), []);
+  same(AE.windsocks(apt('EGLD')), []);
+  assert.equal(W.ad.EGHI, undefined);
+  assert.equal(W.ad.EGLD, undefined);
+});
+test('a missing aerodrome returns an empty list, never a guessed position', () => {
+  same(AE.windsocks(['XXXX', 'Nowhere', 55, -3, 'small', 0, 0, 0]), []);
+});
+test('windsocks share the taxiway-letter zoom; the sock SVG is a fixed orange sock, not a wind indicator', () => {
+  assert.equal(AE.WS_ZOOM, AE.LABEL_ZOOM);
+  const svg = AE.sockSvg(AE.palette('caa'), 5, 12, 1);
+  assert.match(svg, /scale\(1\)/);
+  assert.match(svg, /#e85d04|#ff6a00/);
+  const key = AE.keySvg('caa', 'windsock');
+  assert.match(key, /^<svg[\s\S]*<\/svg>$/);
+  assert.match(fs.readFileSync(new URL('../js/route-chart-ui.js', import.meta.url), 'utf8'), /does not show the wind/);
+});
+
 console.log(`\n${pass} passed`);

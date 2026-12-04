@@ -4019,3 +4019,6 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 /* taxiway letters: black on yellow, like the airfield signs (js/aerodromes.js) */
 .rc-twl { display: block; box-sizing: border-box; min-width: 15px; height: 15px; padding: 0 3px; text-align: center; font: 800 11px/13px Arial, sans-serif; color: #111; background: #fff3a8; border: 1px solid #000; border-radius: 2px; pointer-events: none; white-space: nowrap; }
 .rc-twl-sat { background: #ffd400; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
+/* windsock mast (js/aerodromes.js): the icon sits on the fixed OpenStreetMap point */
+.rc-ws { display: block; width: 28px; height: 26px; pointer-events: none; }
+.rc-ws svg { display: block; overflow: visible; }
