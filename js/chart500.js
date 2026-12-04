@@ -331,6 +331,7 @@ const Chart500 = (() => {
           if (w.length < 6) return;
           const st = aspStyle(a, opts.style);
           if ((a.k === 'SPORT' || a.k === 'W' || a.k === 'LFZ' || a.k === 'OTHER') && z < 9) return;
+          if ((a.k === 'ATZ' || a.k === 'MATZ') && z < 7) return; /* whole-UK overview: small zone circles are shown from zoom 7 (the airfield symbols remain) */
           const path = new Path2D();
           path.moveTo(w[0] * s - ox, w[1] * s - oy);
           for (let i = 2; i < w.length; i += 2) path.lineTo(w[i] * s - ox, w[i + 1] * s - oy);

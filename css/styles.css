@@ -3943,3 +3943,6 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .rc-stage.rc-sim-on .rc-toast { top: 80px; bottom: auto; right: 54px; }
 .rc-stage.rc-full.rc-sim-on .rc-toast { top: 142px; }
 .rc-stage.rc-sim-on:not(.rc-full) .rc-simfab { display: none; }
+
+/* v52: compact (inline) sim: badge bottom-left so it never covers the plane or the radio banner */
+.rc-stage:not(.rc-full) .rc-simbadge { top: auto; bottom: 46px; left: 8px; transform: none; }

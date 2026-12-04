@@ -1151,7 +1151,14 @@ const RouteChartUI = (() => {
       const el = S.plane.getElement && S.plane.getElement(); const svg = el && el.querySelector('svg');
       if (svg) svg.style.transform = 'rotate(' + p.track.toFixed(0) + 'deg)';
     }
-    if (S.sim.follow && S.sim.playing) { try { S.map.panTo([p.lat, p.lon], { animate: false }); } catch (_) {} }
+    /* follow camera: keep the plane in the clear part of the map, below the radio banner (about 62% down), so no banner or badge covers it */
+    if (S.sim.follow && S.sim.playing) {
+      try {
+        const sz = S.map.getSize(), cp = S.map.latLngToContainerPoint([p.lat, p.lon]);
+        const dx = cp.x - sz.x / 2, dy = cp.y - sz.y * 0.62;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) S.map.panBy([dx, dy], { animate: false });
+      } catch (_) {}
+    }
     if (scrub && !S.sim.dragging) scrub.value = Math.round(1000 * S.sim.s / Math.max(0.001, S.sim.total));
     const mins = C().minutesAt(S.analysis ? S.analysis.legs : [], S.sim.s, GS_KT);
     if (stat) stat.textContent = `${S.sim.s.toFixed(1)} of ${S.sim.total.toFixed(1)} NM · ${Math.floor(mins)} min flown · ${fmtFt(p.alt)} · track ${pad3(p.trackM)}°M` + (p.headingM != null ? ` · heading ${pad3(p.headingM)}°M · groundspeed ${Math.round(p.gs)} kt` : '');
@@ -1232,7 +1239,7 @@ const RouteChartUI = (() => {
   function simPlay() {
     if (!S || !S.analysis) return;
     if (S.sim.s >= S.sim.total - 1e-6) { S.sim.s = 0; S.sim.lastCall = -2; }
-    S.sim.playing = true; S.sim.t0 = null; S.sim.follow = S.map.getZoom() >= 10;
+    S.sim.playing = true; S.sim.t0 = null; S.sim.follow = true;
     const b = document.getElementById('rc-play'); if (b) { b.textContent = '❚❚ Pause'; b.setAttribute('aria-label', 'Pause'); }
     const fb = document.getElementById('rc-simfab'); if (fb) { fb.textContent = '❚❚'; fb.classList.add('playing'); fb.setAttribute('aria-label', 'Pause the simulated flight'); }
     S.sim.raf = requestAnimationFrame(simLoop);
