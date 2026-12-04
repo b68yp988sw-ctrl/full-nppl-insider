@@ -70,7 +70,7 @@ const RouteChartUI = (() => {
   function readRoute() {
     try {
       const o = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (o && Array.isArray(o.wps)) return { wps: o.wps.filter(p => isFinite(p.lat) && isFinite(p.lon)).map(p => Object.assign({}, p, { stop: !!p.stop })), alt: Number(o.alt) || 2000, legAlts: Array.isArray(o.legAlts) ? o.legAlts : [],
+      if (o && Array.isArray(o.wps)) return { wps: o.wps.filter(p => isFinite(p.lat) && isFinite(p.lon)).map(p => cleanTp(Object.assign({}, p, { stop: !!p.stop }))), alt: Number(o.alt) || 2000, legAlts: Array.isArray(o.legAlts) ? o.legAlts : [],
         tas: Number(o.tas) > 0 ? Number(o.tas) : DEF_TAS, wind: cleanWind(o.wind), fuelLph: Number(o.fuelLph) > 0 ? Number(o.fuelLph) : (window.RouteChartCore && RouteChartCore.DEF_FUEL_LPH) || 15 };
     } catch (_) {}
     const b = afByIcao('EGTB');
@@ -81,9 +81,14 @@ const RouteChartUI = (() => {
     const dir = Number(w.dir), kt = Number(w.kt);
     return { dir: isFinite(dir) ? ((Math.round(dir) % 360) + 360) % 360 : 0, kt: isFinite(kt) && kt > 0 ? Math.min(99, Math.round(kt)) : 0, ref: w.ref === 'M' ? 'M' : 'T' };
   }
+  /* a point plotted on the map has no name: it is shown as its number only (no "Turning point" text, no coordinates) */
+  function cleanTp(p) {
+    if (p && !p.icao && !p.stop && (p.tp || p.name === 'Turning point' || p.short === 'turning point' || (!p.name && !p.src))) return Object.assign(p, { name: '', short: '', tp: true });
+    return p;
+  }
   function saveRoute() {
     if (!S) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ wps: S.route.wps.map(p => ({ lat: p.lat, lon: p.lon, name: p.name, short: p.short, icao: p.icao || '', src: p.src || '', stop: !!p.stop })), alt: S.route.alt, legAlts: S.route.legAlts, tas: S.route.tas, wind: S.route.wind, fuelLph: S.route.fuelLph })); } catch (_) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ wps: S.route.wps.map(p => ({ lat: p.lat, lon: p.lon, name: p.name, short: p.short, icao: p.icao || '', src: p.src || '', stop: !!p.stop, tp: !!p.tp })), alt: S.route.alt, legAlts: S.route.legAlts, tas: S.route.tas, wind: S.route.wind, fuelLph: S.route.fuelLph })); } catch (_) {}
   }
   function callsign() { try { return (localStorage.getItem(CS_KEY) || 'G-XXXX').toUpperCase(); } catch (_) { return 'G-XXXX'; } }
 
@@ -151,7 +156,9 @@ const RouteChartUI = (() => {
     }
     return { lat: r.lat, lon: r.lon, name: r.name, short: r.short || shortName(r.name), icao: r.icao || '', src: r.src || '' };
   }
-  function niceName(p) { return (p && (airfieldLabel(p.name) || p.short || p.icao)) || 'turning point'; }
+  function niceName(p) { return (p && (airfieldLabel(p.name) || p.short || p.icao)) || 'point'; }
+  /* what a point is called on screen: its name, or "Point N" for a point plotted on the map */
+  function ptLabel(p, i, w) { return (p && p.name && p.name !== 'Turning point') ? p.name : ('Point ' + (w ? wpTag(i, w) : i)); }
   function wpTag(i, w) {
     if (!w || !w.length) return String(i);
     if (i === 0) return 'A';
@@ -171,6 +178,7 @@ const RouteChartUI = (() => {
     };
     return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="rc-tab-ic">${P[id]}</svg>`;
   }
+  const UNDO_HTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5.5 3 2.5 6l3 3"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2.8 6h6.7a4 4 0 0 1 0 8H7"/></svg>Undo';
   const EXPAND_HTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 3h4v1.6H4.6V7H3V3zm6 0h4v4h-1.6V4.6H9V3zM3 9h1.6v2.4H7V13H3V9zm8.4 0H13v4H9v-1.6h2.4V9z"/></svg> Expand';
   function view(ctx) {
     ctx.setNav('home');
@@ -196,9 +204,12 @@ const RouteChartUI = (() => {
             <output id="rc-fs-alt-v" class="rc-fsalt-v">2,000 ft</output>
             <button type="button" class="rc-fsstep" data-rc-alt="500" aria-label="500 feet higher">+</button>
           </div>
-          <button type="button" class="rc-fab rc-fsclear" id="rc-fsclear" hidden aria-label="Clear the route"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M1.5 11.5h5l2.2-4.2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.2 4.2 14.3 9.3M14.3 4.2 9.2 9.3"/></svg>Clear</button>
           </div>
-          <button type="button" class="rc-fab rc-mode on" id="rc-mode" aria-pressed="true" title="When on, tapping the map adds a turning point">＋ Tap adds point</button>
+          <div class="rc-moderow" id="rc-moderow">
+          <button type="button" class="rc-fab rc-mode on" id="rc-mode" aria-pressed="true" title="When on, tapping the map adds a point">＋ Tap adds point</button>
+          <button type="button" class="rc-fab rc-fsclear" id="rc-fsclear" hidden aria-label="Clear the route"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M1.5 11.5h5l2.2-4.2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.2 4.2 14.3 9.3M14.3 4.2 9.2 9.3"/></svg>Clear</button>
+          <button type="button" class="rc-fab rc-fsundo" id="rc-fsundo" hidden aria-label="Undo the last change">${UNDO_HTML}</button>
+          </div>
           <button type="button" class="rc-fab rc-keybtn" id="rc-keybtn" aria-expanded="false">Key</button>
           <div class="rc-key" id="rc-key" hidden></div>
           <div class="rc-toast" id="rc-toast" hidden role="alert"></div>
@@ -244,7 +255,7 @@ const RouteChartUI = (() => {
             <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
           </div>
         </div>
-        <p class="rc-hint">Search for a departure and an arrival. Add a stop-off if you are landing on the way and flying another leg. Each stop-off is a landing and a new departure. On the map, tap to add a turning point (not a landing), drag a point with your finger to move it, drag the small ＋ in the middle of a leg to bend the route through a new point, and press and hold a point (or tap it) to remove it.</p>
+        <p class="rc-hint">Search for a departure and an arrival. Add a stop-off if you are landing on the way and flying another leg. Each stop-off is a landing and a new departure. On the map, tap to add a point (not a landing). Press and hold the route line, then drag, to bend the route through a new point. Press and hold a point, then drag, to move it. Tap a point to remove it. Use Undo to step back. On the Simple view, slide a finger up or down on a leg in the profile strip to set that leg's altitude.</p>
         <ol class="rc-wps" id="rc-wps"></ol>
         <div class="rc-btnrow">
           <button type="button" class="rc-btn" id="rc-undo">Undo</button>
@@ -736,6 +747,135 @@ const RouteChartUI = (() => {
     const t = (lim) => lim[1] === 'SFC' ? 'SFC' : lim[1] === 'FL' ? 'FL' + lim[0] : String(lim[0]);
     return t(x.lo) + '–' + t(x.hi);
   }
+  /* ---------- altitude per leg: slide a finger up or down on the profile strip ---------- */
+  const FT_PER_PX = 25;
+  function mpLegAt(clientX) {
+    const el = document.getElementById('rc-mprof'), g = S && S._mp;
+    if (!el || !g || !g.total) return -1;
+    const r = el.getBoundingClientRect(), vx = (clientX - r.left) * g.W / r.width;
+    const sx = (vx - g.padL) / (g.W - g.padL - g.padR) * g.total;
+    let k = g.legs.findIndex(([a, b]) => sx >= a && sx <= b);
+    if (k < 0) k = sx < 0 ? 0 : g.legs.length - 1;
+    return k;
+  }
+  function setLegAltLive(i, ft) {
+    const L_ = S.route.legAlts;
+    while (L_.length < i) L_.push(null);
+    L_[i] = ft;
+    analyseNow();
+    const mp = document.getElementById('rc-mprof');
+    if (mp && S.analysis) mp.innerHTML = miniProfile(S.analysis);
+  }
+  function bindAltStrip() {
+    const el = document.getElementById('rc-mprof');
+    if (!el) return;
+    el.addEventListener('pointerdown', ev => {
+      if (!S || !S.analysis || S.route.wps.length < 2) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      const i = mpLegAt(ev.clientX); if (i < 0) return;
+      ev.preventDefault(); ev.stopPropagation();
+      try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+      pushUndo();
+      S.altDrag = { i, id: ev.pointerId, y0: ev.clientY, a0: C().legAlt(S.route, i), last: C().legAlt(S.route, i), moved: false };
+      setLegAltLive(i, S.altDrag.a0);
+    });
+    el.addEventListener('pointermove', ev => {
+      const d = S && S.altDrag; if (!d || ev.pointerId !== d.id) return;
+      ev.preventDefault();
+      const ft = Math.max(500, Math.min(9500, Math.round((d.a0 - (ev.clientY - d.y0) * FT_PER_PX) / 100) * 100));
+      if (ft !== d.last) { d.last = ft; d.moved = true; setLegAltLive(d.i, ft); }
+    });
+    const done = ev => {
+      const d = S && S.altDrag; if (!d || (ev && ev.pointerId !== d.id)) return;
+      S.altDrag = null;
+      if (d.last === d.a0) { S.undo.pop(); renderMapExtras(); return; } /* nothing changed: no undo step */
+      changed({ altChanged: true });
+    };
+    el.addEventListener('pointerup', done);
+    el.addEventListener('pointercancel', done);
+    el.addEventListener('lostpointercapture', done);
+  }
+  /* ---------- press and hold the route line, then drag: a new point is put in and follows the finger ---------- */
+  const HOLD_MS = 350, HOLD_SLOP = 10;
+  function nearestLeg(cp) {
+    let best = null;
+    (S.legPts || []).forEach((pts, li) => {
+      for (let k = 0; k < pts.length - 1; k++) {
+        const a = S.map.latLngToContainerPoint(pts[k]), b = S.map.latLngToContainerPoint(pts[k + 1]);
+        const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+        const t = L2 ? Math.max(0, Math.min(1, ((cp.x - a.x) * dx + (cp.y - a.y) * dy) / L2)) : 0;
+        const q = L.point(a.x + t * dx, a.y + t * dy), d = q.distanceTo(cp);
+        if (!best || d < best.d) best = { d, li, q };
+      }
+    });
+    if (!best) return null;
+    /* not on top of an existing point: that is a point drag, not a leg drag */
+    const w = S.route.wps, ends = [w[best.li], w[best.li + 1]].map(p => S.map.latLngToContainerPoint([p.lat, p.lon]));
+    if (ends.some(e => e.distanceTo(best.q) < 22)) return null;
+    return best;
+  }
+  function bindLegHold() {
+    const el = S.map.getContainer();
+    let st = null;
+    const tol = ev => ev.pointerType === 'mouse' ? 12 : 26;
+    const cpOf = ev => { const r = el.getBoundingClientRect(); return L.point(ev.clientX - r.left, ev.clientY - r.top); };
+    const stopEv = ev => { if (st && st.live) { ev.stopPropagation(); if (ev.cancelable) ev.preventDefault(); } };
+    const end = (commit) => {
+      if (!st) return;
+      const cur = st; st = null;
+      clearTimeout(cur.timer);
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      ['touchmove', 'mousemove'].forEach(t => window.removeEventListener(t, stopEv, { capture: true }));
+      if (!cur.live) return;
+      S.dragging = false; S.quietUntil = Date.now() + 500;
+      document.getElementById('rc-mapwrap')?.classList.remove('rc-dragging');
+      if (cur.mk) cur.mk.remove(); if (cur.band) cur.band.remove();
+      try { S.map.dragging.enable(); } catch (_) {}
+      if (commit && cur.ll) insertWp(cur.li + 1, { lat: Math.round(cur.ll.lat * 1e5) / 1e5, lon: Math.round(cur.ll.lng * 1e5) / 1e5, name: '', short: '', icao: '', tp: true });
+      else drawRoute();
+    };
+    const onCancel = () => end(false);
+    const onUp = ev => { if (st && ev.pointerId === st.id) { if (st.live) { ev.stopPropagation(); } end(true); } };
+    const onMove = ev => {
+      if (!st || ev.pointerId !== st.id) return;
+      if (!st.live) { if (Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > HOLD_SLOP) end(false); return; }
+      ev.stopPropagation(); if (ev.cancelable) ev.preventDefault();
+      st.ll = S.map.containerPointToLatLng(cpOf(ev));
+      st.mk.setLatLng(st.ll);
+      const a = S.route.wps[st.li], b = S.route.wps[st.li + 1];
+      st.band.setLatLngs([[a.lat, a.lon], st.ll, [b.lat, b.lon]]);
+    };
+    const goLive = () => {
+      if (!st || !S || !S.map) return;
+      st.live = true; S.dragging = true;
+      try { S.map.dragging.disable(); } catch (_) {}
+      S.map.closePopup();
+      document.getElementById('rc-mapwrap')?.classList.add('rc-dragging');
+      if (navigator.vibrate) try { navigator.vibrate(20); } catch (_) {}
+      const col = routeColors();
+      st.band = L.polyline([], { renderer: S.svg, color: col.line, weight: col.w, opacity: 0.95, dashArray: '10 8', interactive: false }).addTo(S.map);
+      st.mk = L.marker(st.ll, { icon: L.divIcon({ className: 'rc-wp rc-wp-new', html: '<span>+</span>', iconSize: [48, 48], iconAnchor: [24, 24] }), interactive: false, keyboard: false, zIndexOffset: 1200 }).addTo(S.map);
+      const a = S.route.wps[st.li], b = S.route.wps[st.li + 1];
+      st.band.setLatLngs([[a.lat, a.lon], st.ll, [b.lat, b.lon]]);
+    };
+    el.addEventListener('pointerdown', ev => {
+      if (st) { if (!st.live) end(false); return; } /* a second finger (pinch) cancels */
+      if (!S || !S.route || S.route.wps.length < 2 || S.tab === 'sim') return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (ev.target.closest && ev.target.closest('.rc-wp, .rc-mid, .leaflet-control, .leaflet-popup, button, .rc-mprof, .rc-key')) return;
+      const n = nearestLeg(cpOf(ev));
+      if (!n || n.d > tol(ev)) return;
+      st = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, li: n.li, ll: S.map.containerPointToLatLng(n.q), live: false };
+      st.timer = setTimeout(goLive, HOLD_MS);
+      window.addEventListener('pointermove', onMove, true);
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('pointercancel', onCancel, true);
+      ['touchmove', 'mousemove'].forEach(t => window.addEventListener(t, stopEv, { capture: true, passive: false }));
+    }, true);
+    S._legHoldEnd = () => end(false);
+  }
   function drawRoute() {
     if (!S || !S.map) return;
     ['routeLayer', 'wpLayer', 'notamLayer'].forEach(k => { if (S[k]) S[k].remove(); S[k] = null; });
@@ -743,8 +883,8 @@ const RouteChartUI = (() => {
     const w = S.route.wps;
     const col = routeColors();
     /* the route is drawn along the great circle (densified every 2 NM), not as a straight Mercator line */
-    const ll = [];
-    C().legs(S.route).forEach((l, i) => { const n = Math.max(1, Math.ceil(l.dist / 2)); for (let k = i ? 1 : 0; k <= n; k++) { const q = k === 0 ? l.from : k === n ? l.to : NC().along(l.from, l.to, k / n); ll.push([q.lat, q.lon]); } });
+    const ll = [], legPts = S.legPts = [];
+    C().legs(S.route).forEach((l, i) => { const n = Math.max(1, Math.ceil(l.dist / 2)), lp = legPts[i] = []; for (let k = 0; k <= n; k++) { const q = k === 0 ? l.from : k === n ? l.to : NC().along(l.from, l.to, k / n); lp.push([q.lat, q.lon]); if (k || !i) ll.push([q.lat, q.lon]); } });
     if (w.length === 1) ll.push([w[0].lat, w[0].lon]);
     /* NOTAMs along the route only, so the chart stays readable */
     const ng = S.notamLayer = L.layerGroup();
@@ -784,15 +924,17 @@ const RouteChartUI = (() => {
     const bandTo = (pts) => band.setLatLngs(pts);
     w.forEach((p, i) => {
       const mk = L.marker([p.lat, p.lon], { icon: wpIcon(i, w.length), draggable: true, autoPan: true, autoPanPadding: [60, 60], keyboard: false, zIndexOffset: 1000 });
-      let hold = null, moved = false;
+      /* press and hold (or just press) a point, then drag it: the legs either side follow as a rubber band.
+         Holding no longer removes a point; tap it for "Remove this point", or use Undo. */
+      let hold = null;
       const cancelHold = () => { if (hold) { clearTimeout(hold); hold = null; } };
       mk.on('add', () => {
         const el = mk.getElement(); if (!el) return;
-        el.setAttribute('aria-label', (p.name || 'Turning point') + ': drag to move, press and hold to remove');
-        el.addEventListener('pointerdown', () => { moved = false; cancelHold(); hold = setTimeout(() => { hold = null; if (!moved && !S.dragging) { S.quietUntil = Date.now() + 900; if (navigator.vibrate) try { navigator.vibrate(30); } catch (_) {} removeWp(i, true); } }, 650); });
-        ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, cancelHold));
+        el.setAttribute('aria-label', ptLabel(p, i, w) + ': press and hold, then drag to move. Tap to remove');
+        el.addEventListener('pointerdown', () => { cancelHold(); hold = setTimeout(() => { hold = null; el.classList.add('rc-held'); if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {} }, HOLD_MS); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, () => { cancelHold(); el.classList.remove('rc-held'); }));
       });
-      mk.on('dragstart', () => { moved = true; cancelHold(); S.dragging = true; S.map.closePopup(); document.getElementById('rc-mapwrap')?.classList.add('rc-dragging'); });
+      mk.on('dragstart', () => { cancelHold(); S.dragging = true; S.map.closePopup(); document.getElementById('rc-mapwrap')?.classList.add('rc-dragging'); });
       mk.on('drag', ev => {
         const q = ev.target.getLatLng(), pts = [];
         if (i > 0) pts.push([w[i - 1].lat, w[i - 1].lon]);
@@ -804,7 +946,7 @@ const RouteChartUI = (() => {
       mk.on('click', ev => {
         L.DomEvent.stopPropagation(ev);
         if (S.dragging) return;
-        const html = `<div class="rc-pop"><b>${esc(p.name || 'Turning point')}</b>${p.icao ? ' (' + esc(p.icao) + ')' : ''}<br><button type="button" class="rc-pop-del" data-rc-del="${i}">Remove this point</button></div>`;
+        const html = `<div class="rc-pop"><b>${esc(ptLabel(p, i, w))}</b>${p.icao ? ' (' + esc(p.icao) + ')' : ''}<br><button type="button" class="rc-pop-del" data-rc-del="${i}">Remove this point</button></div>`;
         L.popup({ offset: [0, -14] }).setLatLng(mk.getLatLng()).setContent(html).openOn(S.map);
       });
       mk.addTo(wg);
@@ -816,13 +958,13 @@ const RouteChartUI = (() => {
         const a = S.map.project([l.from.lat, l.from.lon], z), b = S.map.project([l.to.lat, l.to.lon], z);
         if (a.distanceTo(b) < 110) return;
         const mp = NC().along(l.from, l.to, 0.5);
-        const h = L.marker([mp.lat, mp.lon], { icon: midIcon(), draggable: true, autoPan: true, autoPanPadding: [60, 60], keyboard: false, zIndexOffset: 900, title: 'Drag to add a turning point on this leg' });
+        const h = L.marker([mp.lat, mp.lon], { icon: midIcon(), draggable: true, autoPan: true, autoPanPadding: [60, 60], keyboard: false, zIndexOffset: 900, title: 'Drag to add a point on this leg' });
         h.on('dragstart', () => { S.dragging = true; S.map.closePopup(); document.getElementById('rc-mapwrap')?.classList.add('rc-dragging'); });
         h.on('drag', ev => { const q = ev.target.getLatLng(); bandTo([[l.from.lat, l.from.lon], [q.lat, q.lng], [l.to.lat, l.to.lon]]); });
         h.on('dragend', () => {
           S.dragging = false; S.quietUntil = Date.now() + 400; document.getElementById('rc-mapwrap')?.classList.remove('rc-dragging');
           const q = h.getLatLng();
-          insertWp(l.i + 1, { lat: Math.round(q.lat * 1e5) / 1e5, lon: Math.round(q.lng * 1e5) / 1e5, name: 'Turning point', short: 'turning point', icao: '' });
+          insertWp(l.i + 1, { lat: Math.round(q.lat * 1e5) / 1e5, lon: Math.round(q.lng * 1e5) / 1e5, name: '', short: '', icao: '', tp: true });
         });
         h.on('click', ev => L.DomEvent.stopPropagation(ev));
         h.addTo(wg);
@@ -876,7 +1018,8 @@ const RouteChartUI = (() => {
     const stg = document.getElementById('rc-stage'); if (stg) stg.classList.toggle('rc-has-mprof', !!on);
   }
   function miniProfile(A) {
-    const W = 390, H = 84, padL = 22, padR = 6, padT = 6, padB = 16;
+    /* drawn at the strip's real width so text is not stretched on a wide screen */
+    const mpEl = document.getElementById('rc-mprof'), W = Math.max(300, Math.round((mpEl && mpEl.clientWidth) || 390)), H = 84, padL = 22, padR = 6, padT = 6, padB = 16;
     const maxAlt = Math.max(3000, Math.ceil((Math.max(...A.legs.map(l => l.alt)) + 1000) / 1000) * 1000);
     const x = s => padL + (W - padL - padR) * s / A.total, y = ft => padT + (H - padT - padB) * (1 - Math.min(ft, maxAlt) / maxAlt);
     let g = '';
@@ -891,7 +1034,20 @@ const RouteChartUI = (() => {
     });
     let path = ''; A.legs.forEach((l, i) => { path += (i ? 'L' : 'M') + x(l.start).toFixed(1) + ' ' + y(l.alt).toFixed(1) + 'L' + x(l.end).toFixed(1) + ' ' + y(l.alt).toFixed(1); });
     let wp = ''; S.route.wps.forEach((p, i) => { const s0 = i === 0 ? 0 : A.legs[i - 1].end, xx = Math.min(W - 18, Math.max(padL + 12, x(s0))); wp += `<circle cx="${x(s0).toFixed(1)}" cy="${y(i === 0 ? A.legs[0].alt : A.legs[i - 1].alt).toFixed(1)}" r="3.2" fill="#fff" stroke="#5b1055" stroke-width="1.2"/><text x="${xx.toFixed(1)}" y="${H - 4}" text-anchor="middle" class="rc-mp-w">${esc(shortLabel(p, i))}</text>`; });
-    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%" role="img" aria-label="Vertical profile of the route">${g}${b}<path d="${path}" fill="none" stroke="#5b1055" stroke-width="5" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#e11fd2" stroke-width="3.2" stroke-linecap="round"/>${wp}<text x="2" y="${padT + 7}" class="rc-mp-a">kft</text></svg>`;
+    /* each leg (section) has its own altitude: slide a finger up or down on it. The value shows while you slide. */
+    const act = S.altDrag ? S.altDrag.i : -1;
+    let legs = '';
+    A.legs.forEach((l, i) => {
+      const x0 = x(l.start), x1 = x(l.end), wd = x1 - x0, cx = (x0 + x1) / 2, yy = y(l.alt);
+      const ft = Math.round(l.alt).toLocaleString('en-GB');
+      if (i === act) legs += `<rect x="${x0.toFixed(1)}" y="${padT - 4}" width="${Math.max(1, wd).toFixed(1)}" height="${(H - padB - padT + 4).toFixed(1)}" fill="#e11fd2" fill-opacity=".14" stroke="#e11fd2" stroke-width="1"/>`;
+      const txt = i === act ? `Leg ${i + 1}: ${ft} ft` : wd >= 62 ? `${ft} ft` : wd >= 40 ? ft : '';
+      if (!txt) return;
+      const tw = txt.length * (i === act ? 6.2 : 5.4) + 8, tx = Math.min(W - padR - tw / 2, Math.max(padL + tw / 2, cx)), ty = Math.max(padT + 1, yy - 15);
+      legs += `<g class="rc-mp-leg${i === act ? ' on' : ''}"><rect x="${(tx - tw / 2).toFixed(1)}" y="${ty.toFixed(1)}" width="${tw.toFixed(1)}" height="${i === act ? 14 : 12}" rx="5"/><text x="${tx.toFixed(1)}" y="${(ty + (i === act ? 10.5 : 9)).toFixed(1)}" text-anchor="middle">${txt}</text></g>`;
+    });
+    S._mp = { W, padL, padR, total: A.total, legs: A.legs.map(l => [l.start, l.end]) };
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%" role="img" aria-label="Vertical profile of the route. Slide a finger up or down on a leg to set that leg's altitude">${g}${b}<path d="${path}" fill="none" stroke="#5b1055" stroke-width="5" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#e11fd2" stroke-width="3.2" stroke-linecap="round"/>${wp}${legs}<text x="2" y="${padT + 7}" class="rc-mp-a">kft</text></svg>`;
   }
 
   /* Leg and airspace labels, placed in screen space so they never overlap each other, the turning points, the
@@ -906,7 +1062,7 @@ const RouteChartUI = (() => {
     if (!sz.x) return;
     /* keep-out: the buttons and notes drawn over the map */
     const mr = map.getContainer().getBoundingClientRect();
-    document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-mode, #rc-fsbar, #rc-fsalt, #rc-toast, #rc-nmpill, #rc-mprof, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution').forEach(e => {
+    document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-moderow, #rc-fsbar, #rc-fsalt, #rc-toast, #rc-nmpill, #rc-mprof, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution').forEach(e => {
       const r = e.getBoundingClientRect(); if (!r.width || e.hidden || getComputedStyle(e).display === 'none') return;
       boxes.push({ x0: r.left - mr.left - 4, x1: r.right - mr.left + 4, y0: r.top - mr.top - 4, y1: r.bottom - mr.top + 4 });
     });
@@ -1147,8 +1303,8 @@ const RouteChartUI = (() => {
     const ol = document.getElementById('rc-wps');
     const tag = (i) => wpTag(i, w);
     if (ol) ol.innerHTML = w.length ? w.map((p, i) => `<li class="rc-wp-row"><span class="rc-wp-n${i === 0 || i === w.length - 1 ? ' end' : ''}${p.stop ? ' stop' : ''}">${tag(i)}</span>
-        <span class="rc-wp-name">${esc(p.name || 'Turning point')}${p.stop ? ' <small class="rc-stop-lab">stop-off</small>' : ''} <small>${p.icao ? esc(p.icao) : p.lat.toFixed(3) + ', ' + p.lon.toFixed(3)}</small>${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : (p.src === 'Visual reporting point' ? '<small class="rc-chk">Visual reporting point (VRP). Check with airfield.</small>' : '')}</span>
-        <button type="button" class="rc-x" data-rc-del="${i}" aria-label="Remove ${esc(p.name || 'point')}">×</button></li>`).join('')
+        <span class="rc-wp-name">${esc(ptLabel(p, i, w))}${p.stop ? ' <small class="rc-stop-lab">stop-off</small>' : ''}${p.icao ? ' <small>' + esc(p.icao) + '</small>' : ''}${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : (p.src === 'Visual reporting point' ? '<small class="rc-chk">Visual reporting point (VRP). Check with airfield.</small>' : '')}</span>
+        <button type="button" class="rc-x" data-rc-del="${i}" aria-label="Remove ${esc(ptLabel(p, i, w))}">×</button></li>`).join('')
       : '<li class="rc-empty">No points yet. Search for a departure and an arrival, or tap the map.</li>';
     const depTxt = (S.pendingArr || !w.length) ? '' : ((w[0].name || '') + (w[0].icao ? ' (' + w[0].icao + ')' : ''));
     const arrTxt = (!w.length) ? '' : (S.pendingArr || w.length >= 2) ? ((w[w.length - 1].name || '') + (w[w.length - 1].icao ? ' (' + w[w.length - 1].icao + ')' : '')) : '';
@@ -1216,7 +1372,7 @@ const RouteChartUI = (() => {
           const overview = `<ul class="rc-legs-overview">${secs.map(sec => `<li>${esc(sec.title)}</li>`).join('')}</ul>`;
           body = overview + secs.map((sec, k) => {
             const m = secMins(sec), fu = m == null ? null : C().fuelLitres(m, S.route.fuelLph);
-            const via = sec.legs.length > 1 ? ' via ' + (sec.legs.length - 1) + ' turning point' + (sec.legs.length > 2 ? 's' : '') : '';
+            const via = sec.legs.length > 1 ? ' via ' + (sec.legs.length - 1) + ' point' + (sec.legs.length > 2 ? 's' : '') : '';
             return `<div class="rc-sector">
               <h4 class="rc-sector-h">${esc(sec.title)}</h4>
               <div class="rc-sector-g">
@@ -1684,6 +1840,8 @@ const RouteChartUI = (() => {
     const on = !!(S.expanded && S.route.wps.length >= 2);
     b.hidden = !on;
     if (!on) disarmMapClear();
+    const u = document.getElementById('rc-fsundo');
+    if (u) u.hidden = !(S.expanded && S.undo && S.undo.length > 0);
   }
   /* first tap arms the button for 3 seconds ("Tap again to clear"); a second tap clears. No modal. */
   function onMapClear(ev) {
@@ -1726,7 +1884,7 @@ const RouteChartUI = (() => {
   }
   function showUndoBar() { /* the map pop-up bar was removed: use the Undo button in Your route */ }
   function hideUndoBar() { }
-  function isLooseTp(p) { return p && !p.stop && !p.icao && (p.name === 'Turning point' || p.short === 'turning point'); }
+  function isLooseTp(p) { return !!(p && !p.stop && !p.icao && (p.tp || p.name === 'Turning point' || p.short === 'turning point')); }
   function addWp(p) {
     const w = S.route.wps;
     /* A map tap is a turning point inside the current last leg, not a new arrival or a stop-off. */
@@ -1815,6 +1973,7 @@ const RouteChartUI = (() => {
       const la = ev.target.closest('[data-rc-legalt]');
       if (la) {
         const i = Number(la.getAttribute('data-rc-legalt')), d = Number(la.getAttribute('data-d'));
+        pushUndo();
         S.route.legAlts[i] = Math.max(500, Math.min(9500, C().legAlt(S.route, i) + d));
         changed({ altChanged: true });
         return;
@@ -1833,6 +1992,7 @@ const RouteChartUI = (() => {
     on('rc-reverse', () => { pushUndo(); S.route.wps.reverse(); S.route.legAlts.reverse(); changed(); });
     on('rc-clear', clearRoute);
     on('rc-fsclear', onMapClear);
+    on('rc-fsundo', ev => { if (ev) { ev.preventDefault(); ev.stopPropagation(); } disarmMapClear(); undo(); });
     on('rc-addstop', () => {
       if (S.route.wps.length < 2 || S.pendingArr) return;
       const box = document.getElementById('rc-stop-search');
@@ -1953,8 +2113,10 @@ const RouteChartUI = (() => {
       map.on('click', ev => {
         if (S && !S.addMode && !S.dragging) { const hits = aspAt(ev.latlng); if (hits.length) openAspCard(hits, ev.latlng); return; }
         if (!S || !S.addMode || S.dragging || Date.now() < (S.quietUntil || 0)) return;
-        addWp({ lat: Math.round(ev.latlng.lat * 1e5) / 1e5, lon: Math.round(ev.latlng.lng * 1e5) / 1e5, name: 'Turning point', short: 'turning point', icao: '' });
+        addWp({ lat: Math.round(ev.latlng.lat * 1e5) / 1e5, lon: Math.round(ev.latlng.lng * 1e5) / 1e5, name: '', short: '', icao: '', tp: true });
       });
+      bindLegHold();
+      bindAltStrip();
       map.on('moveend zoomend', () => drawPoints());
       map.on('zoomend', () => { if (S && !S.dragging) drawRoute(); });
       map.on('moveend', () => { if (S && !S.dragging) placeLabels(); });
@@ -1996,7 +2158,9 @@ const RouteChartUI = (() => {
     el.title = `UK AIP AIRAC cycle ${m.airacCycle} in force from ${fmtDate(m.airacEffective)}. ATZs from the UK AIP; other airspace from openAIP data of ${fmtDate(m.openaipExport)}. Magnetic variation: WMM2025.`;
   }
   function unmount() {
-    const s = S; S = null;
+    const s = S;
+    try { if (s && s._legHoldEnd) s._legHoldEnd(); } catch (_) {}
+    S = null;
     if (!s) return;
     try { if (s.sim.raf) cancelAnimationFrame(s.sim.raf); } catch (_) {}
     try { if (s._docClick) document.removeEventListener('click', s._docClick); } catch (_) {}

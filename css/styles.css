@@ -3655,11 +3655,12 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-t-sat .leaflet-tile-pane { filter: saturate(1.05) brightness(.92); }
 .rc-fab { position: absolute; z-index: 1100; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.75); background: rgba(13,12,30,.9); color: #fff; font: 800 13.5px/1 var(--font); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .rc-expand { top: 10px; right: 10px; }
-.rc-mode { bottom: 22px; left: 10px; }
+/* one row at the bottom left: Tap adds point, then Clear and Undo (full screen only) right beside it */
+.rc-moderow { position: absolute; z-index: 1100; bottom: 22px; left: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.rc-moderow > .rc-fab { position: static; pointer-events: auto; }
 .rc-mode.on { background: #065f46; border-color: #6ee7b7; }
-/* Clear route: sits beside the altitude control, full-screen only, shown when the route has at least two points */
 .rc-fscluster { display: none; }
-.rc-fsclear { display: none; }
+.rc-fsclear, .rc-fsundo { display: none; }
 .rc-fsclear.armed { background: #7f1d1d; border-color: #fca5a5; text-align: center; line-height: 1.15; padding: 4px 10px; }
 .rc-fsclear.armed span { display: block; font-size: 12px; }
 .rc-keybtn { top: 54px; right: 10px; }
@@ -3869,10 +3870,12 @@ html.rc-map-open, html.rc-map-open body { overflow: hidden; }
 .rc-stage.rc-full .rc-stamp { top: 64px; left: 6px; right: 70px; }
 .rc-stage.rc-full .rc-fscluster { display: flex; position: absolute; left: 8px; bottom: 74px; z-index: 1100; align-items: center; gap: 6px; }
 .rc-stage.rc-full .rc-fsalt { display: flex; position: static; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(13,12,30,.9); border: 1.5px solid rgba(255,255,255,.6); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
-.rc-stage.rc-full .rc-fsclear:not([hidden]) { display: inline-flex; position: static; min-height: 44px; padding: 0 10px; font-size: 13px; gap: 5px; }
+.rc-stage.rc-full .rc-fsclear:not([hidden]), .rc-stage.rc-full .rc-fsundo:not([hidden]) { display: inline-flex; min-height: 44px; padding: 0 9px; font-size: 13px; gap: 4px; }
+.rc-stage.rc-full .rc-fsclear.armed:not([hidden]) { padding: 0 8px; }
 .rc-fsstep { width: 44px; height: 44px; border-radius: 9px; border: 0; background: #334155; color: #fff; font: 800 22px/1 var(--font); cursor: pointer; }
 .rc-fsalt-v { min-width: 76px; text-align: center; color: #fff; font: 800 14px/1 var(--font); }
-.rc-stage.rc-full .rc-mode { bottom: 22px; left: 8px; min-height: 44px; }
+.rc-stage.rc-full .rc-moderow { bottom: 22px; left: 8px; }
+.rc-stage.rc-full .rc-mode { min-height: 44px; }
 .rc-mid { background: none; border: 0; }
 .rc-mid span { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: 11px; border-radius: 50%; background: #fff; color: #111; border: 2px solid #111; font: 900 16px/1 var(--font); box-shadow: 0 1px 5px rgba(0,0,0,.45); }
 .rc-t-sat .rc-mid span { border-color: #ca8a04; }
@@ -3960,10 +3963,14 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 /* Simple: distance pill and profile strip */
 .rc-nmpill { position: absolute; z-index: 640; top: 54px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 4px 12px; border-radius: 9px; background: #fde8ee; border: 1.5px solid #c2416b; color: #3b0d2a; font: 700 14px/1.1 var(--font); box-shadow: 0 1px 4px rgba(0,0,0,.25); pointer-events: none; }
 .rc-nmpill span { color: #c2416b; font-size: 11px; }
-.rc-mprof { position: absolute; z-index: 630; left: 0; right: 0; bottom: 0; height: 84px; background: linear-gradient(#e8f4fb, #d3e9f5); border-top: 1.5px solid #5b6fa8; pointer-events: none; }
+.rc-mprof { position: absolute; z-index: 630; left: 0; right: 0; bottom: 0; height: 84px; background: linear-gradient(#e8f4fb, #d3e9f5); border-top: 1.5px solid #5b6fa8; pointer-events: auto; touch-action: none; cursor: ns-resize; user-select: none; -webkit-user-select: none; }
+.rc-mp-leg rect { fill: rgba(255,255,255,.88); stroke: #5b1055; stroke-width: .8; }
+.rc-mp-leg text { font: 800 8.5px/1 var(--font); fill: #3b0d2a; }
+.rc-mp-leg.on rect { fill: #5b1055; stroke: #fff; }
+.rc-mp-leg.on text { fill: #fff; font-size: 10px; }
 .rc-mp-a { font: 600 9px/1 var(--font); fill: #334155; }
 .rc-mp-w { font: 700 9.5px/1 var(--font); fill: #3b0d2a; }
-.rc-stage.rc-has-mprof .rc-mode { bottom: 96px; }
+.rc-stage.rc-has-mprof .rc-moderow { bottom: 96px; }
 .rc-stage.rc-has-mprof .leaflet-bottom { bottom: 84px; }
 .rc-stage.rc-has-mprof .rc-toast { bottom: 96px; }
 /* Radio sim: obviously a simulator */
@@ -3971,14 +3978,14 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .rc-simfab { display: none; position: absolute; z-index: 660; left: 50%; bottom: 74px; transform: translateX(-50%); min-height: 56px; min-width: 150px; padding: 0 22px; border-radius: 999px; border: 3px solid #fff; background: #16a34a; color: #fff; font: 900 19px/1 var(--font); box-shadow: 0 4px 16px rgba(0,0,0,.45); cursor: pointer; }
 .rc-simfab.playing { min-width: 56px; padding: 0 14px; background: rgba(17,24,39,.82); font-size: 18px; bottom: 74px; left: auto; right: 58px; transform: none; }
 .rc-stage.rc-sim-on .rc-simbadge, .rc-stage.rc-sim-on .rc-simfab { display: block; }
-.rc-stage.rc-sim-on .rc-mode { display: none; }
+.rc-stage.rc-sim-on .rc-moderow { display: none; }
 .rc-play { min-height: 52px; min-width: 120px; font-size: 18px; box-shadow: 0 2px 8px rgba(22,163,74,.45); }
 .rc-speak.on { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
 .rc-toast.rc-toast-radio { background: rgba(15, 23, 42, .94); border-color: #22c55e; color: #f8fafc; }
 .rc-toast-radio .rc-toast-h { display: block; font: 800 11px/1.2 var(--font); color: #86efac; letter-spacing: .3px; margin-bottom: 2px; }
 .rc-toast-radio .rc-toast-t { -webkit-line-clamp: 3; }
 .rc-stage.rc-full.rc-has-mprof .rc-fscluster { bottom: 150px; }
-.rc-stage.rc-full.rc-has-mprof .rc-mode { bottom: 96px; }
+.rc-stage.rc-full.rc-has-mprof .rc-moderow { bottom: 96px; }
 .rc-stage.rc-full .rc-nmpill, .rc-stage.rc-full .rc-simbadge { top: 116px; }
 .rc-nmpill[hidden], .rc-mprof[hidden] { display: none; }
 .rc-stage.rc-full.rc-sim-on .rc-fsalt { display: none; }
@@ -4029,3 +4036,7 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 /* windsock mast (js/aerodromes.js): the icon sits on the fixed OpenStreetMap point */
 .rc-ws { display: block; width: 28px; height: 26px; pointer-events: none; }
 .rc-ws svg { display: block; overflow: visible; }
+
+/* v12b: press and hold the route line, then drag: the new point follows the finger */
+.rc-wp-new span { background: #e11fd2 !important; color: #fff !important; border-color: #fff !important; transform: scale(1.2); }
+.rc-wp.rc-held span { transform: scale(1.25); box-shadow: 0 0 0 4px rgba(225,31,210,.45); }

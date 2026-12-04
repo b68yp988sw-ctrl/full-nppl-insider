@@ -712,6 +712,39 @@ test('radio v8: every arrival and stop-off is join, then circuit, then final, th
   assert.equal(C.sectors(r)[0].title, 'Leg 1: Wycombe Air Park (Booker) → Popham');
 });
 
+/* v12b: a point plotted on the map has no name (shown as "Point N"); no "Turning point" text and no coordinates in titles or calls */
+test('v12b: a nameless map point gives no "Turning point" text or decimal coordinates in sector titles or radio calls', () => {
+  const P = { lat: 51.2593, lon: -0.6123, name: '', short: '', icao: '', tp: true };
+  const r = { wps: [W, P, E], alt: 2000, legAlts: [] };
+  const titles = C.sectors(r).map(s => s.title).join(' ');
+  assert.ok(!/turning point/i.test(titles), titles);
+  assert.ok(!/\d+\.\d{3}/.test(titles), titles);
+  const A = C.analyse(r, [], {});
+  assert.equal(A.legs.length, 2);
+});
+test('v12b: per-leg altitudes (100 ft steps) are used leg by leg', () => {
+  const P = { lat: 51, lon: 0, name: '', short: '', icao: '', tp: true };
+  const r = { wps: [W, P, E], alt: 2000, legAlts: [null, 3400] };
+  assert.equal(C.legAlt(r, 0), 2000);
+  assert.equal(C.legAlt(r, 1), 3400);
+  const A = C.analyse(r, [], {});
+  assert.deepEqual(A.legs.map(l => l.alt), [2000, 3400]);
+});
+test('v12b UI: Clear and Undo sit in the Tap-adds-point row; hold time 300–400 ms; no "Turning point" shown', () => {
+  const fs = require('node:fs');
+  const ui = fs.readFileSync(new URL('../js/route-chart-ui.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+  const row = ui.slice(ui.indexOf('<div class="rc-moderow"'), ui.indexOf('</div>', ui.indexOf('<div class="rc-moderow"')));
+  const iMode = row.indexOf('id="rc-mode"'), iClear = row.indexOf('id="rc-fsclear"'), iUndo = row.indexOf('id="rc-fsundo"');
+  assert.ok(iMode >= 0 && iClear > iMode && iUndo > iClear, 'order: Tap adds point, Clear, Undo');
+  assert.ok(/\.rc-moderow \{[^}]*display: flex/.test(css));
+  const hold = Number((ui.match(/const HOLD_MS = (\d+)/) || [])[1]);
+  assert.ok(hold >= 300 && hold <= 400, 'hold ' + hold);
+  assert.ok(!/\|\| 'Turning point'|name: 'Turning point'/.test(ui), 'no Turning point fallback or new-point name');
+  assert.ok(!/lat\.toFixed\(3\)/.test(ui), 'no coordinates in the list');
+  assert.ok(!/id="rc-undobar"/.test(ui), 'no pop-up undo bar');
+});
+
 console.log(`\n${pass} passed`);
 
 

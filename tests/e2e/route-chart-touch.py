@@ -93,15 +93,54 @@ with sync_playwright() as p:
     drag(330, 560, 250, 500)
     c1 = S("[S.map.getCenter().lat,S.map.getCenter().lng]")
     check('pan: map moves, route does not', c0 != c1 and S("JSON.stringify(S.route.wps)") == w0, (c0, c1))
-    # ---- delete: press and hold the turning point, then undo ----
+    # ---- v12b: press and hold a point no longer removes it; hold then drag moves it ----
     pg.evaluate("()=>RouteChartUI._t.fitRoute()"); pg.wait_for_timeout(600)
     wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
     touch('touchStart', x0, y0); pg.wait_for_timeout(900); touch('touchEnd', x0, y0); pg.wait_for_timeout(600)
-    check('delete: press and hold removes the point', S("S.route.wps.length") == 2, S("S.route.wps.map(w=>w.name)"))
-    check('delete: no Point-removed undo pop-up', not pg.locator('#rc-undobar').is_visible() and pg.locator('#rc-undobar').count() == 0)
-    if SHOTS: pg.screenshot(path=SHOTS + '/09-hold-delete-undo.png')
-    pg.evaluate("()=>RouteChartUI._t.undo()"); pg.wait_for_timeout(600)
-    check('delete: the Your-route Undo restores the point', S("S.route.wps.length") == 3 and S("S.analysis.legs.length") == 2, S("S.route.wps.map(w=>w.name)"))
+    check('hold a point: it is not removed', S("S.route.wps.length") == 3, S("S.route.wps.map(w=>w.name)"))
+    pg.evaluate("()=>RouteChartUI._t.S.map.closePopup()"); pg.wait_for_timeout(200)
+    before = S("[S.route.wps[1].lat,S.route.wps[1].lon,S.analysis.legs[0].dist,S.analysis.legs[1].headingM]")
+    wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
+    touch('touchStart', x0, y0); pg.wait_for_timeout(450)
+    for k in range(1, 15): touch('touchMove', x0 + 3 * k, y0 - 4 * k); pg.wait_for_timeout(25)
+    touch('touchEnd', x0 + 42, y0 - 56); pg.wait_for_timeout(600)
+    after = S("[S.route.wps[1].lat,S.route.wps[1].lon,S.analysis.legs[0].dist,S.analysis.legs[1].headingM]")
+    check('hold then drag a point moves it, distances and headings re-worked', S("S.route.wps.length") == 3 and abs(after[0] - before[0]) > 0.005 and abs(after[2] - before[2]) > 0.1 and abs(after[3] - before[3]) > 0.1, (before, after))
+    check('no Point-removed undo pop-up', not pg.locator('#rc-undobar').is_visible() and pg.locator('#rc-undobar').count() == 0)
+    # ---- v12b: Undo button on the map, right beside Clear, in the Tap-adds-point row ----
+    check('Undo button shows on the map after an edit', pg.locator('#rc-fsundo').is_visible() and 'Undo' in pg.inner_text('#rc-fsundo'))
+    pg.click('#rc-fsundo'); pg.wait_for_timeout(500)
+    got = S("[S.route.wps[1].lat,S.route.wps[1].lon]")
+    check('map Undo puts the moved point back', abs(got[0] - before[0]) < 1e-6 and abs(got[1] - before[1]) < 1e-6, (before, got))
+    # ---- v12b: press and hold the route line, then drag: a new point goes in and follows the finger ----
+    pg.evaluate("()=>RouteChartUI._t.fitRoute()"); pg.wait_for_timeout(600)
+    pt = pg.evaluate("""()=>{const S=RouteChartUI._t.S;const r=S.map.getContainer().getBoundingClientRect();const pts=S.legPts[1];const q=pts[Math.round(pts.length*0.3)];
+      const c=S.map.latLngToContainerPoint(q);return [c.x+r.left,c.y+r.top]}""")
+    n0 = S("S.route.wps.length"); c0 = S("[S.map.getCenter().lat,S.map.getCenter().lng]")
+    touch('touchStart', pt[0], pt[1]); pg.wait_for_timeout(480)
+    for k in range(1, 15): touch('touchMove', pt[0] + 5 * k, pt[1] + 2 * k); pg.wait_for_timeout(25)
+    pg.wait_for_timeout(100)
+    check('leg hold-drag: a new point follows the finger while dragging', pg.locator('.rc-wp-new').count() == 1 and S("S.dragging") is True)
+    if SHOTS: pg.screenshot(path=SHOTS + '/10-leg-hold-drag.png')
+    touch('touchEnd', pt[0] + 70, pt[1] + 28); pg.wait_for_timeout(700)
+    c1 = S("[S.map.getCenter().lat,S.map.getCenter().lng]")
+    check('leg hold-drag: a point is put in on that leg', S("S.route.wps.length") == n0 + 1 and S("S.route.wps[2].tp===true && !S.route.wps[2].name"), S("S.route.wps.map(w=>w.name)"))
+    exp = pg.evaluate("([x,y])=>{const S=RouteChartUI._t.S;const r=S.map.getContainer().getBoundingClientRect();const ll=S.map.containerPointToLatLng([x-r.left,y-r.top]);return [ll.lat,ll.lng]}", [pt[0] + 70, pt[1] + 28])
+    got = S("[S.route.wps[2].lat,S.route.wps[2].lon]")
+    check('leg hold-drag: new point is where the finger let go (< 0.3 NM)', math.hypot((exp[0] - got[0]) * 60, (exp[1] - got[1]) * 60 * math.cos(math.radians(exp[0]))) < 0.3, (exp, got))
+    check('leg hold-drag: the map did not pan', abs(c0[0] - c1[0]) < 1e-6 and abs(c0[1] - c1[1]) < 1e-6, (c0, c1))
+    check('leg hold-drag: legs, distances and times re-worked', S("S.analysis.legs.length") == n0 and S("Math.abs(S.analysis.legs.reduce((a,l)=>a+l.dist,0)-S.analysis.total)<1e-6") and S("S.analysis.legs.every(l=>l.dist>0&&isFinite(l.headingM)&&isFinite(l.gs))"))
+    check('leg hold-drag: no stray click point added', S("S.route.wps.length") == n0 + 1)
+    pg.click('#rc-fsundo'); pg.wait_for_timeout(500)
+    check('map Undo takes the inserted point out again', S("S.route.wps.length") == n0)
+    # a quick swipe on the line pans the map and does not put a point in
+    pt = pg.evaluate("""()=>{const S=RouteChartUI._t.S;const r=S.map.getContainer().getBoundingClientRect();const pts=S.legPts[1];const q=pts[Math.round(pts.length*0.3)];
+      const c=S.map.latLngToContainerPoint(q);return [c.x+r.left,c.y+r.top]}""")
+    c0 = S("[S.map.getCenter().lat,S.map.getCenter().lng]")
+    drag(pt[0], pt[1], pt[0] - 80, pt[1] - 40, steps=8)
+    c1 = S("[S.map.getCenter().lat,S.map.getCenter().lng]")
+    check('quick swipe on the line pans the map, no point added', S("S.route.wps.length") == n0 and c0 != c1, (c0, c1))
+    pg.evaluate("()=>RouteChartUI._t.fitRoute()"); pg.wait_for_timeout(600)
     # tap on a point opens the remove popup
     wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
     pg.touchscreen.tap(x0, y0); pg.wait_for_timeout(600)
@@ -111,6 +150,41 @@ with sync_playwright() as p:
     # ---- plotting by tap works in full screen ----
     pg.touchscreen.tap(120, 600); pg.wait_for_timeout(600)
     check('tap adds a point in full screen', S("S.route.wps.length") == 3, S("S.route.wps.map(w=>w.name)"))
+    # ---- v12b: no "Turning point" text and no decimal coordinates anywhere in the route UI ----
+    txt = pg.evaluate("""()=>{const r=document.getElementById('rc');const a=[...r.querySelectorAll('[aria-label],[title]')].map(e=>(e.getAttribute('aria-label')||'')+' '+(e.getAttribute('title')||'')).join(' ');
+      return r.innerText+' '+a}""")
+    import re as _re
+    check('no "Turning point" text in the route list, labels or aria', 'turning point' not in txt.lower(), [m.start() for m in _re.finditer('(?i)turning point', txt)][:3])
+    check('no decimal latitude/longitude in the route list', not _re.search(r'\b-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}', pg.inner_text('#rc-wps')), pg.inner_text('#rc-wps'))
+    check('a map point is listed by its number', 'Point 1' in pg.inner_text('#rc-wps'), pg.inner_text('#rc-wps'))
+    wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
+    pg.touchscreen.tap(x0, y0); pg.wait_for_timeout(500)
+    pop = pg.inner_text('.leaflet-popup') if pg.locator('.leaflet-popup').count() else ''
+    check('point popup has no "Turning point" text or coordinates', 'turning point' not in pop.lower() and not _re.search(r'\d+\.\d{3}', pop) and 'Point 1' in pop, pop)
+    pg.evaluate("()=>RouteChartUI._t.S.map.closePopup()")
+    # ---- v12b: altitude per leg on the Simple profile strip: slide a finger up or down ----
+    pg.click('#rc-fsbar [data-rc-tab="simple"]'); pg.wait_for_timeout(1500)
+    check('profile strip shows on Simple', pg.locator('#rc-mprof').is_visible())
+    sb = pg.locator('#rc-mprof').bounding_box()
+    lx = pg.evaluate("""()=>{const S=RouteChartUI._t.S,g=S._mp,el=document.getElementById('rc-mprof').getBoundingClientRect();const l=g.legs[1];const s=(l[0]+l[1])/2;
+      return el.left+(g.padL+(g.W-g.padL-g.padR)*s/g.total)*el.width/g.W}""")
+    a1 = S("RouteChartCore.legAlt(S.route,1)"); a0 = S("RouteChartCore.legAlt(S.route,0)"); u0 = S("S.undo.length")
+    ys = sb['y'] + sb['height'] / 2
+    touch('touchStart', lx, ys); pg.wait_for_timeout(80)
+    for k in range(1, 11): touch('touchMove', lx, ys - 4 * k); pg.wait_for_timeout(30)
+    pg.wait_for_timeout(120)
+    live = pg.inner_text('#rc-mprof') if False else pg.evaluate("()=>document.getElementById('rc-mprof').textContent")
+    check('altitude strip: live value in feet shows while sliding', 'Leg 2:' in live and 'ft' in live, live[:200])
+    if SHOTS: pg.screenshot(path=SHOTS + '/12-alt-strip-drag.png')
+    touch('touchEnd', lx, ys - 40); pg.wait_for_timeout(600)
+    a1b = S("RouteChartCore.legAlt(S.route,1)")
+    check('altitude strip: sliding up 40 px raises that leg by 1,000 ft (100 ft steps)', a1b == a1 + 1000 and a1b % 100 == 0, (a1, a1b))
+    check('altitude strip: other legs unchanged', S("RouteChartCore.legAlt(S.route,0)") == a0)
+    check('altitude strip: analysis uses the new leg altitude', S("S.analysis.legs[1].alt") == a1b)
+    check('altitude strip: one undo step per slide', S("S.undo.length") == u0 + 1)
+    pg.click('#rc-fsundo'); pg.wait_for_timeout(500)
+    check('map Undo restores the leg altitude', S("RouteChartCore.legAlt(S.route,1)") == a1)
+    pg.click('#rc-fsbar [data-rc-tab="caa"]'); pg.wait_for_timeout(900)
     pg.evaluate("()=>RouteChartUI._t.undo()")
     pg.wait_for_timeout(400)
     # ---- v12: Clear route on the full-screen map (no modal, no undo pop-up; Undo restores) ----
@@ -118,12 +192,19 @@ with sync_playwright() as p:
     boxes = pg.evaluate("""()=>{
       const box=id=>{const e=document.getElementById(id);if(!e||e.hidden||e.getClientRects().length===0)return null;return e.getBoundingClientRect();}
       const z=document.querySelector('.leaflet-control-zoom');
-      const ids={clear:box('rc-fsclear'),key:box('rc-keybtn'),close:box('rc-expand'),alt:box('rc-fsalt'),mode:box('rc-mode'),zoom:z&&z.getBoundingClientRect()};
+      const ids={clear:box('rc-fsclear'),undo:box('rc-fsundo'),key:box('rc-keybtn'),close:box('rc-expand'),alt:box('rc-fsalt'),mode:box('rc-mode'),zoom:z&&z.getBoundingClientRect()};
       const hit=(a,b)=>!!(a&&b&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top);
-      return {ids, overlapKey:hit(ids.clear,ids.key), overlapClose:hit(ids.clear,ids.close), overlapAlt:hit(ids.clear,ids.alt), overlapMode:hit(ids.clear,ids.mode), overlapZoom:hit(ids.clear,ids.zoom),
-        inView: ids.clear && ids.clear.left>=0 && ids.clear.right<=390 && ids.clear.top>=47 && ids.clear.bottom<=844};
+      const any=(a)=>['key','close','alt','mode','zoom'].some(k=>hit(a,ids[k]));
+      const mid=r=>r.top+r.height/2;
+      return {ids, overlapClear:any(ids.clear), overlapUndo:any(ids.undo)||hit(ids.clear,ids.undo),
+        clearRightOfMode: !!(ids.clear&&ids.mode&&ids.clear.left>=ids.mode.right&&ids.clear.left-ids.mode.right<=12&&Math.abs(mid(ids.clear)-mid(ids.mode))<3),
+        undoRightOfClear: !!(ids.undo&&ids.clear&&ids.undo.left>=ids.clear.right&&ids.undo.left-ids.clear.right<=12&&Math.abs(mid(ids.undo)-mid(ids.clear))<3),
+        inView: !!(ids.clear && ids.undo && ids.clear.left>=0 && ids.undo.right<=390 && ids.clear.top>=47 && ids.clear.bottom<=844)};
     }""")
-    check('Clear route does not cover the Key, Close, altitude, Tap-adds-point or zoom controls', not any([boxes['overlapKey'], boxes['overlapClose'], boxes['overlapAlt'], boxes['overlapMode'], boxes['overlapZoom']]) and boxes['inView'], boxes)
+    check('Clear sits immediately right of Tap adds point, same row', boxes['clearRightOfMode'], boxes['ids'])
+    check('Undo sits immediately right of Clear, same row', boxes['undoRightOfClear'], boxes['ids'])
+    check('Clear and Undo do not cover the Key, Close, altitude, Tap-adds-point or zoom controls', not boxes['overlapClear'] and not boxes['overlapUndo'] and boxes['inView'], boxes)
+    if SHOTS: pg.screenshot(path=SHOTS + '/11-button-row.png')
     pg.click('#rc-fsclear'); pg.wait_for_timeout(200)
     check('first tap asks to tap again and does not clear', S("S.route.wps.length") == 2 and 'Tap again' in pg.inner_text('#rc-fsclear') and S("S.clearArmed") is True)
     pg.wait_for_timeout(3200)
