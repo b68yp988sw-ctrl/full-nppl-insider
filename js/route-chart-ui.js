@@ -191,7 +191,6 @@ const RouteChartUI = (() => {
             <output id="rc-fs-alt-v" class="rc-fsalt-v">2,000 ft</output>
             <button type="button" class="rc-fsstep" data-rc-alt="500" aria-label="500 feet higher">+</button>
           </div>
-          <div class="rc-undobar" id="rc-undobar" hidden role="status"><span id="rc-undomsg">Point removed</span><button type="button" id="rc-undo2">Undo</button></div>
           <button type="button" class="rc-fab rc-mode on" id="rc-mode" aria-pressed="true" title="When on, tapping the map adds a turning point">＋ Tap adds point</button>
           <button type="button" class="rc-fab rc-keybtn" id="rc-keybtn" aria-expanded="false">Key</button>
           <div class="rc-key" id="rc-key" hidden></div>
@@ -1537,12 +1536,8 @@ const RouteChartUI = (() => {
     S.pendingArr = !!u.pendingArr;
     hideUndoBar(); changed({ altChanged: true });
   }
-  function showUndoBar(msg) {
-    const b = document.getElementById('rc-undobar'), m = document.getElementById('rc-undomsg');
-    if (!b) return; if (m) m.textContent = msg; b.hidden = false;
-    clearTimeout(S._undoT); S._undoT = setTimeout(hideUndoBar, 6000);
-  }
-  function hideUndoBar() { const b = document.getElementById('rc-undobar'); if (b) b.hidden = true; }
+  function showUndoBar() { /* the map pop-up bar was removed: use the Undo button in Your route */ }
+  function hideUndoBar() { }
   function isLooseTp(p) { return p && !p.stop && !p.icao && (p.name === 'Turning point' || p.short === 'turning point'); }
   function addWp(p) {
     const w = S.route.wps;
@@ -1602,12 +1597,10 @@ const RouteChartUI = (() => {
   function removeWp(i, viaHold) {
     if (!(i >= 0 && i < S.route.wps.length)) return;
     pushUndo();
-    const nm = S.route.wps[i].name || 'Point';
     S.route.wps.splice(i, 1);
     S.route.legAlts.splice(Math.max(0, i - 1), 1);
     if (S.map) S.map.closePopup();
     changed();
-    showUndoBar((nm === 'Turning point' ? 'Turning point' : nm) + ' removed');
   }
   function fitRoute() {
     if (!S || !S.map) return;
@@ -1649,13 +1642,12 @@ const RouteChartUI = (() => {
     document.addEventListener('click', S._docClick);
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     on('rc-undo', undo);
-    on('rc-undo2', ev => { ev.stopPropagation(); undo(); });
     on('rc-reverse', () => { pushUndo(); S.route.wps.reverse(); S.route.legAlts.reverse(); changed(); });
     on('rc-clear', () => {
       pushUndo(); S.route.wps = []; S.route.legAlts = []; S.pendingArr = false;
       const box = document.getElementById('rc-stop-search'); const q = document.getElementById('rc-q-stop');
       if (box) box.hidden = true; if (q) q.value = '';
-      changed(); if (S.undo.length) showUndoBar('Route cleared');
+      changed();
     });
     on('rc-addstop', () => {
       if (S.route.wps.length < 2 || S.pendingArr) return;
@@ -1837,6 +1829,6 @@ const RouteChartUI = (() => {
     try { if (s.map) s.map.remove(); } catch (_) {}
   }
 
-  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript } };
+  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo } };
 })();
 window.RouteChartUI = RouteChartUI;

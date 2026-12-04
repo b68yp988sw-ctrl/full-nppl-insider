@@ -98,10 +98,10 @@ with sync_playwright() as p:
     wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
     touch('touchStart', x0, y0); pg.wait_for_timeout(900); touch('touchEnd', x0, y0); pg.wait_for_timeout(600)
     check('delete: press and hold removes the point', S("S.route.wps.length") == 2, S("S.route.wps.map(w=>w.name)"))
-    check('delete: undo bar shown', pg.locator('#rc-undobar').is_visible())
+    check('delete: no Point-removed undo pop-up', not pg.locator('#rc-undobar').is_visible() and pg.locator('#rc-undobar').count() == 0)
     if SHOTS: pg.screenshot(path=SHOTS + '/09-hold-delete-undo.png')
-    pg.click('#rc-undo2'); pg.wait_for_timeout(600)
-    check('delete: undo brings it back', S("S.route.wps.length") == 3 and S("S.analysis.legs.length") == 2, S("S.route.wps.map(w=>w.name)"))
+    pg.evaluate("()=>RouteChartUI._t.undo()"); pg.wait_for_timeout(600)
+    check('delete: the Your-route Undo restores the point', S("S.route.wps.length") == 3 and S("S.analysis.legs.length") == 2, S("S.route.wps.map(w=>w.name)"))
     # tap on a point opens the remove popup
     wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
     pg.touchscreen.tap(x0, y0); pg.wait_for_timeout(600)
@@ -111,7 +111,8 @@ with sync_playwright() as p:
     # ---- plotting by tap works in full screen ----
     pg.touchscreen.tap(120, 600); pg.wait_for_timeout(600)
     check('tap adds a point in full screen', S("S.route.wps.length") == 3, S("S.route.wps.map(w=>w.name)"))
-    pg.click('#rc-undo2') if pg.locator('#rc-undobar').is_visible() else S("(S.route.wps.pop(),0)")
+    pg.evaluate("()=>RouteChartUI._t.undo()")
+    pg.wait_for_timeout(400)
     # ---- close ----
     pg.click('#rc-expand'); pg.wait_for_timeout(500)
     check('close returns to the page', S("S.expanded") is False and not pg.locator('#rc-fsbar').is_visible())
