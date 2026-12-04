@@ -82,14 +82,59 @@ test('no runway data: label says Check with airfield', () => {
 test('heliports get no runway layout', () => {
   for (const a of chart.apt) if (a[4] === 'heli' || a[4] === 'heli_mil') assert.ok(!(A.key(a) in R.ad) || R.ad[A.key(a)].s === 'aip', a[1]);
 });
-test('runway rectangle is the published width; numbers sit beyond each end', () => {
+test('runway rectangle is the published width and length', () => {
   const r = rw('EGTB', '06/24'), c = A.rect(r.ends, 23);
   assert.ok(Math.abs(A.distM(c[0], c[3]) - 23) < 0.2);
   assert.ok(Math.abs(A.distM(c[0], c[1]) - 730) < 3);
-  const d = A.desAnchors(r, 14, 13);
-  assert.equal(d[0].t, '06'); assert.equal(d[1].t, '24');
-  assert.ok(A.distM(d[0].ll, r.ends[1]) > A.distM(r.ends[0], r.ends[1]));
 });
+const geo = (r, mpp, wMin = 9) => ({ L: A.distM(r.ends[0], r.ends[1]) / mpp, W: Math.max(r.wid / mpp, wMin), s: 1 / mpp, wM: r.wid,
+  xA: r.thr ? A.distM(r.ends[0], r.thr[0]) / mpp : 0, xB: r.thr ? A.distM(r.ends[1], r.thr[1]) / mpp : 0 });
+const count = (svg, cls) => (svg.match(new RegExp('class="' + cls + '"', 'g')) || []).length;
+test('paved runway (Booker 06/24, 23 m): tarmac strip, edge lines, dashed centreline, 6 piano keys at each threshold, numbers 06 and 24', () => {
+  const r = rw('EGTB', '06/24'), svg = A.runwaySvg(r, geo(r, 4.1), 'caa');
+  assert.ok(svg.includes('#3b3e44'));                         /* tarmac */
+  assert.equal(count(svg, 'ed'), 1); assert.equal(count(svg, 'cl'), 1); assert.ok(/stroke-dasharray/.test(svg));
+  assert.equal(count(svg, 'pk'), 2);
+  const keys = svg.split('class="pk"').slice(1).map(x => (x.split('</g>')[0].match(/<rect/g) || []).length);
+  assert.deepEqual(keys, [6, 6]);
+  assert.equal(count(svg, 'da'), 0);                           /* no displaced threshold */
+  const t = [...svg.matchAll(/<text[^>]*rotate\((-?\d+)\)[^>]*>(\w+)<\/text>/g)].map(m => [m[2], m[1]]);
+  assert.deepEqual(t, [['06', '90'], ['24', '-90']]);         /* read from the approach end: tops point down the runway */
+});
+test('piano-key count follows the width (18 m = 4, 30 m = 8, 45 m = 12)', () => {
+  const mk = w => { const r = { src: 'aip', cls: 'paved', des: ['', ''], wid: w, thr: null }; const g = { L: 400, W: Math.max(w / 2, 40), s: 0.5, wM: w, xA: 0, xB: 0 }; return A.runwaySvg(r, g, 'caa').split('class="pk"')[1].split('</g>')[0].match(/<rect/g).length; };
+  assert.equal(mk(18), 4); assert.equal(mk(30), 8); assert.equal(mk(45), 12);
+});
+test('displaced thresholds (Denham 06: 36 m, 24: 89 m) get arrows; the threshold bars start at the threshold', () => {
+  const r = rw('EGLD', '06/24'), svg = A.runwaySvg(r, geo(r, 1.5), 'caa');
+  assert.equal(count(svg, 'da'), 2);
+  const g = geo(r, 1.5);
+  assert.ok(Math.abs(g.xA * 1.5 - 36) < 3 && Math.abs(g.xB * 1.5 - 89) < 4, [g.xA * 1.5, g.xB * 1.5]);
+});
+test('grass runway (Booker 06G/24G): mown-green strip, white edge and corner markers, numbers with the G stacked below, no piano keys', () => {
+  const r = rw('EGTB', '06G/24G'), svg = A.runwaySvg(r, geo(r, 4.1), 'simple');
+  assert.ok(svg.includes('#8cc152')); assert.equal(count(svg, 'em'), 1); assert.equal(count(svg, 'pk'), 0); assert.equal(count(svg, 'cl'), 0);
+  assert.ok(/>06<\/text>/.test(svg) && />24<\/text>/.test(svg) && (svg.match(/>G<\/text>/g) || []).length === 2);
+});
+test('Satellite: semi-opaque so the photograph shows through', () => {
+  const r = rw('EGTB', '06/24'), svg = A.runwaySvg(r, geo(r, 4.1, 8), 'sat');
+  assert.ok(/fill-opacity="0\.62"/.test(svg));
+});
+test('mapped (OpenStreetMap) runway: same realistic strip, but no piano keys or arrows (thresholds unknown), default 18 m width when none is mapped', () => {
+  const a = apt('EGHP'), rs = A.runways(a);
+  assert.ok(rs.every(r => r.src === 'osm' && r.wid > 0));
+  const w18 = A.runways(chart.apt.find(x => A.source(x) === 'osm' && A.runways(x).some(r => r.widAssumed))).find(r => r.widAssumed);
+  assert.equal(w18.wid, 18); assert.equal(A.DEF_WID, 18);
+  const r = rs[0], svg = A.runwaySvg(r, geo(r, 4), 'caa');
+  assert.equal(count(svg, 'pk'), 0); assert.equal(count(svg, 'da'), 0); assert.equal(count(svg, 'em'), 1);
+});
+test('a runway too short on screen drops the piano keys first, then the numbers, never overlapping', () => {
+  const r = rw('EGTB', '06/24');
+  assert.equal(count(A.runwaySvg(r, geo(r, 20), 'caa'), 'pk'), 0);                       /* about 37 px long */
+  assert.equal((A.runwaySvg(r, geo(r, 20), 'caa').match(/class="dn"/g) || []).length, 2);
+  assert.equal((A.runwaySvg(r, geo(r, 40), 'caa').match(/class="dn"/g) || []).length, 0); /* about 18 px long */
+});
+test('key swatches draw', () => { for (const c of ['paved', 'grass', 'other']) assert.ok(A.keySvg('caa', c).startsWith('<svg')); });
 test('OpenStreetMap designators go to the end they are flown from', () => {
   same(A.osmDes('03/21', [[51.2006, -1.2272], [51.1950, -1.2325]]), ['21', '03']);
   same(A.osmDes('03/21', [[51.1950, -1.2325], [51.2006, -1.2272]]), ['03', '21']);

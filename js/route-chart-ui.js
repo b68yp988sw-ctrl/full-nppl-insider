@@ -523,49 +523,28 @@ const RouteChartUI = (() => {
     return `<svg width="${2 * c}" height="${2 * c}" viewBox="0 0 ${2 * c} ${2 * c}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="${col}" stroke-width="1.1"/><path d="${ticks}" stroke="${col}" stroke-width="1.1"/>` +
       `<path d="M${nx.toFixed(1)} ${ny.toFixed(1)}l-3 6h6z" fill="${col}" transform="rotate(${dec.toFixed(1)} ${nx.toFixed(1)} ${ny.toFixed(1)})"/>${hex}</svg>`;
   }
-  /* One aerodrome's runways, to scale (our own drawing): each runway between its two ends, its real width when that is
-     wide enough to see, the runway numbers just beyond each end. Returns false when there is no reliable layout, so
-     the chart symbol is drawn instead (and the label says "Check with airfield"). */
+  /* One aerodrome's runways, drawn as real runways (our own drawing): a strip at the true width, rotated onto the map,
+     with the standard markings (see AirfieldLayout.runwaySvg). A runway is never thinner than 9 px (8 px on Satellite)
+     so it stays visible and its markings readable. Returns false when there is no reliable layout, so the chart symbol
+     is drawn instead (and the label says "Check with airfield"). */
   function drawLayout(g, a, z, tab, mk) {
     const AL = window.AirfieldLayout;
     const rs = AL ? AL.runways(a) : [];
     if (!rs.length || tab === 'script') return false;
     const mpp = AL.mPerPx(a[2], z);
-    const pane = 'rc-rw';
     const keep = (ll, w) => S.ptBoxes.push({ ll, w, h: w, ax: w / 2, ay: w / 2 });
-    const desBoxes = [];
     rs.forEach(r => {
-      const st = AL.style(tab, r.cls, r.src);
-      const wM = r.wid || 23, wPx = wM / mpp;
-      if (tab === 'sat') {
-        /* Satellite: the photograph shows the runway itself, so only an outline (or, when narrow, a thin centre line)
-           with a dark casing, never a fill that hides the picture */
-        const opt = (c, w, dash, op) => ({ pane, color: c, weight: w, fill: false, interactive: false, opacity: op, dashArray: dash, lineCap: 'butt' });
-        if (wPx >= 10) {
-          L.polygon(AL.rect(r.ends, wM), opt(st.casing, st.weight + 2.2, null, 0.7)).addTo(g);
-          L.polygon(AL.rect(r.ends, wM), opt(st.stroke, st.weight, st.dash || null, 1)).addTo(g);
-        } else {
-          L.polyline(r.ends, opt(st.casing, 4, null, 0.7)).addTo(g);
-          L.polyline(r.ends, opt(st.stroke, 2, st.dash || null, 1)).addTo(g);
-        }
-      } else {
-        /* to scale; never thinner than 7 px so a narrow runway still reads when you are less zoomed in */
-        const wDraw = Math.max(wM, 7 * mpp);
-        L.polygon(AL.rect(r.ends, wDraw), { pane, color: st.casing, weight: st.weight + 2, fill: false, interactive: false, opacity: 0.9 }).addTo(g);
-        L.polygon(AL.rect(r.ends, wDraw), { pane, color: st.stroke, weight: st.weight, fillColor: st.fill, fillOpacity: st.fillOpacity, dashArray: st.dash || null, interactive: false }).addTo(g);
-      }
-      /* runway numbers beyond each end, upright for reading; left out when the runway is too short on screen to
-         carry them or when they would sit on another runway's numbers (parallel runways when less zoomed in) */
-      const p0 = S.map.project(r.ends[0], z), p1 = S.map.project(r.ends[1], z), n = Math.max(1, Math.ceil(p0.distanceTo(p1) / 14));
-      if (p0.distanceTo(p1) >= 44) AL.desAnchors(r, z, 13).forEach(d => {
-        if (!d.t) return;
-        const c = S.map.project(d.ll, z), w = 4 + 6.5 * d.t.length, bx = { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - 6, y1: c.y + 6 };
-        if (desBoxes.some(o => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0)) return;
-        desBoxes.push(bx);
-        mk(d.ll, `<span class="rc-rwdes rc-rwdes-${tab === 'sat' ? 'sat' : tab === 'caa' ? 'caa' : 'sky'}">${esc(d.t)}</span>`, 30, 16, 15, 8, true);
-      });
+      const p0 = S.map.project(r.ends[0], z), p1 = S.map.project(r.ends[1], z);
+      const len = p0.distanceTo(p1), wReal = r.wid / mpp, W = Math.max(wReal, tab === 'sat' ? 8 : 9);
+      const th = Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI;
+      const mid = S.map.unproject(p0.add(p1).divideBy(2), z);
+      const geo = { L: len, W, s: 1 / mpp, wM: r.wid,
+        xA: r.thr ? AL.distM(r.ends[0], r.thr[0]) / mpp : 0, xB: r.thr ? AL.distM(r.ends[1], r.thr[1]) / mpp : 0 };
+      const html = `<div class="rc-rwy" style="width:${len.toFixed(1)}px;height:${W.toFixed(1)}px;margin-left:${(-len / 2).toFixed(1)}px;margin-top:${(-W / 2).toFixed(1)}px;transform:rotate(${th.toFixed(2)}deg)">${AL.runwaySvg(r, geo, tab)}</div>`;
+      L.marker(mid, { pane: 'rc-rw', icon: L.divIcon({ className: 'rc-rwy-wrap', html, iconSize: [0, 0] }), interactive: false, keyboard: false }).addTo(g);
       /* keep labels off the runway */
-      for (let k = 0; k <= n; k++) { const q = S.map.unproject(p0.add(p1.subtract(p0).multiplyBy(k / n)), z); keep([q.lat, q.lng], Math.max(14, Math.min(40, wPx + 6))); }
+      const n = Math.max(1, Math.ceil(len / 14));
+      for (let k = 0; k <= n; k++) { const q = S.map.unproject(p0.add(p1.subtract(p0).multiplyBy(k / n)), z); keep([q.lat, q.lng], Math.max(16, Math.min(40, W + 8))); }
     });
     return true;
   }
@@ -1312,15 +1291,11 @@ const RouteChartUI = (() => {
     const ex = (k, c) => styleFor({ k, c }, t);
     /* runway layouts, shown when zoomed in */
     const AL = window.AirfieldLayout;
-    const rwSw = (cls, src, lab) => {
-      const st = AL.style(t, cls, src);
-      return `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">${t === 'sat' ? '<rect x="0" y="0" width="34" height="16" fill="#4b5b3a"/><rect x="3" y="4.5" width="28" height="7" fill="none" stroke="#000" stroke-width="4"/>' : ''}<rect x="3" y="4.5" width="28" height="7" fill="${st.fill}" fill-opacity="${st.fillOpacity}" stroke="${st.stroke}" stroke-width="${st.weight}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ''}/></svg><span>${lab}</span></li>`;
-    };
-    const rwKey = AL ? `${rwSw('paved', 'aip', 'Runway, paved (asphalt or concrete), to scale when you zoom in, with its runway numbers at each end')}
-      ${rwSw('grass', 'aip', 'Runway, grass')}
+    const rwSw = (cls, src, lab) => `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">${t === 'sat' ? '<rect x="0" y="0" width="34" height="16" fill="#4b5b3a"/>' : ''}<g transform="translate(0 2)">${AL.keySvg(t === 'caa' ? 'caa' : t, cls, src).replace(/width="34" height="12"/, 'width="34" height="12"')}</g></svg><span>${lab}</span></li>`;
+    const rwKey = AL ? `${rwSw('paved', 'aip', 'Runway, paved (asphalt or concrete): dark strip at its true width, dashed white centreline, white threshold bars, runway numbers painted at each end, arrows where the threshold is displaced')}
+      ${rwSw('grass', 'aip', 'Runway, grass: green strip with white edge and corner markers and the runway numbers')}
       ${rwSw('other', 'aip', 'Runway, other surface (for example gravel, sand, or asphalt and grass)')}
-      ${rwSw('grass', 'osm', 'Dashed: runway layout from OpenStreetMap, not official. <b>Check with airfield</b>')}
-      <li class="rc-key-n"><span>Zoomed in, each aerodrome is drawn with its runways. Solid outlines: runway ends, length, width and surface from the UK Aeronautical Information Publication (AIP) AD 2.12 / 2.13, AIRAC 2612. Aerodromes with no reliable runway data keep the chart symbol and say <b>Check with airfield</b>.</span></li>` : '';
+      <li class="rc-key-n"><span>Zoom in to see each aerodrome with its runways. Runway ends, length, width and surface come from the UK Aeronautical Information Publication (AIP) AD 2.12 / 2.13, AIRAC 2612. A runway is never drawn thinner than 9 pixels, so on a wide view it looks wider than it is. Aerodromes that are not in the AIP show the runway mapped in OpenStreetMap, labelled <b>not official: Check with airfield</b>, with no length. Aerodromes with no reliable runway data keep the chart symbol and say <b>Check with airfield</b>.</span></li>` : '';
     if (window.Chart500 && t !== 'sat') {
       const sw2 = (k, c, lab) => {
         const st = Chart500.aspStyle({ k, c, n: '' }, t === 'caa' ? 'chart' : 'sky');

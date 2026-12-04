@@ -3936,10 +3936,9 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .sat-apl b { font-weight: 800; font-size: 13.5px; }
 .rc-apchk { font-style: normal; font-weight: 800; color: #b45309; }
 .sat-apl .rc-apchk { color: #fde68a; }
-.rc-rwdes { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; font: 800 11.5px/1 'RC Cond', 'Roboto Condensed', 'Arial Narrow', sans-serif; letter-spacing: .2px; }
-.rc-rwdes-caa { color: #34338a; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
-.rc-rwdes-sky { color: #1f2937; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
-.rc-rwdes-sat { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; }
+.rc-rwy-wrap { background: none; border: 0; }
+.rc-rwy { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 50% 50%; }
+.rc-rwy svg { display: block; }
 .rc-lab.rc-lab-sky { color: #2f6b12; font-weight: 700; }
 /* tap card */
 .rc-apop .leaflet-popup-content { margin: 10px 12px; }
