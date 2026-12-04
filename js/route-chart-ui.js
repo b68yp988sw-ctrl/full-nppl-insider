@@ -18,7 +18,8 @@ const RouteChartUI = (() => {
     { id: 'caa', t: '1:500,000 chart' },
     { id: 'sat', t: 'Satellite' },
     { id: 'simple', t: 'Simple' },
-    { id: 'sim', t: 'Radio sim' }
+    { id: 'sim', t: 'Radio sim' },
+    { id: 'script', t: 'Radio script' }
   ];
   const C = () => window.RouteChartCore;
   let S = null;
@@ -126,7 +127,8 @@ const RouteChartUI = (() => {
       caa: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/>',
       sat: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5S9.4 5.9 12 3.5z"/>',
       simple: '<path d="M4 19 10 7l4 7 2-3 4 8z"/>',
-      sim: '<path d="M21 15.5v-2l-7.5-4.7V3.8a1.5 1.5 0 0 0-3 0v5L3 13.5v2l7.5-2.4v5.1l-2 1.5V21l3.5-1 3.5 1v-1.3l-2-1.5v-5.1z"/>'
+      sim: '<path d="M21 15.5v-2l-7.5-4.7V3.8a1.5 1.5 0 0 0-3 0v5L3 13.5v2l7.5-2.4v5.1l-2 1.5V21l3.5-1 3.5 1v-1.3l-2-1.5v-5.1z"/>',
+      script: '<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 10h6.5M9 13.5h6.5M9 17h4"/>'
     };
     return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" class="rc-tab-ic">${P[id]}</svg>`;
   }
@@ -173,11 +175,12 @@ const RouteChartUI = (() => {
               <button type="button" class="rc-chip on" data-rc-speed="60">×60</button>
               <button type="button" class="rc-chip" data-rc-speed="180">×180</button>
             </div>
-            <button type="button" class="rc-chip rc-speak" id="rc-speak" aria-pressed="false" title="Read the simulated radio calls aloud (device voice)">🔈 Speak calls</button>
+            <button type="button" class="rc-chip rc-speak on" id="rc-speak" aria-pressed="true" title="The simulated radio calls are spoken aloud (device voice). Tap to mute.">🔊 Sound on</button>
           </div>
           <p class="rc-simstat" id="rc-simstat"></p>
           <section class="rc-radio" id="rc-radio" aria-live="polite"></section>
         </div>
+        <section class="rc-script" id="rc-script" hidden aria-label="Radio script: every call on your route"></section>
       </div>
       <section class="rc-card rc-plan" aria-label="Your route">
         <h3 class="rc-h">Your route</h3>
@@ -296,6 +299,11 @@ const RouteChartUI = (() => {
     if (m) { ['caa', 'sat', 'simple', 'sim'].forEach(t => m.classList.toggle('rc-t-' + t, t === id)); }
     const sim = document.getElementById('rc-sim');
     if (sim) sim.hidden = id !== 'sim';
+    /* Radio script tab: the full written transcript instead of the map */
+    const scr = document.getElementById('rc-script'), mw = document.getElementById('rc-mapwrap');
+    if (scr) scr.hidden = id !== 'script';
+    if (mw) mw.hidden = id === 'script';
+    if (id === 'script') { if (S.expanded) setExpanded(false); renderScript(); }
     const stg = document.getElementById('rc-stage'); if (stg) { stg.classList.toggle('rc-sim-on', id === 'sim'); ['caa', 'sat', 'simple', 'sim'].forEach(t => stg.classList.toggle('rc-tab-' + t, t === id)); }
     const toastEl = document.getElementById('rc-toast'); if (toastEl) toastEl.hidden = true;
     if (id !== 'sim') simPause();
@@ -669,7 +677,8 @@ const RouteChartUI = (() => {
     S.analysis = ok ? C().analyse(route, S.data.asp, { svcFor }) : null;
     S.notams = (ok && S.notamData) ? C().notamsAlong(route, S.notamData.notams || [], { bufferNm: 5, geomFn: notamGeom }) : null;
     S.calls = ok ? C().radioSequence(route, S.analysis, {
-      callsign: callsign(), type: 'C42', groundspeedKt: GS_KT,
+      callsign: callsign(), type: 'C42', groundspeedKt: GS_KT, lars: S.data.lars || [],
+      places: (S.data.vrp || []).map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
       depUnit: C().airfieldUnit(route.wps[0], detail(), S.data.asp, S.data.ad),
       arrUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad, 'join'),
       arrCircuitUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad)
@@ -681,6 +690,7 @@ const RouteChartUI = (() => {
     analyseNow();
     renderPlan();
     renderAnalysis();
+    if (S.tab === 'script') renderScript();
     if (S.map) {
       if (S.tab === 'simple' || S.tab === 'sim' || (opts && opts.altChanged)) drawAirspace();
       drawRoute();
@@ -1176,20 +1186,60 @@ const RouteChartUI = (() => {
     const idx = cur ? cur.i : -1;
     if (force || idx !== S.sim.lastCall) {
       S.sim.lastCall = idx;
-      if (radio) radio.innerHTML = callCard(cur, S.calls);
+      if (radio) radio.innerHTML = simPanel(cur);
       const tEl = document.getElementById('rc-toast');
       if (cur && cur.warn) toast(cur);
       else if (cur && !force && S.sim.playing) radioToast(cur);
       else if (tEl && !force) tEl.hidden = true;
       if (cur && !force && S.sim.playing && S.sim.speak) speakCall(cur);
-      const tl = radio && radio.querySelector('.rc-tl'), act = tl && tl.querySelector('.on');
-      if (act) tl.scrollTop = Math.max(0, act.offsetTop - tl.offsetTop - 30);
       S.sim.finalShown = null;
     }
     /* on final: the banner moves on to the final call and its reply */
     if (cur && cur.kind === 'circuit' && !force && S.sim.playing && S.analysis && S.sim.s >= S.analysis.total - 0.6 && S.sim.finalShown !== idx) { S.sim.finalShown = idx; radioToast(cur); }
   }
   const UTN = { ATC: 'an air traffic control unit (Approach, Radar or Zone)', TWR: 'an air traffic control Tower', AFIS: 'an aerodrome flight information service (AFIS, callsign "Information")', AG: 'an air/ground radio station (callsign "Radio")' };
+  /* Radio sim tab: audio first. Under the map only the call sign and where you are in the script; the words are
+     spoken, with a one-line banner over the map. The full transcript is on the Radio script tab. */
+  function simPanel(c) {
+    const head = `<div class="rc-cs-row"><label for="rc-cs">Your call sign</label><input id="rc-cs" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"><span class="rc-train">Training aid · C42</span></div>`;
+    const now = !c ? 'Press Play: the calls are spoken as the plane reaches each point.' : c.warn ? '⚠ ' + c.title : '📻 ' + (c.unit || '') + (c.f ? ' ' + c.f : '') + ' · ' + c.title;
+    return head + `<p class="rc-simnow">${esc(now)}</p><p class="rc-simhint">Full written script, grouped by unit: <button type="button" class="rc-linkbtn" data-rc-gotab="script">Radio script tab</button></p>`;
+  }
+  function phaseLabel(c) { return ({ call: 'Initial call', clear: 'Clearance', enter: 'Entering', leave: 'Leaving / handover' })[c.phase] || c.title; }
+  function renderScript() {
+    const el = document.getElementById('rc-script');
+    if (!el || !S) return;
+    const calls = S.calls || [];
+    if (!calls.length) { el.innerHTML = '<p class="rc-sub">Plot a route with a start and a finish to see every radio call on it.</p>'; return; }
+    /* group consecutive calls to the same unit (warnings sit between groups) */
+    const groups = [];
+    calls.forEach(c => {
+      if (c.warn) { groups.push({ warn: c }); return; }
+      const g = groups[groups.length - 1];
+      if (g && !g.warn && g.unit === c.unit) g.calls.push(c);
+      else groups.push({ unit: c.unit, f: c.f, why: c.why, src: c.src, ut: c.ut, calls: [c] });
+    });
+    const who = e => e[0] === 'me' ? 'You' : e[0] === 'rb' ? 'You (read-back)' : null;
+    const A = S.analysis, tot = A ? A.total : 0;
+    el.innerHTML = `<div class="rc-scr-h"><h3 class="rc-h">Radio script</h3>
+      <div class="rc-cs-row"><label for="rc-cs2">Your call sign</label><input id="rc-cs2" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"></div>
+      <p class="rc-sub">Every call on your route in order, ${tot.toFixed(1)} nautical miles (NM). Words in [brackets] are values you are given on the day (squawk code, pressure setting, runway). Phraseology: CAP 413 and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026). Units and frequencies: UK AIP AD 2.18 / ENR 2.2 (AIRAC 2612). Training aid only.</p></div>` +
+      groups.map(g => {
+        if (g.warn) return `<div class="rc-scr-warn${g.warn.danger ? ' danger' : ''}"><b>⚠ NM ${g.warn.s.toFixed(1)} · ${esc(g.warn.title)}</b><span>${esc(g.warn.note || '')}</span></div>`;
+        const s0 = g.calls[0].s, s1 = g.calls[g.calls.length - 1].s;
+        return `<section class="rc-scr-g"><header class="rc-scr-u"><b>${esc(g.unit || '')}</b>${g.f ? `<span class="rc-freq">${esc(g.f)} MHz</span>` : '<span class="rc-scr-nof">frequency: check AIP</span>'}<small>NM ${s0.toFixed(1)}${s1 > s0 + 0.05 ? '–' + s1.toFixed(1) : ''}</small></header>
+          ${g.why ? `<p class="rc-scr-src">${esc(g.src === 'openAIP' ? 'openAIP: confirm in the UK AIP' : g.why)}</p>` : ''}
+          ${g.calls.map(c => `<div class="rc-scr-c"><p class="rc-scr-t"><button type="button" class="rc-linkbtn" data-rc-fly="${c.s.toFixed(2)}" title="Fly from here in the Radio sim">NM ${c.s.toFixed(1)}</button> ${esc(c.phase ? phaseLabel(c) : c.title)}${c.phase ? ` <small>${esc(c.title)}</small>` : ''}</p>
+            ${(c.x || []).map(e => `<p class="rc-scr-l rc-scr-${e[0]}"><span>${esc(who(e) || (g.unit || 'ATC'))}</span>${esc(e[1])}</p>`).join('')}
+            ${c.note ? `<p class="rc-scr-n">${esc(c.note)}</p>` : ''}</div>`).join('')}
+        </section>`;
+      }).join('');    const cs2 = document.getElementById('rc-cs2');
+    if (cs2) cs2.addEventListener('change', () => {
+      const v = String(cs2.value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 8) || 'G-XXXX';
+      try { localStorage.setItem(CS_KEY, v); } catch (_) {}
+      analyseNow(); renderScript();
+    });
+  }
   function callCard(c, calls) {
     const tl = `<ol class="rc-tl" aria-label="All calls on this route">${calls.map(x => `<li class="${c && x.i === c.i ? 'on' : ''}${x.warn ? ' warn' : ''}"><button type="button" data-rc-seek="${x.s.toFixed(2)}"><span>NM ${x.s.toFixed(0)}</span>${x.warn ? '⚠ ' : ''}${esc(x.title)}${x.unit && !x.warn ? ' · ' + esc(x.unit) : ''}</button></li>`).join('')}</ol>`;
     const head = `<div class="rc-cs-row"><label for="rc-cs">Your call sign</label><input id="rc-cs" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"><span class="rc-train">Training aid · C42</span></div>`;
@@ -1232,15 +1282,40 @@ const RouteChartUI = (() => {
     toastT = setTimeout(() => { el.hidden = true; }, 9000);
   }
   /* optional: read the exchange aloud with the device's own voice (Web Speech API); the controller in a lower voice */
+  /* spoken numbers the radio way: 125.625 -> "one two five decimal six two five", 7000 -> "seven thousand" */
+  function radioWords(t) {
+    const D = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'];
+    return String(t || '').replace(/[\[\]]/g, '')
+      .replace(/\b(\d{3})\.(\d{2,3})\b/g, (m, a, b) => a.split('').map(d => D[d]).join(' ') + ' decimal ' + b.split('').map(d => D[d]).join(' '))
+      .replace(/\bsquawk 7000\b/gi, 'squawk seven thousand').replace(/\bheading (\d{3})\b/g, (m, a) => 'heading ' + a.split('').map(d => D[d]).join(' '))
+      .replace(/\bG-XXXX\b/g, 'Golf X-ray X-ray X-ray X-ray').replace(/\bG-([A-Z])([A-Z])([A-Z])([A-Z])\b/g, (m, ...l) => 'Golf ' + l.slice(0, 4).map(x => NATO[x] || x).join(' '))
+      .replace(/\bQNH\b/g, 'Q N H').replace(/\bQFE\b/g, 'Q F E').replace(/\bATZ\b/g, 'A T Z').replace(/\bRMZ\b/g, 'R M Z').replace(/\bVFR\b/g, 'V F R').replace(/\bC42\b/g, 'C forty-two');
+  }
+  const NATO = { A: 'Alpha', B: 'Bravo', C: 'Charlie', D: 'Delta', E: 'Echo', F: 'Foxtrot', G: 'Golf', H: 'Hotel', I: 'India', J: 'Juliett', K: 'Kilo', L: 'Lima', M: 'Mike', N: 'November', O: 'Oscar', P: 'Papa', Q: 'Quebec', R: 'Romeo', S: 'Sierra', T: 'Tango', U: 'Uniform', V: 'Victor', W: 'Whiskey', X: 'X-ray', Y: 'Yankee', Z: 'Zulu' };
+  function bannerLine(c, e) {
+    const el = document.getElementById('rc-toast');
+    if (!el) return;
+    el.className = 'rc-toast rc-toast-radio rc-toast-min';
+    el.innerHTML = `<span class="rc-toast-h">📻 ${esc(c.unit || '')}${c.f ? ' ' + esc(c.f) : ''}</span><span class="rc-toast-t"><b>${e[0] === 'atc' ? esc((c.unit || 'ATC').split(' ')[0]) : 'You'}:</b> ${esc(e[1])}</span>`;
+    el.hidden = false;
+    clearTimeout(toastT);
+  }
   function speakCall(c) {
     const sp = window.speechSynthesis;
     if (!sp || typeof SpeechSynthesisUtterance === 'undefined') return;
     try {
       sp.cancel();
-      const clean = t => String(t || '').replace(/[\[\]]/g, '').replace(/(\d)\.(\d)/g, '$1 decimal $2');
-      const say = (t, atc) => { const u = new SpeechSynthesisUtterance(clean(t)); u.lang = 'en-GB'; u.rate = atc ? 1.08 : 1.0; u.pitch = atc ? 0.75 : 1.05; sp.speak(u); };
-      if (c.warn) { say('Warning. ' + c.title + '.', true); return; }
-      if (c.x) { c.x.forEach(e => say(e[1], e[0] === 'atc')); return; }
+      const clean = radioWords;
+      const say = (t, atc, onstart) => { const u = new SpeechSynthesisUtterance(clean(t)); u.lang = 'en-GB'; u.rate = atc ? 1.08 : 1.0; u.pitch = atc ? 0.75 : 1.05; if (onstart) u.onstart = onstart; sp.speak(u); return u; };
+      if (c.warn) { say('Caution. ' + c.title + '.', true); return; }
+      if (c.x) {
+        /* audio first: the plane waits while the exchange is spoken, and the banner shows the line being said */
+        S.sim.hold = Date.now() + 90000;
+        let last = null;
+        c.x.forEach(e => { last = say(e[1], e[0] === 'atc', () => bannerLine(c, e)); });
+        if (last) last.onend = last.onerror = () => { if (S) { S.sim.hold = 0; setTimeout(() => { const el = document.getElementById('rc-toast'); if (el && S && !S.sim.hold) el.hidden = true; }, 2500); } };
+        return;
+      }
       (c.pilot || []).forEach(t => say(t, false)); (c.reply || []).forEach(t => say(t, true));
       (c.pilot2 || []).forEach(t => say(t, false)); (c.reply2 || []).forEach(t => say(t, true)); (c.readback || []).forEach(t => say(t, false));
     } catch (_) {}
@@ -1249,6 +1324,7 @@ const RouteChartUI = (() => {
     if (!S || !S.sim.playing) return;
     if (S.sim.t0 == null) S.sim.t0 = ts;
     const dt = Math.min(0.25, (ts - S.sim.t0) / 1000); S.sim.t0 = ts;
+    if (S.sim.hold && Date.now() < S.sim.hold && S.sim.speak) { S.sim.raf = requestAnimationFrame(simLoop); return; } /* still speaking */
     const lgNow = (S.analysis && S.analysis.legs || []).find(l => S.sim.s < l.end) || null;
     const gsNow = lgNow && lgNow.gs > 0 ? lgNow.gs : GS_KT;
     S.sim.s = Math.min(S.sim.total, S.sim.s + dt * gsNow / 3600 * S.sim.speed);
@@ -1259,7 +1335,9 @@ const RouteChartUI = (() => {
   function simPlay() {
     if (!S || !S.analysis) return;
     if (S.sim.s >= S.sim.total - 1e-6) { S.sim.s = 0; S.sim.lastCall = -2; }
-    S.sim.playing = true; S.sim.t0 = null; S.sim.follow = true;
+    S.sim.playing = true; S.sim.t0 = null; S.sim.follow = true; S.sim.hold = 0;
+    /* iOS only allows speech that starts from a tap: speak a silent utterance inside this tap */
+    try { if (S.sim.speak && window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } } catch (_) {}
     const b = document.getElementById('rc-play'); if (b) { b.textContent = '❚❚ Pause'; b.setAttribute('aria-label', 'Pause'); }
     const fb = document.getElementById('rc-simfab'); if (fb) { fb.textContent = '❚❚'; fb.classList.add('playing'); fb.setAttribute('aria-label', 'Pause the simulated flight'); }
     S.sim.raf = requestAnimationFrame(simLoop);
@@ -1271,6 +1349,7 @@ const RouteChartUI = (() => {
     const b = document.getElementById('rc-play'); if (b) { b.textContent = '▶ Play'; b.setAttribute('aria-label', 'Play'); }
     const fb = document.getElementById('rc-simfab'); if (fb) { fb.textContent = '▶ Play flight'; fb.classList.remove('playing'); fb.setAttribute('aria-label', 'Play the simulated flight'); }
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+    S.sim.hold = 0;
   }
   function simSeek(s) { if (!S) return; S.sim.s = Math.max(0, Math.min(S.sim.total || 0, s)); simUpdate(false); }
 
@@ -1368,6 +1447,10 @@ const RouteChartUI = (() => {
         changed({ altChanged: true });
         return;
       }
+      const gt = ev.target.closest('[data-rc-gotab]');
+      if (gt) { setTab(gt.getAttribute('data-rc-gotab')); return; }
+      const fl = ev.target.closest('[data-rc-fly]');
+      if (fl) { const v = Number(fl.getAttribute('data-rc-fly')); setTab('sim'); simPause(); simSeek(v + 0.01); return; }
       const sk = ev.target.closest('[data-rc-seek]');
       if (sk) { simPause(); simSeek(Number(sk.getAttribute('data-rc-seek')) + 0.01); }
     });
@@ -1416,7 +1499,7 @@ const RouteChartUI = (() => {
     on('rc-simfab', ev => { ev.stopPropagation(); S.sim.playing ? simPause() : simPlay(); });
     on('rc-speak', () => {
       S.sim.speak = !S.sim.speak;
-      const b = document.getElementById('rc-speak'); if (b) { b.classList.toggle('on', S.sim.speak); b.setAttribute('aria-pressed', S.sim.speak ? 'true' : 'false'); b.textContent = S.sim.speak ? '🔊 Speaking calls' : '🔈 Speak calls'; }
+      const b = document.getElementById('rc-speak'); if (b) { b.classList.toggle('on', S.sim.speak); b.setAttribute('aria-pressed', S.sim.speak ? 'true' : 'false'); b.textContent = S.sim.speak ? '🔊 Sound on' : '🔇 Sound off'; }
       if (!S.sim.speak) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {} }
     });
     const sc = document.getElementById('rc-scrub');
@@ -1443,7 +1526,7 @@ const RouteChartUI = (() => {
     const root = document.getElementById('rc');
     if (!root) return;
     S = { tab: 'caa', route: readRoute(), undo: [], dragging: false, addMode: true, expanded: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
-      sim: { s: 0, total: 0, speed: 60, playing: false, lastCall: -2 } };
+      sim: { s: 0, total: 0, speed: 60, playing: false, lastCall: -2, speak: true, hold: 0 } };
     const mine = S;
     bind();
     renderPlan();
@@ -1538,6 +1621,6 @@ const RouteChartUI = (() => {
     try { if (s.map) s.map.remove(); } catch (_) {}
   }
 
-  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded } };
+  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript } };
 })();
 window.RouteChartUI = RouteChartUI;

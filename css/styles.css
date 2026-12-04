@@ -3642,7 +3642,7 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc { padding-bottom: 28px; }
 .rc-safety { margin: 2px 0 8px; padding: 8px 11px; border-radius: 12px; background: #2a1606; border: 1.5px solid #f59e0b; color: #fde68a; font-size: 13.5px; line-height: 1.4; }
 .rc-safety b { color: #fff; }
-.rc-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.rc-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 8px; }
 .rc-tab { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 12px; border: 1.5px solid rgba(96,165,250,.3); background: #0f1424; color: #cbd5e1; font: 700 12.5px/1.1 var(--font); cursor: pointer; padding: 6px 2px; }
 .rc-tab-ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .rc-tab.on { background: linear-gradient(180deg, #1d4ed8, #1e3a8a); border-color: #93c5fd; color: #fff; box-shadow: 0 2px 12px rgba(59,130,246,.35); }
@@ -3952,3 +3952,30 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 
 /* v3: no route-editing handles over the plane in the radio simulator */
 .rc-stage.rc-sim-on .rc-mid { display: none; }
+
+/* v4: Radio sim is audio first (one-line banner), the full transcript is on the Radio script tab */
+.rc-tabs .rc-tab { font-size: 11.5px; }
+.rc-simnow { margin: 6px 2px 2px; font: 700 14px/1.35 var(--font); color: #e2e8f0; }
+.rc-simhint { margin: 2px 2px 6px; font: 500 13px/1.35 var(--font); color: #94a3b8; }
+.rc-linkbtn { background: none; border: 0; padding: 0; color: #93c5fd; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.rc-toast.rc-toast-min .rc-toast-t { -webkit-line-clamp: 3; }
+.rc-script { background: #0b1020; border: 1px solid rgba(96,165,250,.25); border-radius: 14px; padding: 12px; }
+.rc-scr-h .rc-sub { margin: 4px 0 8px; }
+.rc-scr-g { margin: 10px 0; border-radius: 12px; background: #111a33; border: 1px solid rgba(147,197,253,.22); overflow: hidden; }
+.rc-scr-u { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 9px 11px; background: linear-gradient(180deg, #1e3a8a, #172554); color: #fff; }
+.rc-scr-u b { font: 800 16px/1.2 var(--font); }
+.rc-scr-u small { margin-left: auto; color: #bfdbfe; font: 700 12px/1 var(--font); }
+.rc-scr-nof { color: #fde68a; font: 700 12px/1 var(--font); }
+.rc-scr-src { margin: 0; padding: 5px 11px; font: 500 11.5px/1.35 var(--font); color: #94a3b8; border-bottom: 1px solid rgba(147,197,253,.12); }
+.rc-scr-c { padding: 8px 11px; border-top: 1px solid rgba(147,197,253,.12); }
+.rc-scr-t { margin: 0 0 5px; font: 800 13.5px/1.3 var(--font); color: #e2e8f0; }
+.rc-scr-t small { color: #94a3b8; font-weight: 600; }
+.rc-scr-l { margin: 3px 0; padding: 6px 9px; border-radius: 9px; font: 500 14px/1.4 var(--font); color: #f1f5f9; background: #1e293b; }
+.rc-scr-l span { display: block; font: 800 11px/1.2 var(--font); text-transform: uppercase; letter-spacing: .04em; color: #93c5fd; margin-bottom: 1px; }
+.rc-scr-l.rc-scr-me { background: #14532d; } .rc-scr-l.rc-scr-me span { color: #86efac; }
+.rc-scr-l.rc-scr-rb { background: #1f3a2a; } .rc-scr-l.rc-scr-rb span { color: #a7f3d0; }
+.rc-scr-l.rc-scr-atc { background: #1e293b; margin-left: 14px; }
+.rc-scr-n { margin: 5px 0 0; font: 500 12.5px/1.4 var(--font); color: #cbd5e1; }
+.rc-scr-warn { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #3b2a06; border: 1px solid #b45309; color: #fde68a; font: 500 12.5px/1.4 var(--font); }
+.rc-scr-warn b { display: block; color: #fcd34d; }
+.rc-scr-warn.danger { background: #3f0d12; border-color: #dc2626; color: #fecaca; }
