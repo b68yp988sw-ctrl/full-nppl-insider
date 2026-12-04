@@ -237,23 +237,46 @@ const Chart500 = (() => {
     if (D) mefPos.set(key, best);
     return best;
   }
-  function drawMEF(ctx, ox, oy, s, size, z) {
+  function mefSize(r, s) { /* digit height in pixels at this world scale: about 0.06 degree of latitude, as on the paper chart */
+    return Math.max(17, Math.min(72, 0.06 * (wy(r[0]) - wy(r[0] + 1)) * s));
+  }
+  function mefKeepouts(z) { /* screen-space keep-out boxes so airspace labels are not placed on the figures */
+    const M = typeof window !== 'undefined' && window.CHART_MEF;
+    if (!M || z < 7) return [];
+    const sc = 2 ** z;
+    return M.q.map(r => {
+      const [la, lo] = r.length > 12 ? [r[11], r[12]] : mefSpot(r);
+      const H = mefSize(r, sc);
+      return { la, lo, w: H * 2.3, h: H * 1.75, ax: H * 1.15, ay: H * 0.88 };
+    });
+  }
+  function drawMEF(ctx, ox, oy, s, size, z, halo) {
     const M = typeof window !== 'undefined' && window.CHART_MEF;
     if (!M || z < 7) return;
     M.q.forEach(r => {
       const [la, lo] = r.length > 12 ? [r[11], r[12]] : mefSpot(r), x = wx(lo) * s - ox, y = wy(la) * s - oy;
       if (x < -160 || x > size + 160 || y < -120 || y > size + 120) return;
-      const pxDeg = (wy(r[0]) - wy(r[0] + 1)) * s;
-      const H = Math.max(17, Math.min(72, 0.06 * pxDeg)); /* digit height: about 0.06 degree of latitude, as on the paper chart */
+      const H = mefSize(r, s);
       const [th, hu] = mefDigits(r[2]);
-      ctx.fillStyle = MEF_COL; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-      ctx.font = `600 ${Math.round(H * 1.36)}px ${MEF_FONT}`;
+      ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+      const f1 = '600 ' + Math.round(H * 1.36) + 'px ' + MEF_FONT;
+      ctx.font = f1;
       const t1 = String(th), w1 = ctx.measureText(t1).width;
       const fs2 = Math.round(H * 0.95);
-      const w2 = (ctx.font = `600 ${fs2}px ${MEF_FONT}`, ctx.measureText(String(hu)).width);
-      const x0 = x - (w1 + w2 + H * 0.08) / 2, yb = y + H / 2;
-      ctx.font = `600 ${Math.round(H * 1.36)}px ${MEF_FONT}`; ctx.fillText(t1, x0, yb);
-      ctx.font = `600 ${fs2}px ${MEF_FONT}`; ctx.fillText(String(hu), x0 + w1 + H * 0.08, yb - H * 0.32);
+      const f2 = '600 ' + fs2 + 'px ' + MEF_FONT;
+      const w2 = (ctx.font = f2, ctx.measureText(String(hu)).width);
+      const x0 = x - (w1 + w2 + H * 0.08) / 2, yb = y + H / 2, x2 = x0 + w1 + H * 0.08, y2 = yb - H * 0.32;
+      /* Satellite: a light halo so the same blue-grey figures stay readable on dark woodland and pale fields */
+      if (halo) {
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+        ctx.lineWidth = Math.max(3.5, H * 0.22);
+        ctx.font = f1; ctx.strokeText(t1, x0, yb);
+        ctx.font = f2; ctx.strokeText(String(hu), x2, y2);
+      }
+      ctx.fillStyle = MEF_COL;
+      ctx.font = f1; ctx.fillText(t1, x0, yb);
+      ctx.font = f2; ctx.fillText(String(hu), x2, y2);
     });
   }
   /* obstacles shown at each zoom: the highest in each screen cell (world-pixel grid, so neighbouring tiles agree);
@@ -278,31 +301,45 @@ const Chart500 = (() => {
     return out;
   }
   const OBS_COL = '#2f3587';
-  function obstacleGlyph(ctx, x, y, o, k) {
+  function obstacleGlyph(ctx, x, y, o, k, halo) {
     const hi = o.agl >= 1000, H = (hi ? 17 : 12) * k, W = (hi ? 4.6 : 3.6) * k;
-    ctx.strokeStyle = OBS_COL; ctx.fillStyle = OBS_COL; ctx.lineWidth = (hi ? 1.9 : 1.4) * k; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
-    const one = dx => { ctx.beginPath(); ctx.moveTo(x + dx - W, y); ctx.lineTo(x + dx, y - H); ctx.lineTo(x + dx + W, y); ctx.stroke();
-      ctx.beginPath(); ctx.arc(x + dx, y - 2.2 * k, 1.3 * k, 0, 7); ctx.fill(); };
-    if (o.multi) { one(-3.2 * k); one(3.2 * k); } else one(0);
-    if (o.lit) { /* lighted: short rays above the top */
-      ctx.lineWidth = 1 * k; ctx.beginPath();
+    const lw = (hi ? 1.9 : 1.4) * k;
+    const one = (dx, col, width) => {
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = width; ctx.lineJoin = halo ? 'round' : 'miter'; ctx.lineCap = halo ? 'round' : 'butt';
+      ctx.beginPath(); ctx.moveTo(x + dx - W, y); ctx.lineTo(x + dx, y - H); ctx.lineTo(x + dx + W, y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + dx, y - 2.2 * k, 1.3 * k + (halo && width > lw ? 0.7 * k : 0), 0, 7); ctx.fill();
+    };
+    const rays = (col, width) => {
+      ctx.strokeStyle = col; ctx.lineWidth = width; ctx.lineCap = halo ? 'round' : 'butt'; ctx.beginPath();
       [[-1, -0.55], [0, -1], [1, -0.55]].forEach(([dx, dy]) => { ctx.moveTo(x + dx * 2.2 * k, y - H - 1.5 * k + dy * 1.2 * k); ctx.lineTo(x + dx * 5 * k, y - H - 1.5 * k + dy * 5 * k); });
       ctx.stroke();
-    }
+    };
+    const xs = o.multi ? [-3.2 * k, 3.2 * k] : [0];
+    if (halo) { xs.forEach(dx => one(dx, '#ffffff', lw + 2.4 * k)); if (o.lit) rays('#ffffff', 2.6 * k); }
+    xs.forEach(dx => one(dx, OBS_COL, lw));
+    if (o.lit) rays(OBS_COL, 1 * k); /* lighted: short rays above the top */
     return H;
   }
-  function drawObstacles(ctx, ox, oy, s, size, z) {
+  function drawObstacles(ctx, ox, oy, s, size, z, halo) {
     if (z < 8) return;
     const k = z >= 10 ? 1.15 : z >= 9 ? 1 : 0.85;
     obstaclesFor(z).forEach(o => {
       const x = o.X * (s / 2 ** Math.floor(z)) - ox, y = o.Y * (s / 2 ** Math.floor(z)) - oy;
       if (x < -60 || x > size + 60 || y < -40 || y > size + 40) return;
-      obstacleGlyph(ctx, x, y, o, k);
+      obstacleGlyph(ctx, x, y, o, k, halo);
       if (!o.lab) return;
       const fs = Math.round((z >= 10 ? 13 : 12) * (k > 1 ? 1.05 : 1));
-      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = OBS_COL;
-      ctx.font = `italic 700 ${fs}px ${FONT}`; ctx.fillText(String(o.amsl), x + 6 * k, y - 6 * k);
-      if (o.agl >= 0) { ctx.font = `500 ${fs - 1}px ${FONT}`; ctx.fillText('(' + o.agl + ')', x + 6 * k, y + fs - 5 * k); }
+      const tx = x + 6 * k, ty = y - 6 * k, ty2 = y + fs - 5 * k;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      if (halo) {
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(3, fs * 0.28);
+        ctx.font = 'italic 700 ' + fs + 'px ' + FONT; ctx.strokeText(String(o.amsl), tx, ty);
+        if (o.agl >= 0) { ctx.font = '500 ' + (fs - 1) + 'px ' + FONT; ctx.strokeText('(' + o.agl + ')', tx, ty2); }
+      }
+      ctx.fillStyle = OBS_COL;
+      ctx.font = 'italic 700 ' + fs + 'px ' + FONT; ctx.fillText(String(o.amsl), tx, ty);
+      if (o.agl >= 0) { ctx.font = '500 ' + (fs - 1) + 'px ' + FONT; ctx.fillText('(' + o.agl + ')', tx, ty2); }
     });
   }
 
@@ -315,9 +352,10 @@ const Chart500 = (() => {
         tile.width = size * dpr; tile.height = size * dpr;
         const ctx = tile.getContext('2d'); ctx.scale(dpr, dpr);
         const s = 2 ** c.z, ox = c.x * size, oy = c.y * size;
+        const halo = !!(opts && opts.halo);
         Promise.all([fontP, loadExtra()]).then(() => {
-          drawObstacles(ctx, ox, oy, s, size, c.z);
-          drawMEF(ctx, ox, oy, s, size, c.z);
+          drawObstacles(ctx, ox, oy, s, size, c.z, halo);
+          drawMEF(ctx, ox, oy, s, size, c.z, halo);
           done(null, tile);
         }).catch(e => done(e, tile));
         return tile;
@@ -550,6 +588,6 @@ const Chart500 = (() => {
     return id + (t ? '/' + t : '') + (a.vn && /NOTAM|notified/i.test(a.vn) ? '*' : '');
   }
 
-  return { mefDigits, mefSpot, obstaclesFor, loadExtra, makeChartOverlay, makeBase, makeAirspace, aspStyle, limitsChart, limitsFt, shortName, drpLabel, ftTxt, FONT, wx, wy, ORDER };
+  return { mefDigits, mefSpot, mefKeepouts, mefSize, obstaclesFor, loadExtra, makeChartOverlay, drawMEF, drawObstacles, makeBase, makeAirspace, aspStyle, limitsChart, limitsFt, shortName, drpLabel, ftTxt, FONT, wx, wy, ORDER };
 })();
 window.Chart500 = Chart500;

@@ -321,7 +321,7 @@ const RouteChartUI = (() => {
   function applyBase() {
     if (!S || !S.map) return;
     const c5 = !!S.tiles.chartBase;
-    const want = S.tab === 'sat' ? ['sat', 'satLabels'] : (S.tab === 'caa' ? (c5 ? ['terrain', 'chartBase', 'chartOver'] : ['topo']) : (c5 ? ['skyBase'] : ['gray', 'grayLabels']));
+    const want = S.tab === 'sat' ? ['sat', 'satLabels'].concat(S.tiles.chartOverSat ? ['chartOverSat'] : []) : (S.tab === 'caa' ? (c5 ? ['terrain', 'chartBase', 'chartOver'] : ['topo']) : (c5 ? ['skyBase'] : ['gray', 'grayLabels']));
     Object.keys(S.tiles).forEach(k => {
       const on = want.includes(k);
       if (on && !S.map.hasLayer(S.tiles[k])) S.tiles[k].addTo(S.map);
@@ -534,14 +534,21 @@ const RouteChartUI = (() => {
         mk([n[2], n[3]], `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">${sym}</svg>` + (z >= 9 ? lab(n[0] + ' ' + n[5], 'rc-lab-nav') : ''), 16, 16, 8, 8);
       });
     }
-    if (chart && z >= 8) {
-      /* 1:500,000 tab: obstacles are drawn on the chart tiles (js/chart500.js, full NATS AIS obstacle data); here they
-         only become keep-outs so airspace labels are not placed over them */
+    if ((chart || sat) && z >= 8 && window.Chart500) {
+      /* 1:500,000 and Satellite: obstacles and MEFs are drawn on the overlay tiles (full NATS AIS data);
+         here they only become keep-outs so airspace labels are not placed over them */
       window.Chart500.obstaclesFor(z).forEach(o => {
         if (!b.contains([o.la, o.lo])) return;
         S.ptBoxes.push(o.lab ? { ll: [o.la, o.lo], w: 44, h: 34, ax: 4, ay: 20 } : { ll: [o.la, o.lo], w: 10, h: 14, ax: 5, ay: 13 });
       });
-    } else if (z >= 8 && tab !== 'simple') {
+    }
+    if ((chart || sat) && z >= 7 && window.Chart500 && window.Chart500.mefKeepouts) {
+      window.Chart500.mefKeepouts(z).forEach(o => {
+        if (!b.contains([o.la, o.lo])) return;
+        S.ptBoxes.push({ ll: [o.la, o.lo], w: o.w, h: o.h, ax: o.ax, ay: o.ay });
+      });
+    }
+    if (!(chart || sat) && z >= 8 && tab !== 'simple') {
       S.data.obs.forEach(o => {
         if (!b.contains([o[1], o[2]])) return;
         const col = tab === 'sat' ? '#ffffff' : (chart ? '#34338a' : '#1e1b4b');
@@ -1126,6 +1133,8 @@ const RouteChartUI = (() => {
     }
     const minimal = t === 'simple' || t === 'sim';
     const ink = t === 'sat' ? '#fff' : '#1e1b4b';
+    const satMef = t === 'sat' ? `<li><svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><text x="7" y="19" font-size="21" font-weight="700" stroke="#fff" stroke-width="3" stroke-linejoin="round" font-family="Arial">1</text><text x="19" y="12" font-size="14" font-weight="700" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" font-family="Arial">2</text><text x="7" y="19" font-size="21" font-weight="700" fill="#4b5592" font-family="Arial">1</text><text x="19" y="12" font-size="14" font-weight="700" fill="#4b5592" font-family="Arial">2</text></svg>Maximum Elevation Figure (MEF): highest known feature in the 30′ × 30′ square, terrain or obstacle, plus an allowance for unknown features, in thousands and hundreds of feet above mean sea level (AMSL); 1² = 1,200 ft. Same figures as the 1:500,000 tab, with a light halo so they stay readable on the photograph. <b>Not a safety altitude.</b></li>
+        <li><svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><path d="M4.4 20 8 8l3.6 12" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M4.4 20 8 8l3.6 12" fill="none" stroke="#2f3587" stroke-width="1.4"/><circle cx="8" cy="17.8" r="1.3" fill="#2f3587"/><path d="M15.4 20 19 8l3.6 12M21.8 20 25.4 8 29 20" fill="none" stroke="#fff" stroke-width="3.2" stroke-linejoin="round"/><path d="M15.4 20 19 8l3.6 12M21.8 20 25.4 8 29 20" fill="none" stroke="#2f3587" stroke-width="1.4"/><path d="M23 5.5l-1.6-2M25.4 4.5V1.5M27.8 5.5l1.6-2" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M23 5.5l-1.6-2M25.4 4.5V1.5M27.8 5.5l1.6-2" stroke="#2f3587"/></svg>Obstacle: single; multiple (lighted). Top in feet AMSL in italics, (height above ground level, AGL) in brackets, with a white halo. UK AIP ENR 5.4 / NATS VFR obstacle data, the same set as the 1:500,000 tab</li>` : '';
     el.innerHTML = `<p class="rc-key-h">Key: ${esc(TABS.find(x => x.id === t).t)}</p><ul>
       ${sw(ex('TMA', 'A'), 'Class A: no VFR')}
       ${sw(ex('CTR', 'D'), 'Control Zone (CTR)')}
@@ -1135,7 +1144,8 @@ const RouteChartUI = (() => {
       ${sw(ex('D', ''), 'Danger / restricted area')}
       ${minimal ? '' : sw(ex('TMZ', ''), 'Transponder / Radio Mandatory Zone')}
       <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#f97316" fill-opacity=".15" stroke="#ea580c" stroke-dasharray="4 3" stroke-width="1.6"/></svg>NOTAM on your route</li>
-      ${t === 'simple' ? '' : `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M13 15 17 2l4 13" fill="none" stroke="${ink}" stroke-width="1.6"/><circle cx="17" cy="11.5" r="1.4" fill="${ink}"/></svg>Obstacle (top, ft AMSL)</li>`}
+      ${satMef}
+      ${t === 'simple' ? '' : t === 'sat' ? '' : `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M13 15 17 2l4 13" fill="none" stroke="${ink}" stroke-width="1.6"/><circle cx="17" cy="11.5" r="1.4" fill="${ink}"/></svg>Obstacle (top, ft AMSL)</li>`}
       ${minimal ? '' : `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M17 2.5 22 13H12z" fill="#fff" stroke="#3b3393" stroke-width="1.4"/></svg>Visual reporting point (VRP)</li>
       <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#fff" stroke="#3b3393" stroke-width="1.8"/><rect x="15.9" y="2" width="2.2" height="12" fill="#3b3393" transform="rotate(60 17 8)"/></svg>Aerodrome (runway direction)</li>`}
       <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M2 8h30" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 5"/></svg>Route enters airspace to avoid / needing a clearance</li>
@@ -1565,7 +1575,9 @@ const RouteChartUI = (() => {
       if (window.Chart500) {
         S.tiles.chartBase = Chart500.makeBase(L, { style: 'chart', layer: { pane: 'rc-base' } });
         S.tiles.chartOver = Chart500.makeChartOverlay(L, { layer: { pane: 'rc-mef' } }); /* obstacles and Maximum Elevation Figures, above the airspace */
+        S.tiles.chartOverSat = Chart500.makeChartOverlay(L, { halo: true, layer: { pane: 'rc-mef' } }); /* same data, light halo for satellite photos */
         S.tiles.skyBase = Chart500.makeBase(L, { style: 'sky', layer: { pane: 'rc-base', attribution: '© Crown copyright OS (OGL) · © OpenStreetMap' + AIR } });
+        Chart500.loadExtra().then(() => { if (S && S.map) drawPoints(); });
       }
       applyBase();
       fitRoute();
