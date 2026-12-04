@@ -1837,16 +1837,23 @@ const RouteChartUI = (() => {
   function syncMapClear() {
     const b = document.getElementById('rc-fsclear');
     if (!b || !S) return;
-    const on = !!(S.expanded && S.route.wps.length >= 2);
+    /* Clear and Undo sit on every map (inline and full screen), not only when expanded */
+    const on = !!(S.route.wps.length >= 2);
     b.hidden = !on;
     if (!on) disarmMapClear();
     const u = document.getElementById('rc-fsundo');
-    if (u) u.hidden = !(S.expanded && S.undo && S.undo.length > 0);
+    if (u) {
+      u.hidden = false;
+      const can = !!(S.undo && S.undo.length > 0);
+      u.disabled = !can;
+      u.setAttribute('aria-disabled', can ? 'false' : 'true');
+      u.setAttribute('aria-label', can ? 'Undo the last change' : 'Nothing to undo');
+    }
   }
   /* first tap arms the button for 3 seconds ("Tap again to clear"); a second tap clears. No modal. */
   function onMapClear(ev) {
     if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-    if (!S || !S.expanded || S.route.wps.length < 2) return;
+    if (!S || S.route.wps.length < 2) return;
     if (S.clearArmed) { clearRoute(); return; }
     S.clearArmed = true;
     const b = document.getElementById('rc-fsclear');
@@ -1992,7 +1999,7 @@ const RouteChartUI = (() => {
     on('rc-reverse', () => { pushUndo(); S.route.wps.reverse(); S.route.legAlts.reverse(); changed(); });
     on('rc-clear', clearRoute);
     on('rc-fsclear', onMapClear);
-    on('rc-fsundo', ev => { if (ev) { ev.preventDefault(); ev.stopPropagation(); } disarmMapClear(); undo(); });
+    on('rc-fsundo', ev => { if (ev) { ev.preventDefault(); ev.stopPropagation(); } if (!S || !S.undo || !S.undo.length) return; disarmMapClear(); undo(); });
     on('rc-addstop', () => {
       if (S.route.wps.length < 2 || S.pendingArr) return;
       const box = document.getElementById('rc-stop-search');

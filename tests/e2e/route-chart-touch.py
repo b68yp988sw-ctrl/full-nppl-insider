@@ -222,7 +222,47 @@ with sync_playwright() as p:
     # ---- close ----
     pg.click('#rc-expand'); pg.wait_for_timeout(500)
     check('close returns to the page', S("S.expanded") is False and not pg.locator('#rc-fsbar').is_visible())
-    check('Clear route is not shown on the collapsed map (Your route already has Clear)', not pg.locator('#rc-fsclear').is_visible())
+    # ---- v12c: Clear and Undo also sit on the smaller inline map, beside Tap adds point ----
+    check('Clear is on the inline map when the route has two or more points', pg.locator('#rc-fsclear').is_visible() and 'Clear' in pg.inner_text('#rc-fsclear'))
+    check('Undo is on the inline map', pg.locator('#rc-fsundo').is_visible() and 'Undo' in pg.inner_text('#rc-fsundo'))
+    inline = pg.evaluate("""()=>{
+      const box=id=>{const e=document.getElementById(id);if(!e||e.hidden||e.getClientRects().length===0)return null;return e.getBoundingClientRect();}
+      const z=document.querySelector('.leaflet-control-zoom');
+      const wrap=document.getElementById('rc-mapwrap').getBoundingClientRect();
+      const ids={clear:box('rc-fsclear'),undo:box('rc-fsundo'),key:box('rc-keybtn'),close:box('rc-expand'),alt:box('rc-fsalt'),mode:box('rc-mode'),zoom:z&&z.getBoundingClientRect()};
+      const hit=(a,b)=>!!(a&&b&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top);
+      const any=(a)=>['key','close','alt','mode','zoom'].some(k=>hit(a,ids[k]));
+      const mid=r=>r.top+r.height/2;
+      const inside=r=>!!(r&&r.left>=wrap.left-1&&r.right<=wrap.right+1&&r.top>=wrap.top-1&&r.bottom<=wrap.bottom+1);
+      return {ids, overlapClear:any(ids.clear), overlapUndo:any(ids.undo)||hit(ids.clear,ids.undo),
+        clearRightOfMode: !!(ids.clear&&ids.mode&&ids.clear.left>=ids.mode.right-0.5&&ids.clear.left-ids.mode.right<=12&&Math.abs(mid(ids.clear)-mid(ids.mode))<3),
+        undoRightOfClear: !!(ids.undo&&ids.clear&&ids.undo.left>=ids.clear.right-0.5&&ids.undo.left-ids.clear.right<=12&&Math.abs(mid(ids.undo)-mid(ids.clear))<3),
+        inMap: inside(ids.clear)&&inside(ids.undo)&&inside(ids.mode)};
+    }""")
+    check('inline: Clear sits immediately right of Tap adds point, same row', inline['clearRightOfMode'], inline['ids'])
+    check('inline: Undo sits immediately right of Clear, same row', inline['undoRightOfClear'], inline['ids'])
+    check('inline: Clear and Undo do not cover Key, Close, altitude or zoom, and stay on the map', not inline['overlapClear'] and not inline['overlapUndo'] and inline['inMap'], inline)
+    if SHOTS: pg.screenshot(path=SHOTS + '/13-inline-button-row.png')
+    # two-tap confirm still works on the inline map
+    n0 = S("S.route.wps.length")
+    pg.click('#rc-fsclear'); pg.wait_for_timeout(200)
+    check('inline: first tap asks to tap again and does not clear', S("S.route.wps.length") == n0 and 'Tap again' in pg.inner_text('#rc-fsclear') and S("S.clearArmed") is True)
+    pg.click('#rc-fsclear'); pg.wait_for_timeout(500)
+    check('inline: second tap clears the route', S("S.route.wps.length") == 0)
+    check('inline: Clear hides once the route is empty, Undo stays (enabled)', (not pg.locator('#rc-fsclear').is_visible()) and pg.locator('#rc-fsundo').is_visible() and pg.evaluate("()=>!document.getElementById('rc-fsundo').disabled"))
+    pg.click('#rc-fsundo'); pg.wait_for_timeout(500)
+    check('inline: map Undo brings the route back', S("S.route.wps.length") == n0 and S("S.route.wps[0].icao==='EGTB'"))
+    # disabled Undo when the history is empty (syncMapClear runs from setExpanded)
+    pg.evaluate("()=>{RouteChartUI._t.S.undo.length=0;RouteChartUI._t.setExpanded(false);}")
+    pg.wait_for_timeout(200)
+    check('inline: Undo is disabled when there is nothing to undo', pg.locator('#rc-fsundo').is_visible() and pg.evaluate("()=>document.getElementById('rc-fsundo').disabled") is True)
+    # Clear and Undo stay on Satellite and Simple (inline)
+    pg.click('[data-rc-tab="sat"]'); pg.wait_for_timeout(800)
+    check('inline Satellite: Clear and Undo still in the row', pg.locator('#rc-fsclear').is_visible() and pg.locator('#rc-fsundo').is_visible())
+    pg.click('[data-rc-tab="simple"]'); pg.wait_for_timeout(800)
+    check('inline Simple: Clear and Undo still in the row', pg.locator('#rc-fsclear').is_visible() and pg.locator('#rc-fsundo').is_visible())
+    if SHOTS: pg.screenshot(path=SHOTS + '/14-inline-simple.png')
+    pg.click('[data-rc-tab="caa"]'); pg.wait_for_timeout(600)
     # ---- v8: Departing from / Arriving at / stop-off ----
     pg.locator('#rc-q-dep').scroll_into_view_if_needed()
     pg.wait_for_timeout(200)

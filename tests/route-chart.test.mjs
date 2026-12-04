@@ -743,7 +743,12 @@ test('v12b UI: Clear and Undo sit in the Tap-adds-point row; hold time 300–400
   assert.ok(!/\|\| 'Turning point'|name: 'Turning point'/.test(ui), 'no Turning point fallback or new-point name');
   assert.ok(!/lat\.toFixed\(3\)/.test(ui), 'no coordinates in the list');
   assert.ok(!/id="rc-undobar"/.test(ui), 'no pop-up undo bar');
+  /* v12c: Clear and Undo are shown on the inline map as well as in full screen */
+  assert.ok(!/S\.expanded && S\.route\.wps/.test(ui) && !/!S\.expanded \|\| S\.route/.test(ui), 'visibility is not limited to full screen');
+  assert.ok(/u\.disabled = !can/.test(ui) && /\.rc-fsundo:disabled/.test(css), 'Undo has a disabled state');
+  assert.ok(/\.rc-fsclear:not\(\[hidden\]\), \.rc-fsundo:not\(\[hidden\]\)/.test(css) && /\.rc-stage\.rc-full \.rc-fsclear:not\(\[hidden\]\)/.test(css), 'buttons are styled on the inline map and in full screen');
 });
+
 
 console.log(`\n${pass} passed`);
 

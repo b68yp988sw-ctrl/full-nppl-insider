@@ -3655,12 +3655,15 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-t-sat .leaflet-tile-pane { filter: saturate(1.05) brightness(.92); }
 .rc-fab { position: absolute; z-index: 1100; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.75); background: rgba(13,12,30,.9); color: #fff; font: 800 13.5px/1 var(--font); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .rc-expand { top: 10px; right: 10px; }
-/* one row at the bottom left: Tap adds point, then Clear and Undo (full screen only) right beside it */
-.rc-moderow { position: absolute; z-index: 1100; bottom: 22px; left: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+/* one row at the bottom left: Tap adds point, then Clear and Undo, on the inline map and in full screen */
+.rc-moderow { position: absolute; z-index: 1100; bottom: 22px; left: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; flex-wrap: nowrap; max-width: calc(100% - 64px); }
 .rc-moderow > .rc-fab { position: static; pointer-events: auto; }
 .rc-mode.on { background: #065f46; border-color: #6ee7b7; }
 .rc-fscluster { display: none; }
 .rc-fsclear, .rc-fsundo { display: none; }
+.rc-fsclear:not([hidden]), .rc-fsundo:not([hidden]) { display: inline-flex; min-height: 36px; padding: 0 8px; font-size: 12.5px; gap: 4px; }
+.rc-fsclear.armed:not([hidden]) { padding: 0 7px; }
+.rc-fsundo:disabled { opacity: .45; cursor: default; }
 .rc-fsclear.armed { background: #7f1d1d; border-color: #fca5a5; text-align: center; line-height: 1.15; padding: 4px 10px; }
 .rc-fsclear.armed span { display: block; font-size: 12px; }
 .rc-keybtn { top: 54px; right: 10px; }
