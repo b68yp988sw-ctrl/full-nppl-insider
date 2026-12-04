@@ -916,7 +916,7 @@ const RouteChartUI = (() => {
   function fitRoute() {
     if (!S || !S.map) return;
     const w = S.route.wps;
-    if (w.length >= 2) S.map.fitBounds(L.latLngBounds(w.map(p => [p.lat, p.lon])), { paddingTopLeft: [34, S.expanded ? 150 : 78], paddingBottomRight: [34, S.expanded ? 140 : 70], animate: false, maxZoom: 11 });
+    if (w.length >= 2) S.map.fitBounds(L.latLngBounds(w.map(p => [p.lat, p.lon])), (S.map.getSize().y < 420 && !S.expanded) ? { paddingTopLeft: [16, 52], paddingBottomRight: [16, 44], animate: false, maxZoom: 11 } : { paddingTopLeft: [34, S.expanded ? 150 : 78], paddingBottomRight: [34, S.expanded ? 140 : 70], animate: false, maxZoom: 11 });
     else if (w.length === 1) S.map.setView([w[0].lat, w[0].lon], 9, { animate: false });
     else S.map.fitBounds(UK_FIT, { animate: false });
   }
