@@ -481,6 +481,7 @@ const RouteChartUI = (() => {
     const minimal = tab === 'simple' || tab === 'sim';
     const chart = tab === 'caa' && !!window.Chart500;
     const sky = minimal && !!window.Chart500;
+    const sat = tab === 'sat';
     S.ptBoxes = []; S.navLabs = [];
     const mk = (ll, html, w, h, ax, ay, keep) => {
       const m = L.marker(ll, { icon: L.divIcon({ className: 'rc-pt', html, iconSize: [w, h], iconAnchor: [ax, ay] }), interactive: false, keyboard: false }).addTo(g);
