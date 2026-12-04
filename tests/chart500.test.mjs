@@ -120,4 +120,69 @@ test('Satellite obstacles use a white halo; the 1:500,000 overlay does not', () 
   assert.ok(sat.calls.some(c => c[0] === 'fill' && c[1] === String(o.amsl) && c[2] === '#2f3587'));
 });
 
+
+/* v7: half-degree graticule, the same 30′ squares as the Maximum Elevation Figures */
+test('grid labels: 51.5 is 51°30′N, -1 is 1°W; step is 30′ from zoom 7 and 1° below', () => {
+  assert.equal(K.fmtLat(51.5), '51°30′N');
+  assert.equal(K.fmtLat(52), '52°N');
+  assert.equal(K.fmtLat(56.5), '56°30′N');
+  assert.equal(K.fmtLon(-1), '1°W');
+  assert.equal(K.fmtLon(-0.5), '0°30′W');
+  assert.equal(K.fmtLon(0), '0°');
+  assert.equal(K.fmtLon(1.5), '1°30′E');
+  assert.equal(K.gridStep(6), 1);
+  assert.equal(K.gridStep(7), 0.5);
+  assert.equal(K.gridStep(10), 0.5);
+});
+function gridCtx() {
+  const calls = [], segs = [];
+  let x0 = 0, y0 = 0, path = [];
+  const c = {
+    calls, segs, fillStyle: '', strokeStyle: '', font: '', lineWidth: 0, lineJoin: '', lineCap: '', textBaseline: '', textAlign: '',
+    measureText(t) { return { width: String(t).length * 8 }; },
+    fillText(t, x, y) { calls.push(['fill', String(t), c.fillStyle, x, y]); },
+    strokeText(t, x, y) { calls.push(['stroke', String(t), c.strokeStyle, c.lineWidth]); },
+    beginPath() { path = []; },
+    moveTo(x, y) { x0 = x; y0 = y; },
+    lineTo(x, y) { segs.push({ x0, y0, x1: x, y1: y, col: c.strokeStyle, w: c.lineWidth }); x0 = x; y0 = y; },
+    stroke() { calls.push(['pathStroke', c.strokeStyle, c.lineWidth]); },
+    fill() {}, arc() {}, save() {}, restore() {}, translate() {}, rotate() {}
+  };
+  return c;
+}
+function tileFor(lat, lon, z) {
+  const s = 2 ** z, x = K.wx(lon) * s / 256, y = K.wy(lat) * s / 256;
+  return { x: Math.floor(x), y: Math.floor(y), z };
+}
+test('the 30′ lines pass through the MEF square corners (51.5°N, 1°W and 1.5°W) on both styles', () => {
+  const z = 9, size = 256, s = 2 ** z;
+  const c = tileFor(51.8, -0.95, z);
+  const ox = c.x * size, oy = c.y * size;
+  const near = (a, b) => Math.abs(a - b) < 0.6;
+  const hasLine = (ctx, xv, yv, horiz) => ctx.segs.some(g => horiz
+    ? near(g.y0, yv) && near(g.y1, yv) && Math.abs(g.x1 - g.x0) > 10
+    : near(g.x0, xv) && near(g.x1, xv) && Math.abs(g.y1 - g.y0) > 10);
+  for (const mode of [true, 'sat']) {
+    const ctx = gridCtx();
+    K.graticule(ctx, c, ox, oy, s, size, mode);
+    for (const lat of [51.5, 52]) assert.ok(hasLine(ctx, 0, K.wy(lat) * s - oy, true), mode + ' parallel ' + lat);
+    for (const lon of [-1.5, -1, -0.5]) assert.ok(hasLine(ctx, K.wx(lon) * s - ox, 0, false), mode + ' meridian ' + lon);
+  }
+});
+test('Satellite grid strokes a dark halo then a light line; the 1:500,000 grid does not', () => {
+  const z = 9, size = 256, s = 2 ** z, c = tileFor(51.55, -1.0, z);
+  const ox = c.x * size, oy = c.y * size;
+  const plain = gridCtx(); K.graticule(plain, c, ox, oy, s, size, true);
+  const sat = gridCtx(); K.graticule(sat, c, ox, oy, s, size, 'sat');
+  assert.ok(plain.calls.some(x => x[0] === 'pathStroke' && x[1] === '#2a2a2a'));
+  assert.ok(!plain.calls.some(x => x[0] === 'pathStroke' && /0,\s*0,\s*0/.test(String(x[1]))));
+  assert.ok(sat.calls.some(x => x[0] === 'pathStroke' && /0,\s*0,\s*0/.test(String(x[1]))));
+  assert.ok(sat.calls.some(x => x[0] === 'pathStroke' && /255,\s*255,\s*25/.test(String(x[1]))));
+  assert.ok(sat.calls.some(x => x[0] === 'stroke' && x[1] === '51°30′N' && /0,\s*0,\s*0/.test(String(x[2]))));
+  assert.ok(sat.calls.some(x => x[0] === 'fill' && x[1] === '51°30′N'));
+  assert.ok(sat.calls.some(x => x[0] === 'fill' && x[1] === '1°W'));
+  assert.ok(plain.calls.some(x => x[0] === 'fill' && x[1] === '51°30′N'), '1:500,000 tab now also labels the half-degree parallels');
+  assert.ok(plain.calls.some(x => x[0] === 'fill' && x[1] === '1°W'));
+});
+
 console.log(`\n${pass} passed`);

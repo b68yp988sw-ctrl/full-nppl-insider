@@ -140,58 +140,117 @@ const Chart500 = (() => {
     ctx.lineWidth = 1; ctx.strokeStyle = color; ctx.stroke();
   }
   /* graticule: 30' lines (1 degree when zoomed out) with minute ticks, labelled at whole degrees like "52°N" */
+  /* Format a latitude or longitude for the chart: 51.5 -> "51°30′N", -1 -> "1°W". Minutes only when needed. */
+  function fmtLat(lat) {
+    const n = Math.abs(lat), deg = Math.floor(n + 1e-8), min = Math.round((n - deg) * 60);
+    return (min ? deg + '°' + min + '′' : deg + '°') + (lat < -1e-8 ? 'S' : 'N');
+  }
+  function fmtLon(lon) {
+    const n = Math.abs(lon), deg = Math.floor(n + 1e-8), min = Math.round((n - deg) * 60);
+    const hem = Math.abs(lon) < 1e-8 ? '' : (lon < 0 ? 'W' : 'E');
+    return (min ? deg + '°' + min + '′' : deg + '°') + hem;
+  }
+  function gridStep(z) { return z >= 7 ? 0.5 : 1; } /* 30′ lines from zoom 7, whole degrees on the overview; matches the MEF squares */
+  function gridSnap(v, step) { return Math.floor(v / step + 1e-10) * step; }
+  /* graticule: 30′ lines (1 degree when zoomed out) with minute ticks, labelled along the lines (51°30′N, 1°W) */
   function graticule(ctx, c, ox, oy, s, size, mode) {
-    const b = tileLonLat(c), z = c.z;
-    const stepDeg = z >= 7 ? 0.5 : 1;
-    const strong = mode === true;
-    ctx.strokeStyle = strong ? '#2a2a2a' : 'rgba(60,60,60,0.45)';
-    ctx.lineWidth = strong ? (z >= 9 ? 1.1 : 0.8) : 0.6;
-    ctx.beginPath();
-    for (let lat = Math.floor(b.s / stepDeg) * stepDeg; lat <= b.n + stepDeg; lat += stepDeg) { const y = wy(lat) * s - oy; ctx.moveTo(-2, y); ctx.lineTo(size + 2, y); }
-    for (let lon = Math.floor(b.w / stepDeg) * stepDeg; lon <= b.e + stepDeg; lon += stepDeg) { const x = wx(lon) * s - ox; ctx.moveTo(x, -2); ctx.lineTo(x, size + 2); }
-    ctx.stroke();
-    if (strong && z >= 9) {
+    const b = tileLonLat(c), z = c.z, stepDeg = gridStep(z);
+    const sat = mode === 'sat', strong = mode === true;
+    const lw = sat ? (z >= 9 ? 1.15 : 0.9) : strong ? (z >= 9 ? 1.1 : 0.8) : 0.6;
+    const lineCol = sat ? 'rgba(255,255,252,0.92)' : strong ? '#2a2a2a' : 'rgba(60,60,60,0.45)';
+    const haloCol = 'rgba(0,0,0,0.82)';
+    const lats = [], lons = [];
+    for (let i = Math.round(gridSnap(b.s, stepDeg) / stepDeg); i * stepDeg <= b.n + stepDeg + 1e-9; i++) lats.push(i * stepDeg);
+    for (let i = Math.round(gridSnap(b.w, stepDeg) / stepDeg); i * stepDeg <= b.e + stepDeg + 1e-9; i++) lons.push(i * stepDeg);
+    const pathLines = () => {
+      ctx.beginPath();
+      lats.forEach(lat => { const y = wy(lat) * s - oy; ctx.moveTo(-2, y); ctx.lineTo(size + 2, y); });
+      lons.forEach(lon => { const x = wx(lon) * s - ox; ctx.moveTo(x, -2); ctx.lineTo(x, size + 2); });
+    };
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+    if (sat) { ctx.strokeStyle = haloCol; ctx.lineWidth = lw + 2.4; pathLines(); ctx.stroke(); }
+    ctx.strokeStyle = lineCol; ctx.lineWidth = lw; pathLines(); ctx.stroke();
+    if ((strong || sat) && z >= 9) {
       /* minute ticks: on the parallels every 1' of longitude, on the meridians every 1' of latitude; longer every 5' */
-      ctx.beginPath(); ctx.lineWidth = 1;
-      for (let lat = Math.floor(b.s / 0.5) * 0.5; lat <= b.n + 0.5; lat += 0.5) {
-        const y = wy(lat) * s - oy;
-        for (let m = Math.floor(b.w * 60) - 1; m <= b.e * 60 + 1; m++) { const x = wx(m / 60) * s - ox, L = m % 5 === 0 ? 8 : 4.5; ctx.moveTo(x, y); ctx.lineTo(x, y - L); }
-      }
-      for (let lon = Math.floor(b.w / 0.5) * 0.5; lon <= b.e + 0.5; lon += 0.5) {
-        const x = wx(lon) * s - ox;
-        for (let m = Math.floor(b.s * 60) - 1; m <= b.n * 60 + 1; m++) { const y = wy(m / 60) * s - oy, L = m % 5 === 0 ? 8 : 4.5; ctx.moveTo(x, y); ctx.lineTo(x + L, y); }
-      }
-      ctx.stroke();
+      const pathTicks = () => {
+        ctx.beginPath();
+        lats.forEach(lat => {
+          const y = wy(lat) * s - oy;
+          for (let m = Math.floor(b.w * 60) - 1; m <= b.e * 60 + 1; m++) { const x = wx(m / 60) * s - ox, L = m % 5 === 0 ? 8 : 4.5; ctx.moveTo(x, y); ctx.lineTo(x, y - L); }
+        });
+        lons.forEach(lon => {
+          const x = wx(lon) * s - ox;
+          for (let m = Math.floor(b.s * 60) - 1; m <= b.n * 60 + 1; m++) { const y = wy(m / 60) * s - oy, L = m % 5 === 0 ? 8 : 4.5; ctx.moveTo(x, y); ctx.lineTo(x + L, y); }
+        });
+      };
+      const tw = sat ? 1.15 : 1;
+      if (sat) { ctx.strokeStyle = haloCol; ctx.lineWidth = tw + 2.2; pathTicks(); ctx.stroke(); }
+      ctx.strokeStyle = lineCol; ctx.lineWidth = tw; pathTicks(); ctx.stroke();
     }
-    /* labels: latitude above the line near each half-degree meridian; longitude beside the meridian (rotated) */
     if (z >= 7) {
-      const fs = strong ? (z >= 10 ? 20 : z >= 9 ? 17 : 13) : 11;
-      ctx.font = `${strong ? 700 : 500} ${fs}px ${FONT}`;
-      ctx.fillStyle = strong ? '#1f1f1f' : 'rgba(40,40,40,0.75)';
-      ctx.textBaseline = 'bottom';
-      for (let lat = Math.floor(b.s); lat <= b.n + 1; lat += (strong ? 1 : 0.5)) {
-        const y = wy(lat) * s - oy;
-        for (let lon = Math.floor(b.w * 2) / 2 - 0.5; lon <= b.e + 0.5; lon += (z >= 9 ? 0.5 : 1)) {
+      const fs = sat ? (z >= 10 ? 18 : z >= 9 ? 16 : 13) : strong ? (z >= 10 ? 20 : z >= 9 ? 17 : 13) : 11;
+      ctx.font = (strong || sat ? 700 : 500) + ' ' + fs + 'px ' + FONT;
+      const fill = sat ? '#f7f5ef' : strong ? '#1f1f1f' : 'rgba(40,40,40,0.75)';
+      const paint = (t, x, y, align, baseline, rot) => {
+        ctx.save();
+        if (rot) { ctx.translate(x, y); ctx.rotate(rot); x = 0; y = 0; }
+        ctx.textAlign = align; ctx.textBaseline = baseline;
+        if (sat) {
+          ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+          ctx.strokeStyle = haloCol; ctx.lineWidth = Math.max(3.2, fs * 0.28);
+          ctx.strokeText(t, x, y);
+        }
+        ctx.fillStyle = fill; ctx.fillText(t, x, y);
+        ctx.restore();
+      };
+      /* latitude along the parallel: every 30′ once those lines are shown (51°30′N as well as 52°N) */
+      const latStep = (strong || sat) ? stepDeg : 0.5;
+      for (let i = Math.round(gridSnap(b.s, latStep) / latStep); i * latStep <= b.n + latStep + 1e-9; i++) {
+        const lat = i * latStep, y = wy(lat) * s - oy, t = fmtLat(lat);
+        const lonStep = z >= 9 ? 0.5 : 1;
+        for (let j = Math.round(gridSnap(b.w, 0.5) / 0.5) - 1; j * 0.5 <= b.e + 0.5 + 1e-9; j++) {
+          const lon = j * 0.5;
+          if (z < 9 && Math.abs((lon / lonStep) - Math.round(lon / lonStep)) > 1e-8) continue;
           const x = wx(lon + (z >= 9 ? 0.25 : 0.5)) * s - ox;
-          const t = (Number.isInteger(lat) ? lat + '°' : Math.floor(lat) + '°30′') + 'N';
           const w = ctx.measureText(t).width;
-          if (x + w / 2 < -2 || x - w / 2 > size + 2) continue;
-          if (strong) { ctx.textAlign = 'center'; ctx.fillText(t, x, y - 9); }
-          else { ctx.textAlign = 'left'; ctx.fillText(t, x, y - 2); }
+          if (x + w / 2 < -2 || x - w / 2 > size + 2 || y < -8 || y > size + 24) continue;
+          paint(t, x, y - ((sat || strong) ? 9 : 2), sat || strong ? 'center' : 'left', 'bottom', 0);
         }
       }
-      if (strong) {
-        for (let lon = Math.floor(b.w); lon <= b.e + 1; lon++) {
-          const x = wx(lon) * s - ox;
-          for (let lat = Math.floor(b.s * 2) / 2 - 0.5; lat <= b.n + 0.5; lat += (z >= 9 ? 0.5 : 1)) {
+      if (strong || sat) {
+        const lonStep = z >= 9 ? 0.5 : 1;
+        for (let i = Math.round(gridSnap(b.w, lonStep) / lonStep); i * lonStep <= b.e + lonStep + 1e-9; i++) {
+          const lon = i * lonStep, x = wx(lon) * s - ox, t = fmtLon(lon);
+          const latStepL = z >= 9 ? 0.5 : 1;
+          for (let j = Math.round(gridSnap(b.s, 0.5) / 0.5) - 1; j * 0.5 <= b.n + 0.5 + 1e-9; j++) {
+            const lat = j * 0.5;
+            if (z < 9 && Math.abs((lat / latStepL) - Math.round(lat / latStepL)) > 1e-8) continue;
             const y = wy(lat + (z >= 9 ? 0.25 : 0.5)) * s - oy;
-            const t = Math.abs(lon) + '°' + (lon < 0 ? 'W' : lon > 0 ? 'E' : '');
             if (y < -60 || y > size + 60 || x < -40 || x > size + 40) continue;
-            ctx.save(); ctx.translate(x - 4, y); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(t, 0, 0); ctx.restore();
+            paint(t, x - 4, y, 'center', 'bottom', -Math.PI / 2);
           }
         }
       }
     }
+  }
+  /* own canvas layer so the Satellite tab can show the same 30′ squares, below airspace, MEFs and the route */
+  function makeGraticule(L, opts) {
+    const mode = (opts && opts.mode) || 'sat';
+    const Layer = L.GridLayer.extend({
+      createTile(c, done) {
+        const tile = document.createElement('canvas');
+        const dpr = Math.min(2, window.devicePixelRatio || 1), size = 256;
+        tile.width = size * dpr; tile.height = size * dpr;
+        const ctx = tile.getContext('2d'); ctx.scale(dpr, dpr);
+        const sc = 2 ** c.z, ox = c.x * size, oy = c.y * size;
+        Promise.resolve(typeof fontP !== 'undefined' ? fontP : null).then(() => {
+          graticule(ctx, c, ox, oy, sc, size, mode);
+          done(null, tile);
+        }).catch(e => done(e, tile));
+        return tile;
+      }
+    });
+    return new Layer(Object.assign({ tileSize: 256, minZoom: 5, maxZoom: 16, updateWhenZooming: false, keepBuffer: 2 }, opts && opts.layer || {}));
   }
   /* ---------- Maximum Elevation Figures and obstacles (1:500,000 tab) ---------- */
   /* data/chart-mef.js and data/chart-obstacles.js are built by server/build-mef.py from the NATS AIS obstacle datasets
@@ -588,6 +647,6 @@ const Chart500 = (() => {
     return id + (t ? '/' + t : '') + (a.vn && /NOTAM|notified/i.test(a.vn) ? '*' : '');
   }
 
-  return { mefDigits, mefSpot, mefKeepouts, mefSize, obstaclesFor, loadExtra, makeChartOverlay, drawMEF, drawObstacles, makeBase, makeAirspace, aspStyle, limitsChart, limitsFt, shortName, drpLabel, ftTxt, FONT, wx, wy, ORDER };
+  return { mefDigits, mefSpot, mefKeepouts, mefSize, obstaclesFor, loadExtra, makeChartOverlay, drawMEF, drawObstacles, makeBase, makeAirspace, makeGraticule, graticule, fmtLat, fmtLon, gridStep, aspStyle, limitsChart, limitsFt, shortName, drpLabel, ftTxt, FONT, wx, wy, ORDER };
 })();
 window.Chart500 = Chart500;
