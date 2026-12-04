@@ -63,3 +63,15 @@ The app is a static GitHub Pages site, so it cannot keep secret keys. This small
 - Other aerodromes: the OpenStreetMap runway line (Overpass export, `aeroway=runway`), used only within 1.5 km of the
   aerodrome and when its direction agrees within 10 degrees with openAIP's runway; always "Check with airfield", no length shown.
 - Tests: `python3 tests/py/test_uk_aip_runways.py`, `node tests/runways.test.mjs`.
+
+## Aerodrome layout (taxiways, aprons, buildings): `data/uk-aerodromes.js`
+
+Shown on the 1:500,000, Satellite, Simple and Radio sim tabs from zoom 12.5 (the same as the runways), in a pane under the AIP runways.
+Source: OpenStreetMap aeroway data (© OpenStreetMap contributors, ODbL). **Not official: "OpenStreetMap, not official / Check with airfield".**
+Nothing is copied or traced from CAA / AIP charts.
+
+1. `server/fetch-osm-aerodromes.sh <name> "<s,w,n,e>"` downloads one Overpass tile (ways with `aeroway=taxiway|taxilane|apron|aerodrome|terminal|hangar|control_tower`, `building=hangar`, relations for aerodrome/apron/terminal, nodes for `holding_position`/`control_tower`). The build used 24 tiles of 2° × 3° covering Great Britain and Northern Ireland, saved as `t_<south>_<west>.json` (overpass.openstreetmap.fr, 4 Dec 2026).
+2. `python3 server/uk_osm_aerodromes.py <tile dir> data/uk-aerodromes.js` attaches every feature to the nearest chart aerodrome (within 3.5 km; the boundary to the aerodrome it contains), simplifies the geometry (Douglas–Peucker: taxiways 2 m, aprons 2.2 m, buildings 0.9 m, boundary 5 m), drops buildings under 12 m², and writes integers in 1e-5° (about 1 m) as deltas from the aerodrome, about 530 KB (about 190 KB gzipped).
+3. `js/aerodromes.js` decodes and styles it. Taxiway surface is `p` (hard), `g` (grass / unpaved) or `u` (not mapped: drawn grey, no centreline, never assumed hard). Width is the mapped width, else 15 m, never thinner than 3 px.
+
+Tests: `node tests/aerodromes.test.mjs`, `python3 tests/py/test_uk_osm_aerodromes.py`.

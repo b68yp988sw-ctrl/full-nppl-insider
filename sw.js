@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v53-20261204-uk-chart-v9';
+const CACHE_VERSION = CACHE_PREFIX + 'v54-20261204-uk-chart-v10';
 const SHELL = [
   './',
   './index.html',
@@ -83,9 +83,11 @@ const SHELL = [
   './js/route-chart-ui.js',
   './js/chart500.js',
   './js/airfield-layout.js',
+  './js/aerodromes.js',
   './assets/fonts/RobotoCondensed-var.woff2',
   './data/uk-chart-data.js',
   './data/uk-runways.js',
+  './data/uk-aerodromes.js',
   './data/chart-mef.js',
   './data/chart-obstacles.js',
   './css/fly-check.css',
