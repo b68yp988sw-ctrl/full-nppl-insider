@@ -430,6 +430,7 @@ const ChartUI = (() => {
       <div class="chart-banner callout-gold" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;font-size:0.82rem;line-height:1.45">
         <strong>Original schematics only</strong> — colour swatches &amp; symbols teach the same ideas as a UK Half-Million legend. Not a real CAA/NATS chart image.
       </div>
+      <button type="button" class="card card-tap rc-promo" data-go="uk-chart"><b>UK route chart</b><span>Plot a route, check the airspace, NOTAMs and procedures, and fly it with radio calls (four views).</span></button>
       ${mapBlock()}
       <div class="btn-row" style="margin-bottom:12px">
         <button type="button" class="btn btn-primary" id="chart-start-tour">Legend walk-through</button>

@@ -58,7 +58,7 @@
   const ROOT_TABS = new Set(['home', 'airfields', 'study', 'exams', 'plan']);
   /* Which bottom tab each route belongs to (preview layout). */
   const TAB_FOR = {
-    home: 'home', log: 'home', settings: 'home', weather: 'home', notams: 'home',
+    home: 'home', log: 'home', settings: 'home', weather: 'home', notams: 'home', 'uk-chart': 'home',
     study: 'study', theory: 'study', subject: 'study', lesson: 'study', flashcards: 'study', 'flash-play': 'study',
     computer: 'study', 'crp-drills': 'study', 'frtol-drills': 'study', glossary: 'study', search: 'study',
     'met-daily': 'study', 'law-currency': 'study', signs: 'study', chart: 'study', 'half-million': 'study',
@@ -392,7 +392,7 @@
       { go: 'exams', icon: 'exams', c: 'rose', t: 'Exams', s: 'Practice tests' },
       { go: 'airfields', icon: 'airfields', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
       { go: 'plan', icon: 'plan', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
-      { go: 'chart', icon: 'chart', c: 'teal', t: 'Chart', s: '1:500,000 map' },
+      { go: 'uk-chart', icon: 'chart', c: 'teal', t: 'Chart', s: 'Plan a route' },
       { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' }
     ];
     const tile = (o) => `<button type="button" class="th-tile th-${o.c}" data-go="${o.go}">
@@ -1044,7 +1044,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v51-20261204-wx-clean-layout-b</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v52-20261204-uk-chart</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card">
         <h3>Background photograph</h3>
@@ -1139,12 +1139,14 @@
       case 'search': html = SearchUI.view(skillsCtx()); break;
       case 'weather': html = (typeof LiveWeatherUI !== 'undefined') ? LiveWeatherUI.view(skillsCtx()) : '<p>Live weather is unavailable.</p>'; break;
       case 'notams': html = (typeof NotamsUI !== 'undefined') ? NotamsUI.view(skillsCtx()) : '<p>NOTAMs are unavailable.</p>'; break;
+      case 'uk-chart': html = (typeof RouteChartUI !== 'undefined') ? RouteChartUI.view(skillsCtx()) : '<p>The route chart is unavailable.</p>'; break;
       case 'settings': html = viewSettings(); break;
       default: html = viewHome();
     }
     if (typeof TaxiUI !== 'undefined') TaxiUI.closeFull();
     if (typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.unmount();
     if (typeof NotamsUI !== 'undefined') NotamsUI.unmount();
+    if (typeof RouteChartUI !== 'undefined') RouteChartUI.unmount();
     main.innerHTML = html;
     bind();
     syncBackButton();
@@ -1152,6 +1154,7 @@
     document.body.dataset.route = route.name;
     if (route.name === 'weather' && typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.mount();
     if (route.name === 'notams' && typeof NotamsUI !== 'undefined') NotamsUI.mount();
+    if (route.name === 'uk-chart' && typeof RouteChartUI !== 'undefined') RouteChartUI.mount();
     recordActivity();
     if (Store.load().audioMode && route.name === 'lesson') {
       // gentle hint only — user taps Speak

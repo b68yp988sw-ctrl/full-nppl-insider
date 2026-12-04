@@ -1,0 +1,121 @@
+"""Playwright touch tests for the UK route chart (SkyDemon-style rubber-band editing and full screen).
+Run against a local static server of the repo:  python3 tests/e2e/route-chart-touch.py http://127.0.0.1:8817/index.html [screenshot-dir]
+Uses real touch events (Chrome DevTools Protocol), a 390x844 phone viewport and the Booker to Shoreham sample route."""
+import json, sys, math
+from playwright.sync_api import sync_playwright
+BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8817/index.html'
+SHOTS = sys.argv[2] if len(sys.argv) > 2 else None
+ROUTE = {"wps": [{"lat": 51.61167, "lon": -0.80833, "name": "Wycombe Air Park (Booker)", "short": "Wycombe", "icao": "EGTB"},
+                 {"lat": 50.83556, "lon": -0.29722, "name": "Shoreham", "short": "Shoreham", "icao": "EGKA"}],
+         "alt": 2000, "legAlts": [], "tas": 80, "wind": {"dir": 230, "kt": 15, "ref": "T"}}
+passed, failed = 0, 0
+def check(name, cond, info=''):
+    global passed, failed
+    if cond: passed += 1; print('ok  ', name)
+    else: failed += 1; print('FAIL', name, info)
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True, service_workers='block', timezone_id='Europe/London')
+    ctx.add_init_script("localStorage.setItem('nppl_ios_install_hint_dismissed','1');localStorage.setItem('nppl_uk_chart_route_v1'," + json.dumps(json.dumps(ROUTE)) + ")")
+    pg = ctx.new_page()
+    errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(BASE); pg.wait_for_timeout(1500)
+    pg.add_style_tag(content=':root{--safe-t:47px !important}')
+    def clickif(sel):
+        el = pg.query_selector(sel)
+        if el and el.is_visible(): el.click(); pg.wait_for_timeout(400)
+    if pg.query_selector('#gate-ack'): pg.check('#gate-ack'); pg.click('#gate-enter'); pg.wait_for_timeout(500)
+    clickif('[data-lang="en"]'); clickif('#lang-continue'); clickif('[data-ac-variant]'); clickif('#ac-continue')
+    pg.evaluate("document.querySelectorAll('#pwa-install-hint,#splash').forEach(e=>e.remove())")
+    pg.click('[data-go="uk-chart"]')
+    pg.wait_for_function("()=>window.RouteChartUI && RouteChartUI._t.S && RouteChartUI._t.S.data && RouteChartUI._t.S.analysis", timeout=40000)
+    pg.wait_for_timeout(1500)
+    cdp = ctx.new_cdp_session(pg)
+    def touch(kind, x, y):
+        cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y, 'radiusX': 6, 'radiusY': 6, 'force': 1, 'id': 1}]})
+    def drag(x0, y0, x1, y1, steps=14, hold_end=False, shot=None):
+        touch('touchStart', x0, y0); pg.wait_for_timeout(60)
+        for k in range(1, steps + 1):
+            touch('touchMove', x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps); pg.wait_for_timeout(25)
+        pg.wait_for_timeout(120)
+        if shot: pg.screenshot(path=shot)
+        touch('touchEnd', x1, y1); pg.wait_for_timeout(500)
+    def centre(el):
+        r = el.bounding_box(); return r['x'] + r['width'] / 2, r['y'] + r['height'] / 2
+    S = lambda js: pg.evaluate("()=>{const S=RouteChartUI._t.S;return " + js + "}")
+    # ---- full screen ----
+    pg.click('#rc-expand'); pg.wait_for_timeout(700)
+    box = pg.evaluate("()=>{const r=document.getElementById('rc-stage').getBoundingClientRect();return [r.left,r.top,r.width,r.height]}")
+    check('full screen covers nearly the whole screen', box[2] >= 389 and box[3] >= 844 - 47 - 40, box)
+    check('full screen keeps the four tabs on the map', pg.locator('#rc-fsbar [data-rc-tab]').count() == 4 and pg.locator('#rc-fsbar').is_visible())
+    check('close button visible below the safe area', pg.evaluate("()=>{const r=document.getElementById('rc-expand').getBoundingClientRect();return r.top>=47 && r.height>=44}"))
+    check('altitude control on the map in full screen', pg.locator('#rc-fsalt').is_visible())
+    sizes = pg.evaluate("()=>[...document.querySelectorAll('.rc-wp,.rc-mid,.rc-fstab,.rc-fsstep,#rc-expand')].map(e=>{const r=e.getBoundingClientRect();return Math.min(r.width,r.height)})")
+    check('touch targets at least 44 px', min(sizes) >= 44, sizes)
+    S("(S.map.invalidateSize(),0)"); pg.evaluate("()=>RouteChartUI._t.fitRoute()"); pg.wait_for_timeout(1200)
+    if SHOTS: pg.screenshot(path=SHOTS + '/06-fullscreen-caa.png')
+    pg.click('#rc-fsbar [data-rc-tab="sat"]'); pg.wait_for_timeout(2500)
+    check('tab switch inside full screen', S("S.tab") == 'sat' and S("S.expanded") is True)
+    if SHOTS: pg.screenshot(path=SHOTS + '/06b-fullscreen-satellite.png')
+    pg.click('#rc-fsbar [data-rc-tab="caa"]'); pg.wait_for_timeout(1200)
+    pg.click('#rc-fsalt [data-rc-alt="500"]'); pg.wait_for_timeout(400)
+    check('altitude + in full screen', S("S.route.alt") == 2500 and '2,500' in pg.inner_text('#rc-fs-alt-v'))
+    pg.click('#rc-fsalt [data-rc-alt="-500"]'); pg.wait_for_timeout(400)
+    # ---- insert: drag the + in the middle of the leg ----
+    mids = pg.query_selector_all('.rc-mid')
+    check('leg handle shown', len(mids) == 1, len(mids))
+    x0, y0 = centre(mids[0])
+    x1, y1 = x0 + 95, y0 - 20
+    drag(x0, y0, x1, y1, shot=(SHOTS + '/07-mid-drag-insert.png') if SHOTS else None)
+    n = S("S.route.wps.length")
+    check('insert: dragging the leg handle adds a turning point', n == 3, n)
+    exp = pg.evaluate("([x,y])=>{const S=RouteChartUI._t.S;const r=S.map.getContainer().getBoundingClientRect();const ll=S.map.containerPointToLatLng([x-r.left,y-r.top]);return [ll.lat,ll.lng]}", [x1, y1])
+    got = S("[S.route.wps[1].lat,S.route.wps[1].lon]")
+    check('insert: new point is where the finger let go (< 0.3 NM)', math.hypot((exp[0] - got[0]) * 60, (exp[1] - got[1]) * 60 * math.cos(math.radians(exp[0]))) < 0.3, (exp, got))
+    check('insert: two legs, each re-worked (geodesic, WMM, wind)', pg.evaluate("""()=>{const S=RouteChartUI._t.S;const L=S.analysis.legs;if(L.length!==2)return false;
+        return L.every(l=>{const g=NavCalc.inverse(l.from.lat,l.from.lon,l.to.lat,l.to.lon);const mid=NavCalc.along(l.from,l.to,0.5);const v=NavCalc.magnetic(mid.lat,mid.lon,l.alt,new Date()).dec;
+        const w=NavCalc.windTriangle(g.azi1,80,230,15);return Math.abs(l.dist-g.m/1852)<1e-9&&Math.abs(l.variation-v)<0.01&&Math.abs(l.headingT-w.headingT)<1e-9&&Math.abs(l.gs-w.gs)<1e-9})}"""))
+    check('insert: radio script re-sequenced', S("S.calls.length>0 && S.calls.every((c,i,a)=>i===0||c.s>=a[i-1].s) && S.calls[S.calls.length-1].s<=S.analysis.total"))
+    check('insert: nav log shows 2 legs', pg.locator('.rc-navlog .rc-leg').count() == 2)
+    # ---- move: drag the new turning point ----
+    wps = pg.query_selector_all('.rc-wp')
+    check('three waypoint markers', len(wps) == 3, len(wps))
+    before = S("[S.route.wps[1].lat,S.route.wps[1].lon, S.analysis.legs[0].trackM]")
+    x0, y0 = centre(wps[1])
+    drag(x0, y0, x0 - 40, y0 + 70, shot=(SHOTS + '/08-mid-drag-move.png') if SHOTS else None)
+    after = S("[S.route.wps[1].lat,S.route.wps[1].lon, S.analysis.legs[0].trackM]")
+    check('move: dragging a point moves it', S("S.route.wps.length") == 3 and abs(after[0] - before[0]) > 0.01, (before, after))
+    check('move: magnetic track re-worked', abs(after[2] - before[2]) > 0.5, (before[2], after[2]))
+    check('move: ends untouched', S("S.route.wps[0].icao==='EGTB' && S.route.wps[2].icao==='EGKA'"))
+    # ---- pan: a finger on empty map pans and does not move the route ----
+    c0 = S("[S.map.getCenter().lat,S.map.getCenter().lng]"); w0 = S("JSON.stringify(S.route.wps)")
+    drag(330, 560, 250, 500)
+    c1 = S("[S.map.getCenter().lat,S.map.getCenter().lng]")
+    check('pan: map moves, route does not', c0 != c1 and S("JSON.stringify(S.route.wps)") == w0, (c0, c1))
+    # ---- delete: press and hold the turning point, then undo ----
+    pg.evaluate("()=>RouteChartUI._t.fitRoute()"); pg.wait_for_timeout(600)
+    wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
+    touch('touchStart', x0, y0); pg.wait_for_timeout(900); touch('touchEnd', x0, y0); pg.wait_for_timeout(600)
+    check('delete: press and hold removes the point', S("S.route.wps.length") == 2, S("S.route.wps.map(w=>w.name)"))
+    check('delete: undo bar shown', pg.locator('#rc-undobar').is_visible())
+    if SHOTS: pg.screenshot(path=SHOTS + '/09-hold-delete-undo.png')
+    pg.click('#rc-undo2'); pg.wait_for_timeout(600)
+    check('delete: undo brings it back', S("S.route.wps.length") == 3 and S("S.analysis.legs.length") == 2, S("S.route.wps.map(w=>w.name)"))
+    # tap on a point opens the remove popup
+    wps = pg.query_selector_all('.rc-wp'); x0, y0 = centre(wps[1])
+    pg.touchscreen.tap(x0, y0); pg.wait_for_timeout(600)
+    check('tap a point: remove button offered', pg.locator('.leaflet-popup .rc-pop-del').count() == 1)
+    pg.click('.leaflet-popup .rc-pop-del'); pg.wait_for_timeout(600)
+    check('tap a point: remove works', S("S.route.wps.length") == 2, S("S.route.wps.map(w=>w.name)"))
+    # ---- plotting by tap works in full screen ----
+    pg.touchscreen.tap(120, 600); pg.wait_for_timeout(600)
+    check('tap adds a point in full screen', S("S.route.wps.length") == 3, S("S.route.wps.map(w=>w.name)"))
+    pg.click('#rc-undo2') if pg.locator('#rc-undobar').is_visible() else S("(S.route.wps.pop(),0)")
+    # ---- close ----
+    pg.click('#rc-expand'); pg.wait_for_timeout(500)
+    check('close returns to the page', S("S.expanded") is False and not pg.locator('#rc-fsbar').is_visible())
+    check('no page errors', not errs, errs)
+    b.close()
+print(f'\n{passed} passed, {failed} failed')
+sys.exit(1 if failed else 0)
