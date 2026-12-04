@@ -190,10 +190,13 @@ const RouteChartUI = (() => {
           <div class="rc-fsbar" id="rc-fsbar" role="tablist" aria-label="Chart views (full screen)">
             ${TABS.map((t, i) => `<button type="button" role="tab" class="rc-fstab${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
           </div>
+          <div class="rc-fscluster" id="rc-fscluster">
           <div class="rc-fsalt" id="rc-fsalt" aria-label="Cruise altitude">
             <button type="button" class="rc-fsstep" data-rc-alt="-500" aria-label="500 feet lower">−</button>
             <output id="rc-fs-alt-v" class="rc-fsalt-v">2,000 ft</output>
             <button type="button" class="rc-fsstep" data-rc-alt="500" aria-label="500 feet higher">+</button>
+          </div>
+          <button type="button" class="rc-fab rc-fsclear" id="rc-fsclear" hidden aria-label="Clear the route"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M1.5 11.5h5l2.2-4.2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.2 4.2 14.3 9.3M14.3 4.2 9.2 9.3"/></svg>Clear</button>
           </div>
           <button type="button" class="rc-fab rc-mode on" id="rc-mode" aria-pressed="true" title="When on, tapping the map adds a turning point">＋ Tap adds point</button>
           <button type="button" class="rc-fab rc-keybtn" id="rc-keybtn" aria-expanded="false">Key</button>
@@ -858,6 +861,7 @@ const RouteChartUI = (() => {
       renderMapExtras();
       if (S.tab === 'sim') simPrepare();
     }
+    syncMapClear();
   }
   /* Simple tab: distance / time pill at the top and a vertical profile strip along the bottom of the map */
   function renderMapExtras() {
@@ -1658,6 +1662,44 @@ const RouteChartUI = (() => {
   function simSeek(s) { if (!S) return; S.sim.s = Math.max(0, Math.min(S.sim.total || 0, s)); simUpdate(false); }
 
   /* ---------- expand ---------- */
+  /* Clear the shared route (same as the Clear button in Your route). Undo brings it back; no pop-up bar. */
+  const CLEAR_HTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M1.5 11.5h5l2.2-4.2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.2 4.2 14.3 9.3M14.3 4.2 9.2 9.3"/></svg>Clear';
+  function clearRoute() {
+    if (!S) return;
+    pushUndo(); S.route.wps = []; S.route.legAlts = []; S.pendingArr = false;
+    const box = document.getElementById('rc-stop-search'); const q = document.getElementById('rc-q-stop');
+    if (box) box.hidden = true; if (q) q.value = '';
+    disarmMapClear();
+    changed();
+  }
+  function disarmMapClear() {
+    if (S && S.clearArm) { clearTimeout(S.clearArm); S.clearArm = 0; }
+    if (S) S.clearArmed = false;
+    const b = document.getElementById('rc-fsclear');
+    if (b) { b.classList.remove('armed'); b.innerHTML = CLEAR_HTML; b.setAttribute('aria-label', 'Clear the route'); }
+  }
+  function syncMapClear() {
+    const b = document.getElementById('rc-fsclear');
+    if (!b || !S) return;
+    const on = !!(S.expanded && S.route.wps.length >= 2);
+    b.hidden = !on;
+    if (!on) disarmMapClear();
+  }
+  /* first tap arms the button for 3 seconds ("Tap again to clear"); a second tap clears. No modal. */
+  function onMapClear(ev) {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    if (!S || !S.expanded || S.route.wps.length < 2) return;
+    if (S.clearArmed) { clearRoute(); return; }
+    S.clearArmed = true;
+    const b = document.getElementById('rc-fsclear');
+    if (b) {
+      b.classList.add('armed');
+      b.innerHTML = '<span>Tap again<br>to clear</span>';
+      b.setAttribute('aria-label', 'Tap again to clear the route');
+    }
+    if (S.clearArm) clearTimeout(S.clearArm);
+    S.clearArm = setTimeout(disarmMapClear, 3000);
+  }
   function setExpanded(on) {
     S.expanded = !!on;
     const st = document.getElementById('rc-stage'), btn = document.getElementById('rc-expand');
@@ -1668,6 +1710,7 @@ const RouteChartUI = (() => {
       btn.setAttribute('aria-label', S.expanded ? 'Close expanded map' : 'Expand map');
       btn.innerHTML = S.expanded ? '✕ Close' : EXPAND_HTML;
     }
+    syncMapClear();
     setTimeout(() => { try { S.map.invalidateSize(); if (S.route.wps.length >= 2) fitRoute(); } catch (_) {} }, 60);
   }
 
@@ -1788,12 +1831,8 @@ const RouteChartUI = (() => {
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     on('rc-undo', undo);
     on('rc-reverse', () => { pushUndo(); S.route.wps.reverse(); S.route.legAlts.reverse(); changed(); });
-    on('rc-clear', () => {
-      pushUndo(); S.route.wps = []; S.route.legAlts = []; S.pendingArr = false;
-      const box = document.getElementById('rc-stop-search'); const q = document.getElementById('rc-q-stop');
-      if (box) box.hidden = true; if (q) q.value = '';
-      changed();
-    });
+    on('rc-clear', clearRoute);
+    on('rc-fsclear', onMapClear);
     on('rc-addstop', () => {
       if (S.route.wps.length < 2 || S.pendingArr) return;
       const box = document.getElementById('rc-stop-search');
@@ -1864,7 +1903,7 @@ const RouteChartUI = (() => {
   async function mount() {
     const root = document.getElementById('rc');
     if (!root) return;
-    S = { tab: 'caa', route: readRoute(), undo: [], dragging: false, addMode: true, expanded: false, pendingArr: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
+    S = { tab: 'caa', route: readRoute(), undo: [], clearArmed: false, clearArm: 0, dragging: false, addMode: true, expanded: false, pendingArr: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
       sim: { s: 0, total: 0, speed: 60, playing: false, lastCall: -2, speak: true, hold: 0 } };
     const mine = S;
     bind();
@@ -1967,6 +2006,6 @@ const RouteChartUI = (() => {
     try { if (s.map) s.map.remove(); } catch (_) {}
   }
 
-  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo } };
+  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo, clearRoute } };
 })();
 window.RouteChartUI = RouteChartUI;

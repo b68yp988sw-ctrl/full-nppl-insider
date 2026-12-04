@@ -113,9 +113,35 @@ with sync_playwright() as p:
     check('tap adds a point in full screen', S("S.route.wps.length") == 3, S("S.route.wps.map(w=>w.name)"))
     pg.evaluate("()=>RouteChartUI._t.undo()")
     pg.wait_for_timeout(400)
+    # ---- v12: Clear route on the full-screen map (no modal, no undo pop-up; Undo restores) ----
+    check('Clear route is on the map when the route has two or more points', pg.locator('#rc-fsclear').is_visible() and 'Clear' in pg.inner_text('#rc-fsclear'))
+    boxes = pg.evaluate("""()=>{
+      const box=id=>{const e=document.getElementById(id);if(!e||e.hidden||e.getClientRects().length===0)return null;return e.getBoundingClientRect();}
+      const z=document.querySelector('.leaflet-control-zoom');
+      const ids={clear:box('rc-fsclear'),key:box('rc-keybtn'),close:box('rc-expand'),alt:box('rc-fsalt'),mode:box('rc-mode'),zoom:z&&z.getBoundingClientRect()};
+      const hit=(a,b)=>!!(a&&b&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top);
+      return {ids, overlapKey:hit(ids.clear,ids.key), overlapClose:hit(ids.clear,ids.close), overlapAlt:hit(ids.clear,ids.alt), overlapMode:hit(ids.clear,ids.mode), overlapZoom:hit(ids.clear,ids.zoom),
+        inView: ids.clear && ids.clear.left>=0 && ids.clear.right<=390 && ids.clear.top>=47 && ids.clear.bottom<=844};
+    }""")
+    check('Clear route does not cover the Key, Close, altitude, Tap-adds-point or zoom controls', not any([boxes['overlapKey'], boxes['overlapClose'], boxes['overlapAlt'], boxes['overlapMode'], boxes['overlapZoom']]) and boxes['inView'], boxes)
+    pg.click('#rc-fsclear'); pg.wait_for_timeout(200)
+    check('first tap asks to tap again and does not clear', S("S.route.wps.length") == 2 and 'Tap again' in pg.inner_text('#rc-fsclear') and S("S.clearArmed") is True)
+    pg.wait_for_timeout(3200)
+    check('the confirm wait ends after 3 seconds and the route is still there', S("S.route.wps.length") == 2 and S("S.clearArmed") is False and 'Clear' in pg.inner_text('#rc-fsclear') and 'Tap again' not in pg.inner_text('#rc-fsclear'))
+    pg.click('#rc-fsclear'); pg.wait_for_timeout(150)
+    pg.click('#rc-fsclear'); pg.wait_for_timeout(500)
+    check('second tap clears the shared route on the map', S("S.route.wps.length") == 0)
+    check('Clear route hides once the route is empty', not pg.locator('#rc-fsclear').is_visible())
+    check('clearing from the map does not show an undo pop-up', not pg.locator('#rc-undobar').is_visible() and pg.locator('#rc-undobar').count() == 0)
+    pg.evaluate("()=>RouteChartUI._t.undo()"); pg.wait_for_timeout(500)
+    check('Undo brings the route back after a map clear', S("S.route.wps.length===2 && S.route.wps[0].icao==='EGTB' && S.route.wps[S.route.wps.length-1].icao==='EGKA'"))
+    check('Clear route returns once the route is restored', pg.locator('#rc-fsclear').is_visible() and 'Clear' in pg.inner_text('#rc-fsclear'))
+    # still no pop-up after undo
+    check('undo after a map clear still has no pop-up bar', not pg.locator('#rc-undobar').is_visible() and pg.locator('#rc-undobar').count() == 0)
     # ---- close ----
     pg.click('#rc-expand'); pg.wait_for_timeout(500)
     check('close returns to the page', S("S.expanded") is False and not pg.locator('#rc-fsbar').is_visible())
+    check('Clear route is not shown on the collapsed map (Your route already has Clear)', not pg.locator('#rc-fsclear').is_visible())
     # ---- v8: Departing from / Arriving at / stop-off ----
     pg.locator('#rc-q-dep').scroll_into_view_if_needed()
     pg.wait_for_timeout(200)

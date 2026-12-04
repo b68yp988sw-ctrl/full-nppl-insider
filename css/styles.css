@@ -3657,6 +3657,11 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-expand { top: 10px; right: 10px; }
 .rc-mode { bottom: 22px; left: 10px; }
 .rc-mode.on { background: #065f46; border-color: #6ee7b7; }
+/* Clear route: sits beside the altitude control, full-screen only, shown when the route has at least two points */
+.rc-fscluster { display: none; }
+.rc-fsclear { display: none; }
+.rc-fsclear.armed { background: #7f1d1d; border-color: #fca5a5; text-align: center; line-height: 1.15; padding: 4px 10px; }
+.rc-fsclear.armed span { display: block; font-size: 12px; }
 .rc-keybtn { top: 54px; right: 10px; }
 .rc-key { position: absolute; z-index: 1150; top: 96px; right: 10px; width: 236px; max-height: calc(100% - 110px); overflow: auto; background: rgba(255,255,255,.97); color: #111827; border-radius: 12px; padding: 8px 10px; box-shadow: 0 6px 22px rgba(0,0,0,.35); font-size: 12.5px; line-height: 1.25; }
 .rc-key[hidden] { display: none; }
@@ -3853,7 +3858,7 @@ html.rc-map-open, html.rc-map-open body { overflow: hidden; }
 .rc-stamp { position: absolute; left: 6px; max-width: calc(100% - 118px); top: 6px; z-index: 650; pointer-events: none; padding: 4px 8px; border-radius: 8px; background: rgba(15, 23, 42, .82); color: #f8fafc; font-size: 10.5px; line-height: 1.3; }
 .rc-stamp b { color: #fca5a5; }
 /* route chart: full screen (nearly edge to edge, inside the safe areas) with tabs and altitude on the map */
-.rc-fsbar, .rc-fsalt { display: none; }
+.rc-fsbar, .rc-fsalt, .rc-fscluster { display: none; }
 .rc-stage.rc-full { top: var(--safe-t); bottom: var(--safe-b); left: 0; right: 0; transform: none; width: auto; max-width: none; z-index: 2000; }
 .rc-stage.rc-full .rc-fsbar { display: flex; position: absolute; top: 6px; left: 6px; right: 100px; z-index: 1100; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(13,12,30,.88); border: 1.5px solid rgba(255,255,255,.55); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .rc-fstab { flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 0; border-radius: 9px; background: transparent; color: #cbd5e1; font: 800 10.5px/1.1 var(--font); cursor: pointer; padding: 2px; }
@@ -3862,7 +3867,9 @@ html.rc-map-open, html.rc-map-open body { overflow: hidden; }
 .rc-stage.rc-full .rc-expand { top: 6px; right: 6px; min-height: 50px; padding: 0 14px; background: #b91c1c; border-color: #fff; font-size: 15px; }
 .rc-stage.rc-full .rc-keybtn { top: 64px; right: 6px; min-height: 44px; }
 .rc-stage.rc-full .rc-stamp { top: 64px; left: 6px; right: 70px; }
-.rc-stage.rc-full .rc-fsalt { display: flex; position: absolute; left: 8px; bottom: 74px; z-index: 1100; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(13,12,30,.9); border: 1.5px solid rgba(255,255,255,.6); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.rc-stage.rc-full .rc-fscluster { display: flex; position: absolute; left: 8px; bottom: 74px; z-index: 1100; align-items: center; gap: 6px; }
+.rc-stage.rc-full .rc-fsalt { display: flex; position: static; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(13,12,30,.9); border: 1.5px solid rgba(255,255,255,.6); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.rc-stage.rc-full .rc-fsclear:not([hidden]) { display: inline-flex; position: static; min-height: 44px; padding: 0 10px; font-size: 13px; gap: 5px; }
 .rc-fsstep { width: 44px; height: 44px; border-radius: 9px; border: 0; background: #334155; color: #fff; font: 800 22px/1 var(--font); cursor: pointer; }
 .rc-fsalt-v { min-width: 76px; text-align: center; color: #fff; font: 800 14px/1 var(--font); }
 .rc-stage.rc-full .rc-mode { bottom: 22px; left: 8px; min-height: 44px; }
@@ -3970,7 +3977,7 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .rc-toast.rc-toast-radio { background: rgba(15, 23, 42, .94); border-color: #22c55e; color: #f8fafc; }
 .rc-toast-radio .rc-toast-h { display: block; font: 800 11px/1.2 var(--font); color: #86efac; letter-spacing: .3px; margin-bottom: 2px; }
 .rc-toast-radio .rc-toast-t { -webkit-line-clamp: 3; }
-.rc-stage.rc-full.rc-has-mprof .rc-fsalt { bottom: 150px; }
+.rc-stage.rc-full.rc-has-mprof .rc-fscluster { bottom: 150px; }
 .rc-stage.rc-full.rc-has-mprof .rc-mode { bottom: 96px; }
 .rc-stage.rc-full .rc-nmpill, .rc-stage.rc-full .rc-simbadge { top: 116px; }
 .rc-nmpill[hidden], .rc-mprof[hidden] { display: none; }
