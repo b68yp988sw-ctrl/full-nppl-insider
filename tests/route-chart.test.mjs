@@ -426,4 +426,138 @@ test('radio v4: Booker -> Oxford through the Benson MATZ: Wycombe Radio, Souther
   assert.ok(l.x.some(e => e[1] === 'G-XXXX, roger, squawk 7000, frequency change approved.') && l.x.some(e => e[1] === 'G-XXXX, changing to Oxford Approach 125.090.'));
 });
 
+
+/* ---- v5: departure from / arrival at an aerodrome inside a control zone; coordinated handovers (CAP 413) ---- */
+function zoneRoute() {
+  /* "In" aerodrome at 51N 0.6W inside IN CTR (Class D, Zone Radar); "Out" aerodrome 51N 0.6E outside */
+  const r = { wps: [{ lat: 51, lon: -0.6, name: 'In', short: 'In', icao: 'EGZI' }, { lat: 51, lon: 0.6, name: 'Out', short: 'Out' }], alt: 2000, legAlts: [] };
+  const ctr = { n: 'IN CTR', k: 'CTR', c: 'D', lo: [0, 'SFC'], hi: [2500, 'ALT'], g: [50.9, -0.75, 50.9, -0.35, 51.1, -0.35, 51.1, -0.75], s: ['Zone Radar', '120.230', 'AIP'] };
+  const atz = box('IN ATZ', 'ATZ', 'G', [0, 'SFC'], [2000, 'ALT'], -0.6, 51, 0.03); atz.s = ['In Tower', '118.205', 'AIP'];
+  const ad = { EGZI: { aero: ['In Tower', '118.205', 'TWR', ''], app: ['Zone Radar', '120.230', 'APP', ''], atis: ['In Information', '130.880'], cct: 'ALT', vrp: [['East Gate', 51.0, -0.37]] } };
+  return { r, ctr, atz, ad };
+}
+const svcFor = x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null;
+test('radio v5: departure from inside a control zone: ATIS, taxi, VFR departure clearance with squawk and QNH read back, take-off, Tower to Radar, zone boundary, squawk 7000', () => {
+  const { r, ctr, atz, ad } = zoneRoute();
+  const calls = C.radioSequence(r, C.analyse(r, [ctr, atz], { svcFor }), { ad, depUnit: C.airfieldUnit(r.wps[0], null, [], ad) });
+  const k = calls.filter(c => !c.warn).map(c => c.kind + (c.phase ? ':' + c.phase : ''));
+  assert.deepEqual(k.slice(0, 6), ['departure', 'depclr', 'takeoff', 'dep-handover', 'depzone:call', 'handover:leave'], k.join(' '));
+  const L = n => calls.find(c => c.kind === n);
+  assert.equal(L('departure').x[0][1], 'In Tower, G-XXXX, C42 at [parking position], information [letter], QNH [pressure], request taxi for VFR flight to Out, leaving the zone via East Gate, [number] POB.');
+  assert.ok(/listen to In Information 130.880/.test(L('departure').note));
+  assert.deepEqual(L('depclr').x, [
+    ['atc', 'G-XXXX, after departure cleared to zone boundary via East Gate, VFR, not above altitude 2,000 feet, QNH [pressure], squawk [code].'],
+    ['rb', 'After departure cleared to zone boundary via East Gate, VFR, not above altitude 2,000 feet, QNH [pressure], squawk [code], G-XXXX.'],
+    ['atc', 'G-XXXX, correct.']]);
+  assert.deepEqual(L('takeoff').x.map(e => e[1]), ['G-XXXX, ready for departure.', 'G-XXXX, runway [designator], cleared for take-off, surface wind [direction] degrees [speed] knots.', 'Runway [designator], cleared for take-off, G-XXXX.']);
+  assert.deepEqual(L('dep-handover').x, [['atc', 'G-XXXX, contact Zone Radar on 120.230.'], ['rb', 'Zone Radar 120.230, G-XXXX.']]);
+  assert.equal(L('dep-handover').unit, 'In Tower');
+  const dz = calls.find(c => c.kind === 'depzone');
+  assert.equal(dz.unit, 'Zone Radar');
+  assert.equal(dz.x[0][1], 'Zone Radar, G-XXXX, airborne runway [designator], climbing to altitude 2,000 feet, QNH [pressure], en-route East Gate.');
+  assert.equal(dz.x[1][1], 'G-XXXX, Zone Radar, roger, report at the zone boundary.');
+  const lv = calls.find(c => c.phase === 'leave' && c.unit === 'Zone Radar');
+  assert.equal(lv.x[0][1], 'G-XXXX, passing the zone boundary at East Gate, 2,000 feet.');
+  assert.ok(lv.x.some(e => e[1] === 'G-XXXX, roger, squawk 7000, frequency change approved.'));
+  const zone = C.analyse(r, [ctr, atz]).airspace.find(x => x.kind === 'CTR');
+  assert.ok(Math.abs(lv.s - zone.sOut) < 0.05, 'leaving report at the zone boundary');
+  /* no "leaving the ATZ, changing to" (the Tower hands you over), no transit request for your own zone, no generic text */
+  assert.ok(!calls.some(c => c.kind === 'leave-atz' || c.kind === 'transit'));
+  allLines(calls).forEach(t => assert.ok(!META.test(t), t));
+  /* in order: taxi < clearance < take-off < handover < airborne report < boundary */
+  const sx = ['departure', 'depclr', 'takeoff', 'dep-handover', 'depzone'].map(n => L(n).s).concat([lv.s]);
+  sx.forEach((v, i) => i && assert.ok(v > sx[i - 1], 'order ' + sx.join(',')));
+});
+test('radio v5: no published VRP near the zone exit -> "Check with airfield", never a made-up point', () => {
+  const { r, ctr, atz, ad } = zoneRoute();
+  ad.EGZI.vrp = [['Far Away', 51.4, -0.6]];
+  const calls = C.radioSequence(r, C.analyse(r, [ctr, atz], { svcFor }), { ad, depUnit: C.airfieldUnit(r.wps[0], null, [], ad) });
+  assert.ok(/via \[exit point: Check with airfield\]/.test(calls.find(c => c.kind === 'depclr').x[0][1]));
+  assert.ok(!allLines(calls).some(t => /Far Away/.test(t)));
+});
+test('radio v5: departure airfield inside a zone with only air/ground radio: honest warning, no invented clearance', () => {
+  const { r, ctr, atz } = zoneRoute();
+  const calls = C.radioSequence(r, C.analyse(r, [ctr, atz], { svcFor }), { depUnit: { cs: 'In Radio', f: '118.205', src: 'AIP', svc: 'A/G' } });
+  const w = calls.find(c => c.warn && /inside the IN CTR/i.test(c.title));
+  assert.ok(w && /Check with airfield/.test(w.note));
+  assert.ok(!calls.some(c => c.kind === 'depclr' || c.kind === 'takeoff'));
+});
+test('radio v5: arrival into a control zone (mirrored): zone entry request, entry clearance via VRP, VRP report, Radar to Tower, short first call to Tower, QNH circuit', () => {
+  const { ctr, atz, ad } = zoneRoute();
+  const r = { wps: [{ lat: 51, lon: 0.6, name: 'Out', short: 'Out' }, { lat: 51, lon: -0.6, name: 'In', short: 'In', icao: 'EGZI' }], alt: 2000, legAlts: [] };
+  const A = C.analyse(r, [ctr, atz], { svcFor });
+  const calls = C.radioSequence(r, A, { ad, arrUnit: C.airfieldUnit(r.wps[1], null, [], ad, 'join'), arrCircuitUnit: C.airfieldUnit(r.wps[1], null, [], ad) });
+  const az = calls.filter(c => c.kind === 'arrzone');
+  assert.deepEqual(az.map(c => c.phase), ['call', 'clear', 'enter']);
+  assert.equal(az[0].x[0][1], 'Zone Radar, G-XXXX, request Basic Service and zone entry.');
+  assert.ok(/VFR, information \[letter\], inbound for landing, request zone entry via East Gate\.$/.test(az[0].x[2][1]), az[0].x[2][1]);
+  assert.ok(az[0].x.some(e => e[0] === 'atc' && /squawk \[code\]/.test(e[1])));
+  assert.equal(az[1].x[0][1].replace(/identified [^,]+, /, ''), 'G-XXXX, cleared to enter the In control zone via East Gate, VFR, not above altitude 2,000 feet, QNH [pressure], report at East Gate.');
+  assert.equal(az[2].x[0][1], 'G-XXXX, East Gate, altitude 2,000 feet.');
+  const h = calls.find(c => c.phase === 'leave' && c.unit === 'Zone Radar');
+  assert.deepEqual(h.x, [['me', 'G-XXXX, field in sight.'], ['atc', 'G-XXXX, contact In Tower on 118.205.'], ['rb', 'In Tower 118.205, G-XXXX.']]);
+  const j = calls.find(c => c.kind === 'join');
+  assert.equal(j.unit, 'In Tower');
+  assert.deepEqual(j.x.map(e => e[1]), ['In Tower, G-XXXX, altitude 2,000 feet.', 'G-XXXX, In Tower, join [left/right]-hand downwind runway [designator], QNH [pressure].', 'Join [left/right]-hand downwind runway [designator], QNH [pressure], G-XXXX.']);
+  assert.ok(az[0].s < az[1].s && az[1].s < az[2].s && az[2].s < h.s && h.s < j.s);
+  const zone = A.airspace.find(x => x.kind === 'CTR');
+  assert.ok(az[1].s < zone.sIn && Math.abs(az[2].s - zone.sIn) < 0.05, 'cleared before the boundary, report at it');
+});
+
+/* real AIP data (AIRAC 2612): Southampton (EGHI) is inside the Southampton CTR; AD 2.20 accepts General Aviation
+   with prior permission; units AD 2.18: Southampton Tower 118.205, Solent Radar 120.230, ATIS 130.880 */
+test('radio v5: real Southampton -> Shoreham: Southampton Tower, Solent Radar (exit Bishops Waltham), Goodwood Information, Shoreham Approach, Shoreham Tower', () => {
+  const calls = realRoute('EGHI', 'EGKA');
+  assert.deepEqual(unitOrder(calls), ['Southampton Tower', 'Solent Radar', 'Goodwood Information', 'Shoreham Approach', 'Shoreham Tower']);
+  const d = calls.find(c => c.kind === 'depclr');
+  assert.equal(d.x[0][1], 'G-XXXX, after departure cleared to zone boundary via Bishops Waltham, VFR, not above altitude 2,000 feet, QNH [pressure], squawk [code].');
+  assert.ok(/Southampton Information 130.880/.test(calls[0].note));
+  assert.deepEqual(calls.find(c => c.kind === 'dep-handover').x[0], ['atc', 'G-XXXX, contact Solent Radar on 120.230.']);
+  assert.ok(/AD 2.22 EGHI: "6 Visual Reference Points \(VRP\) VFR traffic requesting transit/.test(calls[0].note));
+});
+test('radio v5: real Shoreham -> Southampton: zone entry via Bishops Waltham with Solent Radar, handover to Southampton Tower 118.205, circuit on QNH (AD 2.22 "1000 FT ALT")', () => {
+  const calls = realRoute('EGKA', 'EGHI');
+  const o = unitOrder(calls);
+  assert.deepEqual(o.slice(-3), ['Goodwood Information', 'Solent Radar', 'Southampton Tower'], o.join(' > '));
+  assert.ok(allLines(calls).includes('Solent Radar, G-XXXX, request Basic Service and zone entry.'));
+  assert.ok(allLines(calls).some(t => /cleared to enter the Southampton control zone via Bishops Waltham/.test(t)));
+  assert.ok(allLines(calls).includes('G-XXXX, contact Southampton Tower on 118.205.'));
+  assert.equal(calls.find(c => c.kind === 'join').x[0][1], 'Southampton Tower, G-XXXX, altitude 2,000 feet.');
+  assert.ok(/QNH \[pressure\]\.$/.test(calls.find(c => c.kind === 'join').x[1][1]));
+});
+test('radio v5: Booker -> Shoreham handovers: Heathrow -> Farnborough -> Gatwick -> Shoreham are "contact X on Y" and each next first call is callsign + level only (CAP 413 3.26)', () => {
+  const calls = realRoute('EGTB', 'EGKA');
+  const firsts = ['Farnborough Radar', 'Gatwick Director', 'Shoreham Approach'].map(u => calls.find(c => c.unit === u && !c.warn));
+  assert.deepEqual(firsts.map(c => c.x[0][1]), ['Farnborough Radar, G-XXXX, altitude 2,000 feet.', 'Gatwick Director, G-XXXX, altitude 2,000 feet.', 'Shoreham Approach, G-XXXX, altitude 2,000 feet.']);
+  firsts.forEach(c => assert.ok(!c.x.some(e => /request Basic Service|pass your message|squawk \[code\]|identified/.test(e[1])), JSON.stringify(c.x)));
+  ['Farnborough Radar on 133.440', 'Gatwick Director on 126.825', 'Shoreham Approach on 123.155'].forEach(t => assert.ok(allLines(calls).some(l => l.endsWith('contact ' + t + '.')), t));
+  /* Heathrow is the first radar unit: a full freecall with a squawk */
+  const h = calls.find(c => c.unit === 'Heathrow Radar' && c.phase === 'call');
+  assert.equal(h.x[0][1], 'Heathrow Radar, G-XXXX, request Basic Service and zone transit.');
+  assert.ok(h.x.some(e => e[1] === 'G-XXXX, roger, Basic Service, squawk [code].'));
+  /* the squawk is only ever changed to 7000 by a release, never re-issued after a handover */
+  assert.equal(allLines(calls).filter(t => /squawk \[code\]\.$/.test(t) && /^G-XXXX, roger, Basic Service/.test(t)).length, 1);
+});
+test('radio v5: a release with "squawk 7000, frequency change approved" is followed by a fresh full call (Benson MATZ -> Oxford Approach)', () => {
+  const calls = realRoute('EGTB', 'EGTK');
+  const rel = calls.find(c => c.unit === 'Southern Mil' && c.phase === 'leave');
+  assert.ok(rel.x.some(e => e[1] === 'G-XXXX, roger, squawk 7000, frequency change approved.'));
+  const j = calls.find(c => c.kind === 'join');
+  assert.equal(j.x[0][1], 'Oxford Approach, G-XXXX, request join.');
+  assert.equal(j.x[1][1], 'G-XXXX, Oxford Approach, pass your message.');
+});
+test('radio v5 guard: across real routes every handed-over first call is short, every fresh call follows a release, nothing generic', () => {
+  [['EGTB', 'EGKA'], ['EGTB', 'EGTK'], ['EGHI', 'EGKA'], ['EGKA', 'EGHI'], ['EGHH', 'EGHI']].forEach(([a, b]) => {
+    const calls = realRoute(a, b).filter(c => !c.warn);
+    allLines(calls).forEach(t => assert.ok(!META.test(t), a + '>' + b + ': ' + t));
+    calls.forEach((c, i) => {
+      if (!i || c.unit === calls[i - 1].unit) return;
+      const prev = calls[i - 1], said = prev.x.map(e => e[1]).join(' ');
+      if (c.kind === 'depzone') return; /* Tower -> Radar after take-off: the CAP 413 Figure 25 departure report, tested above */
+      if (/contact /.test(said)) assert.match(c.x[0][1], /^[A-Z][A-Za-z ]+, G-XXXX, altitude [\d,]+ feet\.$/, a + '>' + b + ' after "contact": ' + c.x[0][1]);
+      else assert.ok(!/^[A-Z][A-Za-z ]+, G-XXXX, altitude [\d,]+ feet\.$/.test(c.x[0][1]), a + '>' + b + ' short call without a handover: ' + c.x[0][1]);
+    });
+  });
+});
+
 console.log(`\n${pass} passed`);

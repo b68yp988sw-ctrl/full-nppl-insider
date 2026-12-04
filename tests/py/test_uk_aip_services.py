@@ -34,4 +34,23 @@ assert SV.aerodrome_units(SV.ad218(p, 'EGTB'))['aero'][:3] == ['Wycombe Radio', 
 assert '571520N' not in H.to_text('<ins class="AmdtInsertedAIRAC">571519N</ins><del class="AmdtDeletedAIRAC">571520N</del>'); ok += 1
 p = write('EGYY', [('TWR', 'Y TOWER', '<ins>118.505</ins><del>118.500</del>', 'H24')])
 assert SV.ad218(p, 'EGYY')[0]['f'] == '118.505'; ok += 1
+# v5: ATIS from AD 2.18; AD 2.22 circuit altitude reference and the VFR route text (quoted, never paraphrased)
+p = write('EGHI', [('APP', 'SOLENT RADAR', '120.230 DOC 50 NM/5500 FT.', 'H24'), ('TWR', 'SOUTHAMPTON TOWER', '118.205', 'H24'),
+                   ('ATIS', 'SOUTHAMPTON INFORMATION', '130.880', 'HO')])
+assert SV.atis_unit(SV.ad218(p, 'EGHI')) == ['Southampton Information', '130.880']; ok += 1
+p = write('EGTK', [('ATIS', 'OXFORD ATIS', '136.230', 'HO')])
+assert SV.atis_unit(SV.ad218(p, 'EGTK')) == ['Oxford ATIS', '136.230']; ok += 1
+T = ('EGHI AD 2.22 FLIGHT PROCEDURES TRULES_PROC;RULES_PROC_ID;161 1 Circuits Unless flying a circling approach procedure, circuits shall normally be flown '
+     'during daylight hours by propeller driven aircraft and helicopters at 1000 FT ALT and turbojet aircraft at 1500 FT ALT. 6 Visual Reference Points (VRP) '
+     'VFR traffic requesting transit of the Southampton CTR routeing west-east or east-west can expect clearance subject to traffic as follows: West Route: '
+     'Bishops Waltham VRP - Romsey VRP; East Route: Romsey VRP - Bishops Waltham VRP. Details of VRPs are available in the consolidated list. EGHI AD 2.23 X')
+i = SV.ad222_info(T, 'EGHI')
+assert i['cct'] == 'ALT' and i['vfr'].startswith('6 Visual Reference Points (VRP) VFR traffic requesting transit') and 'Details of VRPs' not in i['vfr'], i; ok += 1
+assert SV.ad222_info('EGXX AD 2.22 FLIGHT PROCEDURES nothing here. EGXX AD 2.23', 'EGXX') == {}; ok += 1
+# NATS AIS VRP list (CSV): degrees-minutes-seconds, several aerodromes per VRP
+d = tempfile.mkdtemp(); c = os.path.join(d, 'v.csv')
+open(c, 'w').write('VRP name,Latitude,Longitude,Associated Aerodrome,ICAO Code,Valid From\nBISHOPS WALTHAM,505717.00N,0011235.00W,SOUTHAMPTON,EGHI,02/10/2025\n'
+                   'NEEDLES LIGHTHOUSE,503945N,0013529W,"BOURNEMOUTH, SOUTHAMPTON","EGHH, EGHI",02/10/2025\n')
+v = SV.nats_vrps(c)
+assert v['EGHI'][0] == ['Bishops Waltham', 50.95472, -1.20972] and v['EGHH'][0][0] == 'Needles Lighthouse' and len(v['EGHI']) == 2, v; ok += 1
 print(ok, 'passed')
