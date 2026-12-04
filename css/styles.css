@@ -3949,3 +3949,6 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 
 /* v3: chart-style beacon box, ident over frequency */
 .c5-navbox.c5-navbox2 { text-align: center; line-height: 1.05; font-size: 11px; padding: 2px 5px; border-width: 1.6px; }
+
+/* v3: no route-editing handles over the plane in the radio simulator */
+.rc-stage.rc-sim-on .rc-mid { display: none; }

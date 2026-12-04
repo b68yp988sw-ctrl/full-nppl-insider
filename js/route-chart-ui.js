@@ -1099,8 +1099,9 @@ const RouteChartUI = (() => {
         ${sw2('TMZ', '', 'Transponder Mandatory Zone (TMZ)')}
         ${sw2('RMZ', '', 'Radio Mandatory Zone (RMZ)')}
         <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#f97316" fill-opacity=".15" stroke="#ea580c" stroke-dasharray="4 3" stroke-width="1.6"/></svg>NOTAM on your route</li>
-        ${t === 'caa' ? `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M2 5h30" stroke="#262626" stroke-width="1.2"/><path d="M8 2v6M16 2v6M24 2v6" stroke="#262626"/><path d="M2 12h30" stroke="#d8392f" stroke-width="2.6"/></svg>Railway, main road</li>
-        <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><rect x="2" y="2" width="14" height="12" fill="#f5dc2c" stroke="#6f5f12" stroke-width=".8"/><rect x="18" y="2" width="14" height="12" fill="#e8cfa9"/></svg>Town, high ground (layer tints from 500 ft)</li>` : ''}
+        ${t === 'caa' ? `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M2 5h30" stroke="#262626" stroke-width="1.2"/><path d="M8 2v6M16 2v6M24 2v6" stroke="#262626"/><path d="M2 12h30" stroke="#d42f38" stroke-width="1.7"/></svg>Railway, main road</li>
+        <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><rect x="2" y="2" width="14" height="12" fill="#f2d22a" stroke="#3b3317" stroke-width="1"/><rect x="18" y="2" width="14" height="12" fill="#eed3ac"/></svg>Town, high ground (layer tints from 500 ft)</li>
+        <li><svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><rect x="3" y="1" width="28" height="20" fill="#fff" stroke="#34338a" stroke-width="1.4"/><text x="17" y="9.5" font-size="7.5" font-weight="700" text-anchor="middle" fill="#34338a">HEN</text><text x="17" y="18" font-size="7" text-anchor="middle" fill="#34338a">433.5</text></svg>Radio beacon: ident over frequency. VHF omnidirectional range (VOR) and distance measuring equipment (DME) in MHz, with a compass rose; non-directional beacon (NDB) in kHz, with a dotted circle</li>` : ''}
         </ul>${mini ? `<p class="rc-key-n">Only airspace that matters at ${fmtFt(S.route.alt)} is shown: what you are in, or within 1,000 ft above you. Tap the map (with "Tap shows info" on) for the full details.</p>` : '<p class="rc-key-n">Tap the map (with "Tap shows info" on) for any airspace\'s class, limits, unit and frequency.</p>'}`;
       return;
     }
@@ -1174,7 +1175,10 @@ const RouteChartUI = (() => {
       if (cur && !force && S.sim.playing && S.sim.speak) speakCall(cur);
       const tl = radio && radio.querySelector('.rc-tl'), act = tl && tl.querySelector('.on');
       if (act) tl.scrollTop = Math.max(0, act.offsetTop - tl.offsetTop - 30);
+      S.sim.finalShown = null;
     }
+    /* on final: the banner moves on to the final call and its reply */
+    if (cur && cur.kind === 'circuit' && !force && S.sim.playing && S.analysis && S.sim.s >= S.analysis.total - 0.6 && S.sim.finalShown !== idx) { S.sim.finalShown = idx; radioToast(cur); }
   }
   const UTN = { ATC: 'an air traffic control unit (Approach, Radar or Zone)', TWR: 'an air traffic control Tower', AFIS: 'an aerodrome flight information service (AFIS, callsign "Information")', AG: 'an air/ground radio station (callsign "Radio")' };
   function callCard(c, calls) {
@@ -1205,7 +1209,12 @@ const RouteChartUI = (() => {
   function radioToast(c) {
     const el = document.getElementById('rc-toast');
     if (!el) return;
-    const me = (c.pilot || [])[0] || '', atc = (c.reply || [])[0] || '';
+    let me = (c.pilot || [])[0] || '', atc = (c.reply || [])[0] || '';
+    /* in the circuit: on final, show the final call and its reply (cleared to land / land at your discretion / wind) */
+    if (c.kind === 'circuit' && c.x && S.sim && S.analysis && S.sim.s >= S.analysis.total - 0.6) {
+      const mes = c.x.filter(e => e[0] === 'me'), i = c.x.indexOf(mes[mes.length - 1]);
+      if (i >= 0) { me = c.x[i][1]; const nx = c.x.slice(i + 1).find(e => e[0] === 'atc'); atc = nx ? nx[1] : ''; }
+    }
     el.className = 'rc-toast rc-toast-radio';
     el.innerHTML = `<span class="rc-toast-h">📻 Simulated radio · ${esc(c.unit || '')}${c.f ? ' ' + esc(c.f) : ''}</span><span class="rc-toast-t"><b>You:</b> ${esc(me)}${atc ? `<br><b>${esc((c.unit || 'ATC').split(' ')[0])}:</b> ${esc(atc)}` : ''}</span>`;
     el.title = me + (atc ? ' / ' + atc : '');
