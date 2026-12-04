@@ -1,7 +1,9 @@
 /* UK route chart (v52, 4 Dec 2026): four views of one planned route.
- *   CAA style  - our own vector chart drawn in the colours and conventions of the UK 1:500,000 chart, on a light topographic base
+ *   1:500,000 chart - our own vector chart in the manner of the UK 1:500,000 chart (terrain tints, towns, roads, railways,
+ *                     graticule, banded airspace, boxed class labels), drawn by js/chart500.js from open data
  *   Satellite  - the same overlays on Esri World Imagery, high contrast
- *   Simple     - clean, minimal: only the airspace that matters at your altitude
+ *   Simple     - clean electronic-flight-bag look: pale base, pink control zones, magenta route, profile strip;
+ *                only the airspace that matters at your altitude
  *   Radio sim  - a little plane flies the route and shows the radio calls (CAP 413 patterns) and warnings
  * Our own rendering from open data (openAIP, ASSelect/UK AIP, NATS NOTAM bulletin). It is not a copy of any CAA or NATS chart.
  * TRAINING AID ONLY, NOT FOR NAVIGATION. */
@@ -13,7 +15,7 @@ const RouteChartUI = (() => {
   const NC = () => window.NavCalc;
   const UK_FIT = [[49.85, -8.2], [60.9, 1.9]];
   const TABS = [
-    { id: 'caa', t: 'CAA style' },
+    { id: 'caa', t: '1:500,000 chart' },
     { id: 'sat', t: 'Satellite' },
     { id: 'simple', t: 'Simple' },
     { id: 'sim', t: 'Radio sim' }
@@ -157,6 +159,10 @@ const RouteChartUI = (() => {
           <button type="button" class="rc-fab rc-keybtn" id="rc-keybtn" aria-expanded="false">Key</button>
           <div class="rc-key" id="rc-key" hidden></div>
           <div class="rc-toast" id="rc-toast" hidden role="alert"></div>
+          <div class="rc-nmpill" id="rc-nmpill" hidden></div>
+          <div class="rc-mprof" id="rc-mprof" hidden></div>
+          <div class="rc-simbadge" id="rc-simbadge" aria-hidden="true">SIMULATOR · training only</div>
+          <button type="button" class="rc-simfab" id="rc-simfab" aria-label="Play the simulated flight">▶ Play flight</button>
         </div>
         <div class="rc-sim" id="rc-sim" hidden>
           <div class="rc-simbar">
@@ -167,6 +173,7 @@ const RouteChartUI = (() => {
               <button type="button" class="rc-chip on" data-rc-speed="60">×60</button>
               <button type="button" class="rc-chip" data-rc-speed="180">×180</button>
             </div>
+            <button type="button" class="rc-chip rc-speak" id="rc-speak" aria-pressed="false" title="Read the simulated radio calls aloud (device voice)">🔈 Speak calls</button>
           </div>
           <p class="rc-simstat" id="rc-simstat"></p>
           <section class="rc-radio" id="rc-radio" aria-live="polite"></section>
@@ -221,7 +228,9 @@ const RouteChartUI = (() => {
           <li>Unit callsigns and frequencies marked “UK AIP data”, and obstacles: ASSelect UK airspace data by Alan Sparrow (CC0), from the UK AIP. Airfield sheets: UK AIP AD 2 (AIRAC 29 OCT 2026).</li>
           <li>NOTAMs: the National Air Traffic Services (NATS) public Pre-flight Information Bulletin (PIB).</li>
           <li>Procedures: Skyway Code (CAP 1535), CAP 413 Radiotelephony Manual, Rules of the Air Regulations 2015, UK AIP ENR.</li>
-          <li>Base maps: Esri World Topographic Map, World Imagery and Light Gray Canvas (© Esri and its data partners, © OpenStreetMap contributors).</li>
+          <li>1:500,000 chart and Simple base maps: our own drawing. Terrain layer tints from the open Terrarium elevation tiles (SRTM, GMTED and others; AWS Open Data); towns, woods, water, rivers, roads, railways and place names in Great Britain from OS Open Zoomstack (contains OS data © Crown copyright and database right, Open Government Licence v3.0); Northern Ireland from OpenStreetMap (© OpenStreetMap contributors, ODbL). Condensed labels: Roboto Condensed (SIL Open Font License). Nothing is copied or traced from CAA charts.</li>
+          <li>Lower Airspace Radar Service (LARS) notes: UK AIP ENR 1.6 (units, frequencies, Farnborough sectors).</li>
+          <li>Satellite view: Esri World Imagery (© Esri and its data partners).</li>
         </ul>
         <button type="button" class="rc-btn" data-go="chart">Chart legend lessons and quiz</button>
       </section>
@@ -287,45 +296,89 @@ const RouteChartUI = (() => {
     if (m) { ['caa', 'sat', 'simple', 'sim'].forEach(t => m.classList.toggle('rc-t-' + t, t === id)); }
     const sim = document.getElementById('rc-sim');
     if (sim) sim.hidden = id !== 'sim';
-    const stg = document.getElementById('rc-stage'); if (stg) stg.classList.toggle('rc-sim-on', id === 'sim');
+    const stg = document.getElementById('rc-stage'); if (stg) { stg.classList.toggle('rc-sim-on', id === 'sim'); ['caa', 'sat', 'simple', 'sim'].forEach(t => stg.classList.toggle('rc-tab-' + t, t === id)); }
     const toastEl = document.getElementById('rc-toast'); if (toastEl) toastEl.hidden = true;
     if (id !== 'sim') simPause();
     if (!S.map) return;
     applyBase();
     drawAirspace();
-    drawRoute();
     drawPoints();
+    drawRoute();
     renderKey();
+    renderMapExtras();
     if (id === 'sim') simPrepare();
     else if (S.plane) { S.plane.remove(); S.plane = null; }
     setTimeout(() => { try { S.map.invalidateSize(); if (S.route.wps.length >= 2) fitRoute(); } catch (_) {} }, 50);
   }
   function applyBase() {
     if (!S || !S.map) return;
-    const want = S.tab === 'sat' ? ['sat', 'satLabels'] : (S.tab === 'caa' ? ['topo'] : ['gray', 'grayLabels']);
+    const c5 = !!S.tiles.chartBase;
+    const want = S.tab === 'sat' ? ['sat', 'satLabels'] : (S.tab === 'caa' ? (c5 ? ['terrain', 'chartBase'] : ['topo']) : (c5 ? ['skyBase'] : ['gray', 'grayLabels']));
     Object.keys(S.tiles).forEach(k => {
       const on = want.includes(k);
       if (on && !S.map.hasLayer(S.tiles[k])) S.tiles[k].addTo(S.map);
       if (!on && S.map.hasLayer(S.tiles[k])) S.map.removeLayer(S.tiles[k]);
     });
   }
+  function aspListFor(tab) {
+    const alt = S.route.alt;
+    return S.data.asp.filter(a => {
+      if (tab === 'simple' || tab === 'sim') return relevantSimple(a, alt);
+      return a.k !== 'OTHER';
+    }).slice().sort((a, b) => zOrder(a) - zOrder(b));
+  }
   function drawAirspace() {
     if (!S || !S.map || !S.data) return;
     if (S.aspLayer) S.aspLayer.remove();
+    const list = S.aspList = aspListFor(S.tab);
+    list.forEach(a => C().ringOf(a));
+    /* 1:500,000 chart and Simple: drawn on canvas tiles with chart-style edge bands, hatching and dotted lines */
+    if (S.tab !== 'sat' && window.Chart500) {
+      const g = S.aspLayer = Chart500.makeAirspace(L, { style: S.tab === 'caa' ? 'chart' : 'sky', ringOf: C().ringOf, layer: { pane: 'rc-asp' } });
+      g._list = list; g.addTo(S.map);
+      return;
+    }
     const g = S.aspLayer = L.layerGroup();
-    const alt = S.route.alt;
-    const list = S.data.asp.filter(a => {
-      if (S.tab === 'simple' || S.tab === 'sim') return relevantSimple(a, alt);
-      return a.k !== 'OTHER';
-    }).slice().sort((a, b) => zOrder(a) - zOrder(b));
-    const interactive = !S.addMode;
     list.forEach(a => {
       const ring = C().ringOf(a).map(p => [p.lat, p.lon]);
-      const poly = L.polygon(ring, Object.assign({ renderer: S.canvas, interactive, lineJoin: 'round' }, styleFor(a, S.tab)));
-      if (interactive) poly.on('click', ev => { L.DomEvent.stopPropagation(ev); openAirspacePopup(a, ev.latlng); });
-      poly.addTo(g);
+      L.polygon(ring, Object.assign({ renderer: S.canvas, interactive: false, lineJoin: 'round' }, styleFor(a, S.tab))).addTo(g);
     });
     g.addTo(S.map);
+  }
+  /* Tap on the map (when tapping does not add a point): a card for every airspace at that spot, innermost first */
+  function aspAt(ll) {
+    return (S.aspList || []).filter(a => a.k !== 'OTHER' && pointInAsp(a, ll.lat, ll.lng))
+      .sort((a, b) => (Chart500 ? (Chart500.ORDER[b.k] || 0) - (Chart500.ORDER[a.k] || 0) : 0) || C().limitFt(a.lo) - C().limitFt(b.lo)).slice(0, 5);
+  }
+  function aspRequirements(a) {
+    const r = [];
+    const svc = svcFor(a);
+    const unit = svc ? svc.cs + (svc.f ? ' ' + svc.f + ' MHz' : ' (frequency: check AIP)') : 'the unit in the UK AIP (check AIP)';
+    if (a.k === 'RMZ') r.push('Radio Mandatory Zone (RMZ): call ' + unit + ' before you enter and keep listening while inside. If the unit does not answer, follow the RMZ procedure in the UK AIP (ENR 2.2 / SERA.6005(a)).');
+    if (a.k === 'TMZ') r.push('Transponder Mandatory Zone (TMZ): a working transponder with altitude reporting (Mode S where notified) must be switched on before you enter (SERA.6005(b)). Some TMZs have a listening squawk: check the UK AIP.');
+    if (/CTR|CTA|TMA/.test(a.k) && a.c === 'A') r.push('Class A: no flight under Visual Flight Rules (VFR). Stay out.');
+    else if (/CTR|CTA|TMA/.test(a.k) && /[BCD]/.test(a.c)) r.push('Class ' + a.c + ': you need a clearance from ' + unit + ' before you enter.');
+    else if (/CTR|CTA|TMA/.test(a.k) && a.c === 'E') r.push('Class E: no clearance needed for VFR flight; a transponder may be required (check the UK AIP).');
+    if (a.k === 'ATZ') r.push('Aerodrome Traffic Zone (ATZ): call ' + unit + ' before you enter and follow its instructions (Rules of the Air rule 11).');
+    if (a.k === 'MATZ') r.push('Military ATZ (MATZ): a penetration service is strongly advised: call ' + unit + ' about 15 NM or 5 minutes before the boundary.');
+    if (a.k === 'D' || a.k === 'R' || a.k === 'P') r.push(a.k === 'P' ? 'Prohibited area: never enter.' : a.k === 'R' ? 'Restricted area: do not enter unless the conditions in UK AIP ENR 5.1 allow it.' : 'Danger area: check if it is active (NOTAM / UK AIP ENR 5.1) and use the Danger Area Crossing or Activity Information Service if one exists.');
+    return r;
+  }
+  function openAspCard(list, ll) {
+    if (!list.length) return;
+    const alt = S.route.alt;
+    const one = a => {
+      const svc = svcFor(a), vs = C().verticalStatus(alt, a.lo, a.hi);
+      const cls = a.c && /CTR|CTA|TMA|TMZ|RMZ/.test(a.k) ? 'Class ' + a.c : (a.k === 'ATZ' || a.k === 'MATZ' ? 'Class G' : '');
+      return `<div class="rc-acard rc-ak-${esc(a.k)}"><p class="rc-acard-n">${esc(C().titleCase(a.n))}</p>
+        <p class="rc-acard-c">${esc([cls, C().KIND_NAME[a.k] || a.k].filter(Boolean).join(' · '))}</p>
+        <p><b>Limits:</b> ${esc(C().limitText(a.lo))} to ${esc(C().limitText(a.hi))} · at ${fmtFt(alt)} you are <b>${vs.status === 'inside' ? 'inside' : vs.status === 'below' ? 'below it' : 'above it'}</b></p>
+        <p><b>Unit:</b> ${svc ? esc(svc.cs) + ' ' + (svc.f ? '<b>' + esc(svc.f) + ' MHz</b>' : '· frequency: check AIP') : 'check AIP'}${svc && svc.why ? ` <small>(${esc(svc.why)})</small>` : ''}</p>
+        ${aspRequirements(a).map(t => `<p class="rc-acard-r">${esc(t)}</p>`).join('')}
+        ${a.vn ? `<p class="rc-vn"><small>AIP: ${esc(a.vn)}</small></p>` : ''}
+        <p class="rc-src"><small>Source: ${esc(a.src || (svc && svc.src === 'AIP' ? 'openAIP shape; unit from the UK AIP' : 'openAIP'))}</small></p></div>`;
+    };
+    L.popup({ maxWidth: 300, className: 'rc-apop' }).setLatLng(ll).setContent(`<div class="rc-pop rc-pop-asp">${list.map(one).join('')}</div>`).openOn(S.map);
   }
   function aspTitle(a) {
     const K = C().KIND_NAME;
@@ -337,7 +390,8 @@ const RouteChartUI = (() => {
     const html = `<div class="rc-pop"><b>${esc(aspTitle(a))}</b><br>${esc(C().limitText(a.lo))} to ${esc(C().limitText(a.hi))}<br>
       At ${fmtFt(S.route.alt)}: <b>${vs.status === 'inside' ? 'inside' : vs.status === 'below' ? 'below it' : 'above it'}</b>
       ${svc ? `<br>${esc(svc.cs)} ${svc.f ? esc(svc.f) + ' MHz' : '· frequency: check the chart and UK AIP AD 2.18'} <small>(${svc.src === 'openAIP' ? 'openAIP: check UK AIP' : 'UK AIP data'})</small>` : ''}
-      <br><small class="rc-src">Shape and heights: ${esc(a.src || 'openAIP')}</small></div>`;
+      ${a.vn ? `<br><small class="rc-vn">AIP: ${esc(a.vn)}</small>` : ''}
+      <br><small class="rc-src">Source: ${esc(a.src || 'openAIP')}</small></div>`;
     L.popup({ maxWidth: 260 }).setLatLng(ll).setContent(html).openOn(S.map);
   }
   function pointInAsp(a, lat, lon) {
@@ -349,19 +403,9 @@ const RouteChartUI = (() => {
     }
     return c;
   }
-  /* Unit for an airspace: for an ATZ the app's own UK AIP airfield sheet wins over the bulk data. */
+  /* Unit for an airspace: built from the UK AIP (AD 2.18 / ENR 2.1 / ENR 2.2) at data build time. */
   function svcFor(a) {
-    if (a.k === 'ATZ') {
-      const d = detail();
-      if (d) {
-        for (const icao in d) {
-          if (!pointInAsp(a, d[icao].lat, d[icao].lon)) continue;
-          const u = C().airfieldUnit({ icao, lat: d[icao].lat, lon: d[icao].lon }, d, []);
-          if (u) return u;
-        }
-      }
-    }
-    return a.s ? { cs: a.s[0], f: a.s[1], src: a.s[2] } : null;
+    return a.s ? { cs: a.s[0], f: a.s[1], src: a.s[2], why: a.s[3] || null } : null;
   }
 
   function aptIcon(a, tab) {
@@ -381,6 +425,44 @@ const RouteChartUI = (() => {
     }
     return `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">${body}</svg>`;
   }
+  /* 1:500,000 chart airfield symbols (our own drawing in the manner of the chart): civil ring, military ring in maroon
+     with a centre dot, heliport H, glider site, microlight / strip */
+  function aptIconChart(a) {
+    const t = a[4], navy = '#34338a', mil = '#8a2c5c';
+    let b;
+    if (t === 'heli' || t === 'heli_mil') b = `<circle cx="10" cy="10" r="7.2" fill="#fff" stroke="${t === 'heli_mil' ? mil : navy}" stroke-width="2"/><text x="10" y="13.6" text-anchor="middle" font-size="10" font-weight="800" font-family="Arial" fill="${t === 'heli_mil' ? mil : navy}">H</text>`;
+    else if (t === 'glider') b = `<circle cx="10" cy="10" r="6.8" fill="#fff" stroke="${navy}" stroke-width="2"/><path d="M4 10.6 10 9l6 1.6M10 9v3.8" stroke="${navy}" stroke-width="1.6" fill="none"/>`;
+    else if (t === 'ul' || t === 'strip' || t === 'agri') b = `<circle cx="10" cy="10" r="5" fill="#fff" stroke="${navy}" stroke-width="1.8"/>`;
+    else if (t === 'mil') b = `<circle cx="10" cy="10" r="7.6" fill="#fff" stroke="${mil}" stroke-width="2.6"/><circle cx="10" cy="10" r="3" fill="none" stroke="${mil}" stroke-width="2"/>`;
+    else if (t === 'intl' || t === 'ifr' || t === 'apt') b = `<circle cx="10" cy="10" r="7.8" fill="#fff" stroke="${navy}" stroke-width="2.6"/><rect x="8.7" y="3.2" width="2.6" height="13.6" rx=".6" fill="${navy}" transform="rotate(${a[5] || 0} 10 10)"/>`;
+    else b = `<circle cx="10" cy="10" r="6.6" fill="#fff" stroke="${navy}" stroke-width="2.4"/>`;
+    return `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">${b}</svg>`;
+  }
+  /* Simple tab: round airfield symbol with the runway direction, in the style of electronic flight bags */
+  function aptIconSky(a) {
+    const t = a[4], col = t === 'mil' ? '#2f7d32' : '#3a3f9a';
+    if (t === 'heli' || t === 'heli_mil') return `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="#fff" stroke="${col}" stroke-width="1.8"/><text x="10" y="13.5" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Arial" fill="${col}">H</text></svg>`;
+    const big = ['intl', 'ifr', 'apt', 'mil'].includes(t), r = big ? 8 : 6.5;
+    return `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="${r}" fill="#fff" stroke="${col}" stroke-width="1.8"/>` +
+      `<rect x="9" y="${11 - r - 1.5}" width="4" height="${2 * r + 3}" rx="1" fill="#fff" stroke="${col}" stroke-width="1.5" transform="rotate(${(a[5] || 0) + 0} 11 11)"/></svg>`;
+  }
+  /* VOR / VOR-DME compass rose, oriented to magnetic north (WMM2025 at the beacon) */
+  function compassRose(n, R) {
+    let dec = 0;
+    try { const m = NC().magnetic(n[2], n[3], 0, new Date()); if (m && isFinite(m.dec)) dec = m.dec; } catch (_) {}
+    const c = R + 2, col = '#34338a';
+    let ticks = '';
+    for (let d = 0; d < 360; d += 10) {
+      const L1 = d % 90 === 0 ? 11 : d % 30 === 0 ? 8 : 5;
+      const a = (d + dec) * Math.PI / 180, sx = Math.sin(a), cy = -Math.cos(a);
+      ticks += `M${(c + sx * R).toFixed(1)} ${(c + cy * R).toFixed(1)}L${(c + sx * (R - L1)).toFixed(1)} ${(c + cy * (R - L1)).toFixed(1)}`;
+    }
+    const a0 = dec * Math.PI / 180, nx = c + Math.sin(a0) * (R + 1), ny = c - Math.cos(a0) * (R + 1);
+    const hex = n[4] === 'NDB' ? `<circle cx="${c}" cy="${c}" r="5.5" fill="none" stroke="${col}" stroke-width="1.6" stroke-dasharray="1 1.6"/><circle cx="${c}" cy="${c}" r="1.6" fill="${col}"/>`
+      : `<path d="M${c - 3.5} ${c - 6}h7L${c + 7} ${c}l-3.5 6h-7L${c - 7} ${c}z" fill="none" stroke="${col}" stroke-width="1.6"/><circle cx="${c}" cy="${c}" r="1.4" fill="${col}"/>`;
+    return `<svg width="${2 * c}" height="${2 * c}" viewBox="0 0 ${2 * c} ${2 * c}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="${col}" stroke-width="1.1"/><path d="${ticks}" stroke="${col}" stroke-width="1.1"/>` +
+      `<path d="M${nx.toFixed(1)} ${ny.toFixed(1)}l-3 6h6z" fill="${col}" transform="rotate(${dec.toFixed(1)} ${nx.toFixed(1)} ${ny.toFixed(1)})"/>${hex}</svg>`;
+  }
   function drawPoints() {
     if (!S || !S.map || !S.data) return;
     if (S.ptLayer) S.ptLayer.remove();
@@ -389,23 +471,55 @@ const RouteChartUI = (() => {
     const tab = S.tab;
     const lab = (txt, cls) => `<span class="rc-lab ${cls || ''}">${esc(txt)}</span>`;
     const minimal = tab === 'simple' || tab === 'sim';
-    const mk = (ll, html, w, h, ax, ay) => L.marker(ll, { icon: L.divIcon({ className: 'rc-pt', html, iconSize: [w, h], iconAnchor: [ax, ay] }), interactive: false, keyboard: false }).addTo(g);
+    const chart = tab === 'caa' && !!window.Chart500;
+    const sky = minimal && !!window.Chart500;
+    S.ptBoxes = []; S.navLabs = [];
+    const mk = (ll, html, w, h, ax, ay, keep) => {
+      const m = L.marker(ll, { icon: L.divIcon({ className: 'rc-pt', html, iconSize: [w, h], iconAnchor: [ax, ay] }), interactive: false, keyboard: false }).addTo(g);
+      if (keep) S.ptBoxes.push({ ll, w, h, ax, ay });
+      return m;
+    };
     S.data.apt.forEach(a => {
       const big = ['intl', 'ifr', 'apt', 'mil'].includes(a[4]);
       if (z < 7 || (z < 8 && !big) || (minimal && z < 9 && !big)) return;
       if (!b.contains([a[2], a[3]])) return;
+      if (chart) { mk([a[2], a[3]], aptIconChart(a).replace('width="20" height="20"', 'width="24" height="24"'), 24, 24, 12, 12, true); return; }
+      if (sky) { mk([a[2], a[3]], aptIconSky(a), 22, 22, 11, 11, true); return; }
       const showLab = z >= 9 || (big && z >= 8);
       mk([a[2], a[3]], aptIcon(a, tab) + (showLab ? lab(shortName(a[1]), 'rc-lab-apt') : ''), 18, 18, 9, 9);
     });
+    if (sky && z >= 9) {
+      /* VRPs decluttered on a screen grid so they never bury the airspace */
+      const cell = z < 10 ? 70 : z < 11 ? 44 : 26, used = new Set();
+      S.data.vrp.forEach(v => {
+        if (!b.contains([v[1], v[2]])) return;
+        const pt = S.map.latLngToContainerPoint([v[1], v[2]]), key = Math.floor(pt.x / cell) + ':' + Math.floor(pt.y / cell);
+        if (used.has(key)) return; used.add(key);
+        mk([v[1], v[2]], `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5" fill="#6db33f" stroke="#fff" stroke-width="1.6"/><circle cx="11" cy="11" r="10.4" fill="none" stroke="#3d7a1c" stroke-width=".8"/><path d="M7 6.5l4 9 4-9" fill="none" stroke="#fff" stroke-width="2.3" stroke-linejoin="round"/></svg>` + (z >= 11 ? lab(v[0], 'rc-lab-vrp rc-lab-sky') : ''), 22, 22, 11, 11, z >= 10.5);
+      });
+    }
     if (!minimal && z >= 9) {
       S.data.vrp.forEach(v => {
         if (!b.contains([v[1], v[2]])) return;
+        if (chart) { mk([v[1], v[2]], `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="#34338a" stroke-width="1.4"/><circle cx="7" cy="7" r="3.2" fill="#fff" stroke="#34338a" stroke-width="1.5"/></svg>` + (z >= 10 ? `<span class="rc-lab c5-vrp">VRP ${esc(v[0])}</span>` : ''), 14, 14, 7, 7, true); return; }
         mk([v[1], v[2]], `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2 10.8 10H1.2z" fill="${tab === 'sat' ? '#000' : '#fff'}" stroke="${tab === 'sat' ? '#ffd23f' : '#3b3393'}" stroke-width="1.4"/></svg>` + (z >= 10 ? lab(v[0], 'rc-lab-vrp') : ''), 12, 12, 6, 6);
       });
     }
     if (!minimal && z >= 8) {
       S.data.nav.forEach(n => {
         if (!b.contains([n[2], n[3]])) return;
+        if (chart) {
+          const vor = /VOR/.test(n[4]);
+          if (vor && z >= 9) {
+            const R = Math.round(Math.min(90, Math.max(34, 4 * 1852 / (156543 * Math.cos(n[2] * Math.PI / 180) / 2 ** z))));
+            mk([n[2], n[3]], compassRose(n, R), 2 * R + 4, 2 * R + 4, R + 2, R + 2);
+          }
+          const fq = n[4] === 'NDB' && isFinite(parseFloat(n[5])) ? String(parseFloat(n[5])) : n[5];
+          if (z >= 8.5) S.navLabs.push({ ll: [n[2], n[3]], t: n[4].replace('-', ' ') + ' ' + n[0] + ' ' + fq, html: `<span class="c5-navbox">${esc(n[4].replace('-', ' '))} <b>${esc(n[0])}</b> ${esc(fq)}</span>` });
+          const sym = n[4] === 'NDB' ? `<circle cx="8" cy="8" r="5.5" fill="none" stroke="#34338a" stroke-width="1.6" stroke-dasharray="1 1.6"/><circle cx="8" cy="8" r="1.6" fill="#34338a"/>` : `<path d="M5 2.5h6L14 8l-3 5.5H5L2 8z" fill="none" stroke="#34338a" stroke-width="1.5"/><circle cx="8" cy="8" r="1.3" fill="#34338a"/>`;
+          mk([n[2], n[3]], `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">${sym}</svg>`, 16, 16, 8, 8, true);
+          return;
+        }
         const col = tab === 'sat' ? '#7dd3fc' : '#1f5f99';
         const sym = n[4] === 'NDB' ? `<circle cx="8" cy="8" r="5.5" fill="none" stroke="${col}" stroke-width="1.6" stroke-dasharray="1 1.6"/><circle cx="8" cy="8" r="1.6" fill="${col}"/>`
           : `<path d="M5 2.5h6L14 8l-3 5.5H5L2 8z" fill="none" stroke="${col}" stroke-width="1.5"/><circle cx="8" cy="8" r="1.3" fill="${col}"/>`;
@@ -415,8 +529,8 @@ const RouteChartUI = (() => {
     if (z >= 8 && tab !== 'simple') {
       S.data.obs.forEach(o => {
         if (!b.contains([o[1], o[2]])) return;
-        const col = tab === 'sat' ? '#ffffff' : '#1e1b4b';
-        mk([o[1], o[2]], `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M2 13 6 1.5 10 13" fill="none" stroke="${col}" stroke-width="1.6"/><circle cx="6" cy="10.5" r="1.3" fill="${col}"/></svg>` + (z >= 9 ? lab(o[3] + ' ft', 'rc-lab-obs') : ''), 12, 14, 6, 13);
+        const col = tab === 'sat' ? '#ffffff' : (chart ? '#34338a' : '#1e1b4b');
+        mk([o[1], o[2]], `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M2 13 6 1.5 10 13" fill="none" stroke="${col}" stroke-width="1.6"/><circle cx="6" cy="10.5" r="1.3" fill="${col}"/></svg>` + (z >= 9 ? (chart ? lab(String(o[3]), 'rc-lab-obs c5-obs') : lab(o[3] + ' ft', 'rc-lab-obs')) : ''), 12, 14, 6, 13, true);
       });
     }
     g.addTo(S.map);
@@ -425,7 +539,7 @@ const RouteChartUI = (() => {
   function routeColors() {
     if (S.tab === 'sat') return { line: '#ffe600', casing: '#000000', w: 4 };
     if (S.tab === 'caa') return { line: '#111111', casing: '#ffffff', w: 3.4 };
-    return { line: '#c026d3', casing: '#ffffff', w: 5 };
+    return { line: '#e11fd2', casing: '#5b1055', w: 6 };
   }
   function wpIcon(i, n) {
     const isEnd = i === 0 || i === n - 1;
@@ -483,21 +597,9 @@ const RouteChartUI = (() => {
           L.polyline(pts, { renderer: S.svg, color: x.severity === 'danger' ? '#dc2626' : '#f59e0b', weight: col.w, dashArray: '8 7', opacity: 1, interactive: false }).addTo(g);
         });
       }
-      C().legs(S.route).forEach(l => {
-        if (l.dist < 2) return;
-        const mp = NC().along(l.from, l.to, 0.3), m = [mp.lat, mp.lon]; /* away from the + handle in the middle */
-        L.marker(m, { icon: L.divIcon({ className: 'rc-leglab-wrap', html: `<span class="rc-leglab">${pad3(l.trackM)}°M · ${fmtNm(l.dist)}</span>`, iconSize: [0, 0] }), interactive: false, keyboard: false }).addTo(g);
-      });
-      /* airspace labels where the route enters, in the simple and sim views */
-      if ((S.tab === 'simple' || S.tab === 'sim') && S.analysis) {
-        S.analysis.airspace.filter(x => (x.vertical === 'inside' || (x.vertical === 'below' && x.margin <= 1000)) && x.kind !== 'SPORT' && x.kind !== 'W' && !(x.vertical === 'inside' && x.severity === 'info')).slice(0, 6).forEach(x => {
-          const p = C().pointAt(S.route, Math.min(x.sOut, x.sIn + 0.4));
-          const t = (x.cls && /CTR|CTA|TMA/.test(x.kind) ? x.cls + ' · ' : '') + shortAsp(x.name) + ' ' + baseTop(x);
-          L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'rc-asplab-wrap', html: `<span class="rc-asplab rc-sev-${x.vertical === 'inside' ? x.severity : 'caution'}">${esc(t)}</span>`, iconSize: [0, 0] }), interactive: false, keyboard: false }).addTo(g);
-        });
-      }
     }
     g.addTo(S.map);
+    placeLabels();
     const wg = S.wpLayer = L.layerGroup();
     /* live rubber band while a finger drags a point or a leg handle (the full re-check runs when you let go) */
     const band = L.polyline([], { renderer: S.svg, color: col.line, weight: col.w, opacity: 0.95, dashArray: '10 8', interactive: false }).addTo(wg);
@@ -561,8 +663,9 @@ const RouteChartUI = (() => {
     S.notams = (ok && S.notamData) ? C().notamsAlong(route, S.notamData.notams || [], { bufferNm: 5, geomFn: notamGeom }) : null;
     S.calls = ok ? C().radioSequence(route, S.analysis, {
       callsign: callsign(), type: 'C42', groundspeedKt: GS_KT,
-      depUnit: C().airfieldUnit(route.wps[0], detail(), S.data.asp),
-      arrUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp)
+      depUnit: C().airfieldUnit(route.wps[0], detail(), S.data.asp, S.data.ad),
+      arrUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad, 'join'),
+      arrCircuitUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad)
     }) : [];
   }
   function changed(opts) {
@@ -574,10 +677,237 @@ const RouteChartUI = (() => {
     if (S.map) {
       if (S.tab === 'simple' || S.tab === 'sim' || (opts && opts.altChanged)) drawAirspace();
       drawRoute();
+      renderMapExtras();
       if (S.tab === 'sim') simPrepare();
     }
   }
+  /* Simple tab: distance / time pill at the top and a vertical profile strip along the bottom of the map */
+  function renderMapExtras() {
+    if (!S) return;
+    const pill = document.getElementById('rc-nmpill'), mp = document.getElementById('rc-mprof');
+    const A = S.analysis, on = S.tab === 'simple' && A && A.total > 0;
+    if (pill) {
+      pill.hidden = !on;
+      if (on) { const mins = C().minutesAt(A.legs, A.total, GS_KT); pill.innerHTML = `<b>${A.total < 10 ? A.total.toFixed(1) : Math.round(A.total)} NM</b><span aria-hidden="true">▾</span><b>${Math.round(mins)} min</b>`; pill.setAttribute('aria-label', `Route ${A.total.toFixed(1)} nautical miles, about ${Math.round(mins)} minutes`); }
+    }
+    if (mp) { mp.hidden = !on; if (on) mp.innerHTML = miniProfile(A); }
+    const stg = document.getElementById('rc-stage'); if (stg) stg.classList.toggle('rc-has-mprof', !!on);
+  }
+  function miniProfile(A) {
+    const W = 390, H = 84, padL = 22, padR = 6, padT = 6, padB = 16;
+    const maxAlt = Math.max(3000, Math.ceil((Math.max(...A.legs.map(l => l.alt)) + 1000) / 1000) * 1000);
+    const x = s => padL + (W - padL - padR) * s / A.total, y = ft => padT + (H - padT - padB) * (1 - Math.min(ft, maxAlt) / maxAlt);
+    let g = '';
+    for (let f = 1000; f <= maxAlt; f += 1000) g += `<line x1="${padL}" x2="${W - padR}" y1="${y(f)}" y2="${y(f)}" stroke="#94a3b8" stroke-width=".5"/><text x="${padL - 3}" y="${y(f) + 3}" text-anchor="end" class="rc-mp-a">${f / 1000}</text>`;
+    let b = '';
+    A.airspace.forEach(it => {
+      const k = it.kind, c = it.cls;
+      const col = /CTR|CTA|TMA/.test(k) && c === 'A' ? ['#d9487a', .28] : /CTR|CTA|TMA/.test(k) ? ['#5867c8', .26] : k === 'ATZ' ? ['#c0265a', .2] : /^[DRP]$/.test(k) ? ['#e03a3a', .22] : k === 'MATZ' ? ['#7a5aa6', .12] : null;
+      if (!col) return;
+      const lo = C().limitFt(it.lo), hi = C().limitFt(it.hi); if (lo >= maxAlt) return;
+      b += `<rect x="${x(it.sIn).toFixed(1)}" y="${y(hi).toFixed(1)}" width="${Math.max(1, x(it.sOut) - x(it.sIn)).toFixed(1)}" height="${Math.max(1, y(lo) - y(hi)).toFixed(1)}" fill="${col[0]}" fill-opacity="${col[1]}" stroke="${col[0]}" stroke-width="1"${k === 'ATZ' || k === 'MATZ' ? ' stroke-dasharray="1.5 2.5"' : ''}/>`;
+    });
+    let path = ''; A.legs.forEach((l, i) => { path += (i ? 'L' : 'M') + x(l.start).toFixed(1) + ' ' + y(l.alt).toFixed(1) + 'L' + x(l.end).toFixed(1) + ' ' + y(l.alt).toFixed(1); });
+    let wp = ''; S.route.wps.forEach((p, i) => { const s0 = i === 0 ? 0 : A.legs[i - 1].end, xx = Math.min(W - 18, Math.max(padL + 12, x(s0))); wp += `<circle cx="${x(s0).toFixed(1)}" cy="${y(i === 0 ? A.legs[0].alt : A.legs[i - 1].alt).toFixed(1)}" r="3.2" fill="#fff" stroke="#5b1055" stroke-width="1.2"/><text x="${xx.toFixed(1)}" y="${H - 4}" text-anchor="middle" class="rc-mp-w">${esc(shortLabel(p, i))}</text>`; });
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%" role="img" aria-label="Vertical profile of the route">${g}${b}<path d="${path}" fill="none" stroke="#5b1055" stroke-width="5" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#e11fd2" stroke-width="3.2" stroke-linecap="round"/>${wp}<text x="2" y="${padT + 7}" class="rc-mp-a">kft</text></svg>`;
+  }
 
+  /* Leg and airspace labels, placed in screen space so they never overlap each other, the turning points, the
+     leg "+" handles or the line the plane flies along. Leg labels sit beside the line (not on it); airspace labels
+     try several spots near where the route enters and are left out, lowest priority first, when nothing fits. */
+  function placeLabels() {
+    if (!S || !S.map) return;
+    if (S.labLayer) S.labLayer.remove();
+    const g = S.labLayer = L.layerGroup().addTo(S.map);
+    const map = S.map, legs = S.route.wps.length >= 2 ? C().legs(S.route) : [], boxes = [];
+    const sz = map.getSize();
+    if (!sz.x) return;
+    /* keep-out: the buttons and notes drawn over the map */
+    const mr = map.getContainer().getBoundingClientRect();
+    document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-mode, #rc-fsbar, #rc-fsalt, #rc-toast, #rc-nmpill, #rc-mprof, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution').forEach(e => {
+      const r = e.getBoundingClientRect(); if (!r.width || e.hidden || getComputedStyle(e).display === 'none') return;
+      boxes.push({ x0: r.left - mr.left - 4, x1: r.right - mr.left + 4, y0: r.top - mr.top - 4, y1: r.bottom - mr.top + 4 });
+    });
+    const inside = b => b.x0 > 3 && b.x1 < sz.x - 3 && b.y0 > 3 && b.y1 < sz.y - 3;
+    const hit = b => boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    const add = b => boxes.push(b);
+    const at = (pt, w, h) => ({ x0: pt.x - w / 2, x1: pt.x + w / 2, y0: pt.y - h / 2, y1: pt.y + h / 2 });
+    /* keep-out: turning points, "+" handles, and the route line itself (sampled) */
+    S.route.wps.forEach(p => add(at(map.latLngToContainerPoint([p.lat, p.lon]), 34, 34)));
+    legs.forEach(l => {
+      const m = NC().along(l.from, l.to, 0.5); add(at(map.latLngToContainerPoint([m.lat, m.lon]), 30, 30));
+      const a = map.latLngToContainerPoint([l.from.lat, l.from.lon]), b = map.latLngToContainerPoint([l.to.lat, l.to.lon]);
+      const n = Math.max(2, Math.ceil(a.distanceTo(b) / 12));
+      for (let k = 0; k <= n; k++) { const q = NC().along(l.from, l.to, k / n), c = map.latLngToContainerPoint([q.lat, q.lon]); add(at(c, 26, 26)); }
+    });
+    S.labelsHidden = 0;
+    const put = (c, w, h, html, cls) => {
+      const ll = map.containerPointToLatLng(c);
+      L.marker(ll, { icon: L.divIcon({ className: cls, html, iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 800 }).addTo(g);
+      add(at(c, w + 4, h + 4));
+    };
+    /* 1. leg labels: beside the line, on whichever side is free */
+    legs.forEach(l => {
+      if (l.dist < 2) return;
+      const txt = `${pad3(l.trackM)}°M · ${fmtNm(l.dist)}`, w = txt.length * 7.4 + 16, h = 20;
+      const a = map.latLngToContainerPoint([l.from.lat, l.from.lon]), b = map.latLngToContainerPoint([l.to.lat, l.to.lon]);
+      const len = Math.max(1, a.distanceTo(b)); if (len < w * 0.8) return;
+      const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, px = -uy, py = ux;
+      const off = 22 + Math.abs(px) * w / 2 + Math.abs(py) * h / 2;
+      for (const f of [0.3, 0.7, 0.2, 0.8]) {
+        let done = false;
+        for (const side of [1, -1]) {
+          const c = L.point(a.x + (b.x - a.x) * f + px * off * side, a.y + (b.y - a.y) * f + py * off * side);
+          const bx = at(c, w, h);
+          if (hit(bx) || !inside(bx)) continue;
+          put(c, w, h, `<span class="rc-leglab">${esc(txt)}</span>`, 'rc-leglab-wrap'); done = true; break;
+        }
+        if (done) break;
+      }
+    });
+    /* 2. symbols already on the map (airfields, VRPs, beacons, obstacles) are keep-outs too */
+    (S.ptBoxes || []).forEach(p => { const c = map.latLngToContainerPoint(p.ll); add({ x0: c.x - p.ax, x1: c.x - p.ax + p.w, y0: c.y - p.ay, y1: c.y - p.ay + p.h }); });
+    if (!S.data) return;
+    const z = map.getZoom(), tab = S.tab, C5 = window.Chart500;
+    const chart = tab === 'caa' && !!C5, sky = (tab === 'simple' || tab === 'sim') && !!C5, sat = tab === 'sat';
+    const vb = map.getBounds();
+    const cw = chart ? 6.4 : 6.2;
+    const box = lines => ({ w: Math.max(...lines.map(t => String(t).length)) * cw + 12, h: lines.length * 13 + 6 });
+    /* 3. airfield names (1:500,000 chart: name, ICAO code, frequency and elevation; Simple: name) */
+    if (chart || sky) {
+      const big = t => ['intl', 'ifr', 'apt', 'mil'].includes(t);
+      S.data.apt.filter(a => vb.contains([a[2], a[3]]) && (z >= 9.5 || (big(a[4]) && z >= 8.5)))
+        .sort((p, q) => (big(q[4]) - big(p[4])) || p[1].localeCompare(q[1])).forEach(a => {
+          const c0 = map.latLngToContainerPoint([a[2], a[3]]);
+          let lines, html;
+          if (chart) {
+            const u = a[0] && S.data.ad && S.data.ad[a[0]], f = u && u.aero && u.aero[1];
+            lines = [shortName(a[1]).toUpperCase()];
+            const el = a[6] > 0 ? String(a[6]) : '';  /* 0 in the source means "not given": left out */
+            if (z >= 10) { const l2 = [a[0], f].filter(Boolean).join(' '); if (l2) lines.push(l2); if (el) lines.push(el); }
+            else if (el) lines[0] += ' ' + el;
+            html = `<span class="c5-apl${a[4] === 'mil' || a[4] === 'heli_mil' ? ' c5-mil' : ''}">${lines.map((t, k) => k ? esc(t) : `<b>${esc(t)}</b>`).join('<br>')}</span>`;
+          } else {
+            lines = [shortName(a[1])];
+            html = `<span class="sk-apl">${esc(lines[0])}</span>`;
+          }
+          const { w, h } = box(lines);
+          const cands = [[14 + w / 2, 0], [-14 - w / 2, 0], [0, 13 + h / 2], [0, -13 - h / 2], [12 + w / 2, 12 + h / 2 - 6], [12 + w / 2, -12 - h / 2 + 6]];
+          for (const [dx, dy] of cands) { const c = L.point(c0.x + dx, c0.y + dy), bx = at(c, w, h); if (inside(bx) && !hit(bx)) { put(c, w, h, html, 'rc-asplab-wrap'); break; } }
+        });
+    }
+    /* 3b. radio beacon boxes (1:500,000 chart): "VOR DME BKY 116.250" */
+    (chart ? (S.navLabs || []) : []).forEach(n => {
+      const w = n.t.length * 6 + 14, h = 18, c0 = map.latLngToContainerPoint(n.ll);
+      for (const [dx, dy] of [[12 + w / 2, -12], [-12 - w / 2, -12], [12 + w / 2, 12], [-12 - w / 2, 12], [0, 20], [0, -20]]) {
+        const c = L.point(c0.x + dx, c0.y + dy), bx = at(c, w, h);
+        if (inside(bx) && !hit(bx)) { put(c, w, h, n.html, 'rc-asplab-wrap'); break; }
+      }
+    });
+    /* 4. LARS notes (UK AIP ENR 1.6): "FARNBOROUGH LARS NORTH 132.800", placed in the service area */
+    if (chart && z >= 8.5 && S.data.lars) {
+      S.data.lars.forEach(x => {
+        const nm = x.u.toUpperCase(), lines = /LARS/.test(nm) ? [nm.replace(/ LARS.*/, ''), nm.replace(/^.*?(LARS.*)$/, '$1'), x.f] : [nm, 'LARS ' + x.f];
+        const { w, h } = box(lines);
+        const pts = [];
+        if (x.g) {
+          /* Farnborough sectors: a free spot inside the sector, near the middle of the screen */
+          const ring = []; for (let k = 0; k + 1 < x.g.length; k += 2) ring.push([x.g[k], x.g[k + 1]]);
+          const inR = (la, lo) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [yi, xi] = ring[i], [yj, xj] = ring[j]; if (((yi > la) !== (yj > la)) && (lo < (xj - xi) * (la - yi) / (yj - yi) + xi)) c = !c; } return c; };
+          const cand = [];
+          for (let gx = 0.12; gx < 0.95; gx += 0.12) for (let gy = 0.12; gy < 0.95; gy += 0.08) { const ll = map.containerPointToLatLng([sz.x * gx, sz.y * gy]); if (inR(ll.lat, ll.lng)) cand.push([ll.lat, ll.lng, Math.hypot(gx - 0.5, gy - 0.5)]); }
+          cand.sort((p, q) => p[2] - q[2]).forEach(c => pts.push([c[0], c[1]]));
+        } else if (x.lp) pts.push(x.lp);
+        else if (x.r) [180, 0, 90, 270, 135, 225, 45, 315].forEach(br => { const d = x.r * 0.55, r = br * Math.PI / 180; pts.push([x.p[0] + d / 60 * Math.cos(r), x.p[1] + d / 60 * Math.sin(r) / Math.cos(x.p[0] * Math.PI / 180)]); });
+        for (const ll of pts) {
+          if (!vb.contains(ll)) continue;
+          const c = map.latLngToContainerPoint(ll), bx = at(c, w, h);
+          if (inside(bx) && !hit(bx)) { put(c, w, h, `<span class="c5-lars" title="${esc(x.h || '')}">${lines.map(esc).join('<br>')}</span>`, 'rc-asplab-wrap'); break; }
+        }
+      });
+    }
+    /* 5. airspace labels: class, vertical limits and frequency; fewer when zoomed out, never overlapping */
+    const T = chart ? { CTA: 6.5, D: 8, Z: 7.5, MATZ: 8.5, ATZ: 10 } : { CTA: 7, D: 8.5, Z: 8, MATZ: 9, ATZ: 9.5 };
+    const minZ = a => /CTR|CTA|TMA/.test(a.k) ? T.CTA : /^[DRP]$/.test(a.k) ? T.D : /TMZ|RMZ/.test(a.k) ? T.Z : a.k === 'MATZ' ? T.MATZ : a.k === 'ATZ' ? T.ATZ : 99;
+    const onRoute = new Set((S.analysis ? S.analysis.airspace : []).filter(x => x.vertical === 'inside' || (x.vertical === 'below' && x.margin <= 1000)).map(x => x.a));
+    const cat = a => a.k === 'CTR' ? 1 : (/CTA|TMA/.test(a.k) && a.c === 'A') ? 2 : (/CTA|TMA/.test(a.k) && /[BCD]/.test(a.c)) ? 3 : /^[DRP]$/.test(a.k) ? 4 : /TMZ|RMZ/.test(a.k) ? 5 : a.k === 'MATZ' ? 6 : a.k === 'ATZ' ? 7 : 8;
+    const ringPx = a => C().ringOf(a).map(p => map.latLngToContainerPoint([p.lat, p.lon]));
+    const items = [];
+    (S.aspList || []).forEach(a => {
+      if (z < minZ(a)) return;
+      const bb = a._bb; if (!bb || bb[2] < vb.getSouth() || bb[0] > vb.getNorth() || bb[3] < vb.getWest() || bb[1] > vb.getEast()) return;
+      const p0 = map.latLngToContainerPoint([bb[0], bb[1]]), p1 = map.latLngToContainerPoint([bb[2], bb[3]]);
+      const area = Math.abs(p1.x - p0.x) * Math.abs(p1.y - p0.y);
+      if (area < 300) return;
+      items.push({ a, r: (onRoute.has(a) ? 0 : 10) + cat(a), area });
+    });
+    items.sort((p, q) => p.r - q.r || q.area - p.area);
+    const maxN = z < 7.5 ? 10 : z < 8.5 ? 18 : z < 9.5 ? 28 : 40;
+    let shown = 0;
+    const svcTxt = a => { const v = svcFor(a); return v ? v.cs + (v.f ? ' ' + v.f : ' (check AIP)') : ''; };
+    const fmtSky = lim => lim[1] === 'SFC' ? 'SFC' : lim[1] === 'FL' ? 'FL' + lim[0] : Number(lim[0]).toLocaleString('en-GB');
+    for (const it of items) {
+      if (shown >= maxN) { S.labelsHidden++; continue; }
+      const a = it.a;
+      let lines, html, cls = 'rc-asplab-wrap';
+      if (chart) {
+        const nm = C5.shortName(a), lim = C5.limitsChart(a), f = z >= 9 ? svcTxt(a) : '';
+        if (/CTR|CTA|TMA/.test(a.k)) {
+          const k = a.c === 'A' ? 'A' : 'D';
+          if (a.c === 'A') { lines = [nm + ' AA ' + lim]; html = `<span class="c5-asp c5-${k}"><b>${esc(nm)}</b> <i>${esc(a.c)}</i> <b>${esc(lim)}</b></span>`; }
+          else { lines = [nm + ' DD', lim].concat(f ? [f] : []); html = `<span class="c5-asp c5-${k}"><b>${esc(nm)}</b> <i>${esc(a.c || '?')}</i><br><b>${esc(lim)}</b>${f ? `<br><small>${esc(f)}</small>` : ''}</span>`; }
+        } else if (/^[DRP]$/.test(a.k)) { const t = C5.drpLabel(a); lines = [t]; html = `<span class="c5-asp c5-drp"><b>${esc(t)}</b></span>`; }
+        else if (/TMZ|RMZ/.test(a.k)) { const ff = a.k === 'RMZ' ? svcTxt(a) : ''; lines = [a.k + ' ' + lim].concat(ff ? [ff] : []); html = `<span class="c5-asp c5-${a.k.toLowerCase()}"><i>${a.k}</i> <b>${esc(lim)}</b>${ff ? `<br><small>${esc(ff)}</small>` : ''}</span>`; }
+        else if (a.k === 'MATZ') { lines = [nm + ' MATZ', lim].concat(f ? [f] : []); html = `<span class="c5-asp c5-matz"><b>${esc(nm)} MATZ</b><br>${esc(lim)}${f ? `<br><small>${esc(f)}</small>` : ''}</span>`; }
+        else { lines = ['ATZ ' + lim]; html = `<span class="c5-asp c5-atz">ATZ ${esc(lim)}</span>`; }
+      } else {
+        const tag = /CTR|CTA|TMA/.test(a.k) ? (a.c || '?') : /^[DRP]$/.test(a.k) ? C5 ? C5.shortName(a) : a.k : a.k;
+        const lim = fmtSky(a.lo) + '–' + fmtSky(a.hi) + (a.hi[1] === 'FL' ? '' : ' ft');
+        let nm = shortAsp(a.n).replace(/^London (Gatwick|Luton|Stansted|City) /, '$1 ').replace(/ Air Park\/Booker/, '');
+        if (/^[DRP]$/.test(a.k)) nm = C().titleCase(String(a.n).replace(/^EG[DRP]\d+[A-Z]?\s*/i, '')) || C().KIND_NAME[a.k] || '';
+        const f = z >= 10 || (onRoute.has(a) && z >= 9) ? svcTxt(a) : '';
+        const showNm = z >= 9.5 || /^[DRP]$/.test(a.k) && z >= 9;
+        lines = [tag + ' ' + lim].concat(showNm ? [nm] : [], f ? [f] : []);
+        const kc = /CTR|CTA|TMA/.test(a.k) ? (a.c === 'A' ? 'A' : a.k === 'CTR' ? 'CTR' : 'D') : /^[DRP]$/.test(a.k) ? 'drp' : a.k.toLowerCase();
+        html = `<span class="sk-asp sk-${kc}${sat ? ' sk-sat' : ''}"><b class="sk-tag">${esc(tag)}</b> ${esc(lim)}${showNm || f ? `<br><small>${showNm ? esc(nm) : ''}${showNm && f ? '<br>' : ''}${f ? esc(f) : ''}</small>` : ''}</span>`;
+      }
+      const bx0 = box(lines), w = bx0.w + (sky || sat ? 8 : 4), h = bx0.h;
+      /* candidates: just inside the boundary (like the paper chart), sampled every ~90 px along the edge */
+      const pts = ringPx(a), cands = [];
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; pts.forEach(p => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+      const inA = (x, y) => { const ll = map.containerPointToLatLng([x, y]); return pointInAsp(a, ll.lat, ll.lng); };
+      if ((x1 - x0) < w * 1.2 || (y1 - y0) < h * 1.8) {
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        cands.push(L.point(cx, y0 - h / 2 - 3), L.point(cx, y1 + h / 2 + 3), L.point(x1 + w / 2 + 3, cy), L.point(x0 - w / 2 - 3, cy));
+        if ((x1 - x0) > w + 10 && (y1 - y0) > h + 10) cands.unshift(L.point(cx, cy));
+      } else {
+        let acc = 45;
+        for (let k = 0; k < pts.length && cands.length < 120; k++) {
+          const p = pts[k], q = pts[(k + 1) % pts.length], Lseg = p.distanceTo(q);
+          if (!Lseg) continue;
+          while (acc < Lseg && cands.length < 120) {
+            const t = acc / Lseg, mx = p.x + (q.x - p.x) * t, my = p.y + (q.y - p.y) * t;
+            acc += 45;
+            if (mx < -10 || mx > sz.x + 10 || my < -10 || my > sz.y + 10) continue;
+            let nx = -(q.y - p.y) / Lseg, ny = (q.x - p.x) / Lseg;
+            if (!inA(mx + nx * 8, my + ny * 8)) { nx = -nx; ny = -ny; if (!inA(mx + nx * 8, my + ny * 8)) continue; }
+            const off = (chart ? (z >= 9 ? 13 : 9) : 12) + Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2;
+            const c = L.point(mx + nx * off, my + ny * off);
+            if (inA(c.x, c.y)) cands.push(c);
+          }
+          acc -= Lseg;
+        }
+        const cx = sz.x / 2, cy = sz.y / 2;
+        cands.sort((p, q) => Math.hypot(p.x - cx, p.y - cy) - Math.hypot(q.x - cx, q.y - cy));
+        /* then free spots further inside (on a grid over the visible part) */
+        const gx0 = Math.max(0, x0), gx1 = Math.min(sz.x, x1), gy0 = Math.max(0, y0), gy1 = Math.min(sz.y, y1);
+        if (gx1 > gx0 && gy1 > gy0) for (let gy = gy0 + h / 2 + 4; gy < gy1 - h / 2; gy += 24) for (let gx = gx0 + w / 2 + 4; gx < gx1 - w / 2; gx += 30) { if (inA(gx, gy)) cands.push(L.point(gx, gy)); if (cands.length > 260) break; }
+      }
+      const c = cands.find(c => { const b = at(c, w, h); return inside(b) && !hit(b); });
+      if (!c) { S.labelsHidden++; continue; }
+      put(c, w, h, html, cls); shown++;
+    }
+  }
   function shortLabel(p, i) { return p.icao || ('Point ' + i); }
   function renderPlan() {
     const w = S.route.wps;
@@ -712,11 +1042,13 @@ const RouteChartUI = (() => {
     const dep = S.route.wps[0], arr = S.route.wps[S.route.wps.length - 1];
     const d = detail();
     const afProc = (wp, role) => {
-      const u = C().airfieldUnit(wp, d, S.data.asp);
+      const u = C().airfieldUnit(wp, d, S.data.asp, S.data.ad, role === 'arr' ? 'join' : null);
+      const uc = role === 'arr' ? C().airfieldUnit(wp, d, S.data.asp, S.data.ad) : null;
       const dd = wp.icao && d && d[wp.icao];
       const lines = [];
       const lab = role === 'dep' ? 'Departure radio' : 'Arrival radio';
-      lines.push(u ? `${lab}: <b>${esc(u.cs)} ${u.f ? esc(u.f) + ' MHz' : '</b>(frequency: check the chart and UK AIP AD 2.18)<b>'}</b> <small>(${u.src === 'openAIP' ? 'openAIP: confirm in the UK AIP' : 'UK AIP data: confirm it is current'})</small>` : `${lab}: check with the airfield and the UK AIP AD 2.`);
+      lines.push(u ? `${lab}: <b>${esc(u.cs)} ${u.f ? esc(u.f) + ' MHz' : '</b>(frequency: check the chart and UK AIP AD 2.18)<b>'}</b> <small>(${u.src === 'openAIP' ? 'openAIP: confirm in the UK AIP' : esc(u.why || 'UK AIP data: confirm it is current')})</small>` : `${lab}: check with the airfield and the UK AIP AD 2.`);
+      if (uc && u && (uc.cs !== u.cs || uc.f !== u.f)) lines.push(`Circuit: <b>${esc(uc.cs)} ${uc.f ? esc(uc.f) + ' MHz' : ''}</b> <small>(${esc(uc.why || 'UK AIP')})</small>`);
       if (dd && dd.ppr && dd.ppr.req) lines.push('Prior permission required (PPR): ' + esc(dd.ppr.req) + (dd.ppr.how ? '. ' + esc(dd.ppr.how) : ''));
       else lines.push('Prior permission required (PPR), circuit and joining: check with the airfield.');
       if (role === 'arr' && dd && dd.joining) lines.push('Joining: ' + esc(dd.joining));
@@ -749,6 +1081,29 @@ const RouteChartUI = (() => {
     const t = S.tab;
     const sw = (st, lab) => `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><rect x="2" y="2" width="30" height="12" rx="2" fill="${st.fillColor || 'none'}" fill-opacity="${st.fillOpacity || 0}" stroke="${st.color}" stroke-width="${Math.min(2.6, st.weight)}" ${st.dashArray ? `stroke-dasharray="${st.dashArray}" stroke-linecap="round"` : ''}/></svg>${lab}</li>`;
     const ex = (k, c) => styleFor({ k, c }, t);
+    if (window.Chart500 && t !== 'sat') {
+      const sw2 = (k, c, lab) => {
+        const st = Chart500.aspStyle({ k, c, n: '' }, t === 'caa' ? 'chart' : 'sky');
+        const band = st.band ? `<rect x="${2 + st.bw / 4}" y="${2 + st.bw / 4}" width="${30 - st.bw / 2}" height="${12 - st.bw / 2}" fill="none" stroke="${st.band}" stroke-width="${st.bw / 2}"/>` : st.hatch ? `<rect x="4.5" y="4.5" width="25" height="7" fill="none" stroke="${st.hatch}" stroke-width="4" stroke-dasharray="1.5 1.5"/>` : '';
+        return `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">${st.fill ? `<rect x="2" y="2" width="30" height="12" fill="${st.fill}"/>` : ''}${band}<rect x="2" y="2" width="30" height="12" fill="none" stroke="${st.line}" stroke-width="${Math.min(2.4, st.lw)}" ${st.dash ? `stroke-dasharray="${st.dash.map(v => v < 1 ? 0.1 : v).join(' ')}" stroke-linecap="round"` : ''}/></svg>${lab}</li>`;
+      };
+      const mini = t !== 'caa';
+      el.innerHTML = `<p class="rc-key-h">Key: ${esc(TABS.find(x => x.id === t).t)}</p><ul>
+        ${sw2('TMA', 'A', 'Class A: no VFR (label: name, <b>A</b>, base)')}
+        ${sw2('CTR', 'D', 'Control Zone (CTR)')}
+        ${sw2('CTA', 'D', 'Control Area (CTA), Class C/D')}
+        ${sw2('CTA', 'E', 'Class E airspace')}
+        ${sw2('ATZ', 'G', 'Aerodrome Traffic Zone (ATZ)')}
+        ${sw2('MATZ', 'G', 'Military ATZ (MATZ)')}
+        ${sw2('D', '', 'Danger / restricted area (ident/top, e.g. R214/2.4 = 2,400 ft)')}
+        ${sw2('TMZ', '', 'Transponder Mandatory Zone (TMZ)')}
+        ${sw2('RMZ', '', 'Radio Mandatory Zone (RMZ)')}
+        <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#f97316" fill-opacity=".15" stroke="#ea580c" stroke-dasharray="4 3" stroke-width="1.6"/></svg>NOTAM on your route</li>
+        ${t === 'caa' ? `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M2 5h30" stroke="#262626" stroke-width="1.2"/><path d="M8 2v6M16 2v6M24 2v6" stroke="#262626"/><path d="M2 12h30" stroke="#d8392f" stroke-width="2.6"/></svg>Railway, main road</li>
+        <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><rect x="2" y="2" width="14" height="12" fill="#f5dc2c" stroke="#6f5f12" stroke-width=".8"/><rect x="18" y="2" width="14" height="12" fill="#e8cfa9"/></svg>Town, high ground (layer tints from 500 ft)</li>` : ''}
+        </ul>${mini ? `<p class="rc-key-n">Only airspace that matters at ${fmtFt(S.route.alt)} is shown: what you are in, or within 1,000 ft above you. Tap the map (with "Tap shows info" on) for the full details.</p>` : '<p class="rc-key-n">Tap the map (with "Tap shows info" on) for any airspace\'s class, limits, unit and frequency.</p>'}`;
+      return;
+    }
     const minimal = t === 'simple' || t === 'sim';
     const ink = t === 'sat' ? '#fff' : '#1e1b4b';
     el.innerHTML = `<p class="rc-key-h">Key: ${esc(TABS.find(x => x.id === t).t)}</p><ul>
@@ -806,7 +1161,10 @@ const RouteChartUI = (() => {
       S.sim.lastCall = idx;
       if (radio) radio.innerHTML = callCard(cur, S.calls);
       const tEl = document.getElementById('rc-toast');
-      if (cur && cur.warn) toast(cur); else if (tEl && !force) tEl.hidden = true;
+      if (cur && cur.warn) toast(cur);
+      else if (cur && !force && S.sim.playing) radioToast(cur);
+      else if (tEl && !force) tEl.hidden = true;
+      if (cur && !force && S.sim.playing && S.sim.speak) speakCall(cur);
       const tl = radio && radio.querySelector('.rc-tl'), act = tl && tl.querySelector('.on');
       if (act) tl.scrollTop = Math.max(0, act.offsetTop - tl.offsetTop - 30);
     }
@@ -816,7 +1174,7 @@ const RouteChartUI = (() => {
     const head = `<div class="rc-cs-row"><label for="rc-cs">Your call sign</label><input id="rc-cs" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"><span class="rc-train">Training aid · C42</span></div>`;
     if (!c) return head + '<div class="rc-call"><p class="rc-sub">Press Play. Each radio call appears as the plane reaches the point where you would make it.</p></div>' + tl;
     if (c.warn) return head + `<div class="rc-call rc-call-warn${c.danger ? ' danger' : ''}"><p class="rc-call-t">⚠ ${esc(c.title)} <small>NM ${c.s.toFixed(0)}</small></p><p>${esc(c.note || '')}</p></div>` + tl;
-    const freq = c.f ? `<span class="rc-freq">${esc(c.f)} MHz</span><small class="rc-fsrc">${c.src === 'openAIP' ? 'openAIP: confirm in UK AIP' : 'UK AIP data'}</small>` : '<small class="rc-fsrc">Frequency: check the chart and the UK AIP</small>';
+    const freq = c.f ? `<span class="rc-freq">${esc(c.f)} MHz</span><small class="rc-fsrc">${c.src === 'openAIP' ? 'openAIP: confirm in UK AIP' : esc(c.why || 'UK AIP data')}</small>` : `<small class="rc-fsrc">Frequency: check AIP${c.why ? ' (' + esc(c.why) + ')' : ''}</small>`;
     const bub = (who, lines) => (lines || []).map(t => `<p class="rc-b rc-b-${who}"><span>${who === 'me' ? 'You say' : (who === 'rb' ? 'You read back' : 'Reply')}</span>${esc(t)}</p>`).join('');
     return head + `<div class="rc-call"><p class="rc-call-t">${esc(c.title)} <small>NM ${c.s.toFixed(0)}</small></p>
       <p class="rc-unit">📻 ${esc(c.unit || '')} ${freq}</p>
@@ -829,10 +1187,36 @@ const RouteChartUI = (() => {
     const el = document.getElementById('rc-toast');
     if (!el) return;
     el.className = 'rc-toast' + (c.danger ? ' danger' : '');
-    el.innerHTML = `<b>⚠ ${esc(c.title)}</b><span>${esc(c.note || '')}</span>`;
+    el.innerHTML = `<span class="rc-toast-t"><b>⚠ ${esc(c.title)}:</b> ${esc(c.note || '')}</span>`;
+    el.title = c.note || '';
     el.hidden = false;
     clearTimeout(toastT);
     toastT = setTimeout(() => { el.hidden = true; }, 6000);
+  }
+  /* the simulated exchange, shown over the map as the plane reaches the point where you would make the call */
+  function radioToast(c) {
+    const el = document.getElementById('rc-toast');
+    if (!el) return;
+    const me = (c.pilot || [])[0] || '', atc = (c.reply || [])[0] || '';
+    el.className = 'rc-toast rc-toast-radio';
+    el.innerHTML = `<span class="rc-toast-h">📻 Simulated radio · ${esc(c.unit || '')}${c.f ? ' ' + esc(c.f) : ''}</span><span class="rc-toast-t"><b>You:</b> ${esc(me)}${atc ? `<br><b>${esc((c.unit || 'ATC').split(' ')[0])}:</b> ${esc(atc)}` : ''}</span>`;
+    el.title = me + (atc ? ' / ' + atc : '');
+    el.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { el.hidden = true; }, 9000);
+  }
+  /* optional: read the exchange aloud with the device's own voice (Web Speech API); the controller in a lower voice */
+  function speakCall(c) {
+    const sp = window.speechSynthesis;
+    if (!sp || typeof SpeechSynthesisUtterance === 'undefined') return;
+    try {
+      sp.cancel();
+      const clean = t => String(t || '').replace(/[\[\]]/g, '').replace(/(\d)\.(\d)/g, '$1 decimal $2');
+      const say = (t, atc) => { const u = new SpeechSynthesisUtterance(clean(t)); u.lang = 'en-GB'; u.rate = atc ? 1.08 : 1.0; u.pitch = atc ? 0.75 : 1.05; sp.speak(u); };
+      if (c.warn) { say('Warning. ' + c.title + '.', true); return; }
+      (c.pilot || []).forEach(t => say(t, false)); (c.reply || []).forEach(t => say(t, true));
+      (c.pilot2 || []).forEach(t => say(t, false)); (c.reply2 || []).forEach(t => say(t, true)); (c.readback || []).forEach(t => say(t, false));
+    } catch (_) {}
   }
   function simLoop(ts) {
     if (!S || !S.sim.playing) return;
@@ -848,8 +1232,9 @@ const RouteChartUI = (() => {
   function simPlay() {
     if (!S || !S.analysis) return;
     if (S.sim.s >= S.sim.total - 1e-6) { S.sim.s = 0; S.sim.lastCall = -2; }
-    S.sim.playing = true; S.sim.t0 = null; S.sim.follow = S.map.getZoom() >= 11;
+    S.sim.playing = true; S.sim.t0 = null; S.sim.follow = S.map.getZoom() >= 10;
     const b = document.getElementById('rc-play'); if (b) { b.textContent = '❚❚ Pause'; b.setAttribute('aria-label', 'Pause'); }
+    const fb = document.getElementById('rc-simfab'); if (fb) { fb.textContent = '❚❚'; fb.classList.add('playing'); fb.setAttribute('aria-label', 'Pause the simulated flight'); }
     S.sim.raf = requestAnimationFrame(simLoop);
   }
   function simPause() {
@@ -857,6 +1242,8 @@ const RouteChartUI = (() => {
     S.sim.playing = false;
     if (S.sim.raf) cancelAnimationFrame(S.sim.raf);
     const b = document.getElementById('rc-play'); if (b) { b.textContent = '▶ Play'; b.setAttribute('aria-label', 'Play'); }
+    const fb = document.getElementById('rc-simfab'); if (fb) { fb.textContent = '▶ Play flight'; fb.classList.remove('playing'); fb.setAttribute('aria-label', 'Play the simulated flight'); }
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
   }
   function simSeek(s) { if (!S) return; S.sim.s = Math.max(0, Math.min(S.sim.total || 0, s)); simUpdate(false); }
 
@@ -999,6 +1386,12 @@ const RouteChartUI = (() => {
       ev.currentTarget.setAttribute('aria-expanded', k.hidden ? 'false' : 'true');
     });
     on('rc-play', () => { S.sim.playing ? simPause() : simPlay(); });
+    on('rc-simfab', ev => { ev.stopPropagation(); S.sim.playing ? simPause() : simPlay(); });
+    on('rc-speak', () => {
+      S.sim.speak = !S.sim.speak;
+      const b = document.getElementById('rc-speak'); if (b) { b.classList.toggle('on', S.sim.speak); b.setAttribute('aria-pressed', S.sim.speak ? 'true' : 'false'); b.textContent = S.sim.speak ? '🔊 Speaking calls' : '🔈 Speak calls'; }
+      if (!S.sim.speak) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {} }
+    });
     const sc = document.getElementById('rc-scrub');
     if (sc) {
       sc.addEventListener('input', () => { S.sim.dragging = true; simPause(); simSeek(Number(sc.value) / 1000 * S.sim.total); });
@@ -1038,8 +1431,10 @@ const RouteChartUI = (() => {
       S.svg = L.svg({ padding: 0.3 });
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
       map.createPane('rc-labels'); map.getPane('rc-labels').style.zIndex = 350; map.getPane('rc-labels').style.pointerEvents = 'none';
+      map.createPane('rc-base'); map.getPane('rc-base').style.zIndex = 210; map.getPane('rc-base').style.pointerEvents = 'none';
+      map.createPane('rc-asp'); map.getPane('rc-asp').style.zIndex = 380; map.getPane('rc-asp').style.pointerEvents = 'none';
       const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
-      const AIR = ' · Airspace: <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a> (CC BY-NC 4.0), ASSelect (UK AIP)';
+      const AIR = ' · Airspace: UK AIP, <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a>';
       S.tiles = {
         topo: L.tileLayer(ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, className: 'rc-tiles-caa', attribution: '© Esri, © OpenStreetMap contributors' + AIR }),
         sat: L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: '© Esri' + AIR }),
@@ -1047,14 +1442,25 @@ const RouteChartUI = (() => {
         gray: L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: '© Esri, © OpenStreetMap contributors' + AIR }),
         grayLabels: L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { pane: 'rc-labels', maxZoom: 16 })
       };
+      /* 1:500,000 chart: our terrain tint tiles (pre-rendered from open elevation data) + our vector base;
+         Simple / Radio sim: the same vectors in a pale electronic-flight-bag style */
+      const UKB = L.latLngBounds([[49.4, -11], [61.2, 2.6]]);
+      S.tiles.terrain = L.tileLayer('tiles/terrain/{z}/{x}/{y}.webp', { minZoom: 5, maxNativeZoom: 10, maxZoom: 16, bounds: UKB, className: 'rc-terrain',
+        attribution: 'Terrain: Terrarium/SRTM · © Crown copyright OS (OGL) · © OpenStreetMap' + AIR });
+      if (window.Chart500) {
+        S.tiles.chartBase = Chart500.makeBase(L, { style: 'chart', layer: { pane: 'rc-base' } });
+        S.tiles.skyBase = Chart500.makeBase(L, { style: 'sky', layer: { pane: 'rc-base', attribution: '© Crown copyright OS (OGL) · © OpenStreetMap' + AIR } });
+      }
       applyBase();
       fitRoute();
       map.on('click', ev => {
+        if (S && !S.addMode && !S.dragging) { const hits = aspAt(ev.latlng); if (hits.length) openAspCard(hits, ev.latlng); return; }
         if (!S || !S.addMode || S.dragging || Date.now() < (S.quietUntil || 0)) return;
         addWp({ lat: Math.round(ev.latlng.lat * 1e5) / 1e5, lon: Math.round(ev.latlng.lng * 1e5) / 1e5, name: 'Turning point', short: 'turning point', icao: '' });
       });
       map.on('moveend zoomend', () => drawPoints());
       map.on('zoomend', () => { if (S && !S.dragging) drawRoute(); });
+      map.on('moveend', () => { if (S && !S.dragging) placeLabels(); });
       map.on('popupopen', ev => {
         const el = ev.popup.getElement(); const b = el && el.querySelector('[data-rc-del]');
         if (b) b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); removeWp(Number(b.getAttribute('data-rc-del'))); });

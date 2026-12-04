@@ -15,7 +15,7 @@ def dms(s, h):
 
 
 def boundary(body, step_deg=3):
-    circ = re.search(r'A circle, ([\d.]+) TAIRSPACE_VERTEX;VAL_RADIUS_ARC;\d+ NM .*?centred at ' + PT, body)
+    circ = re.search(r'A circle, ([\d.]+) TAIRSPACE_VERTEX;VAL_RADIUS_ARC;\d+ NM .*?cent(?:red|ered) at ' + PT, body)
     if circ:
         r = float(circ.group(1)); la = dms(circ.group(2), circ.group(3)); lo = dms(circ.group(4), circ.group(5))
         pts = []
@@ -23,7 +23,7 @@ def boundary(body, step_deg=3):
             d = G.Direct(la, lo, k, r * NM); pts.append((d['lat2'], d['lon2']))
         return pts, ('circle', r, la, lo)
     pts, pend = [], None
-    for m in re.finditer(r'(thence (clockwise|anti-clockwise) by the arc of a circle radius ([\d.]+) TAIRSPACE_VERTEX;VAL_RADIUS_ARC;\d+ NM TAIRSPACE_VERTEX;UOM_RADIUS_ARC;\d+ centred on ' + PT + ')|(' + PT + ')', body):
+    for m in re.finditer(r'(thence (clockwise|anti-clockwise) by the arc of a circle radius ([\d.]+) TAIRSPACE_VERTEX;VAL_RADIUS_ARC;\d+ NM (?:TAIRSPACE_VERTEX;UOM_RADIUS_ARC;\d+ )?cent(?:red|ered) on ' + PT + ')|(' + PT + ')', body):
         if m.group(1):
             pend = (m.group(2), float(m.group(3)), dms(m.group(4), m.group(5)), dms(m.group(6), m.group(7))); continue
         p = (dms(m.group(9), m.group(10)), dms(m.group(11), m.group(12)))
@@ -64,8 +64,21 @@ def read_atzs(aip_dir):
             pts, shape = boundary(body)
             if not pts or len(pts) < 3: continue
             if name == 'ATZ' and icao: name = icao + ' ATZ'
-            out.append({'name': name, 'icao': icao, 'pts': pts, 'upper_ft': int(up.group(1)), 'shape': shape,
-                        'src': 'UK AIP ' + ('AD 2.17 ' + icao if icao else 'ENR 2.2')})
+            o = {'name': name, 'icao': icao, 'pts': pts, 'upper_ft': int(up.group(1)), 'shape': shape,
+                 'src': 'UK AIP ' + ('AD 2.17 ' + icao if icao else 'ENR 2.2')}
+            # ENR 2.2 lists the unit, callsign(s) and frequency with each ATZ (used for military ATZs)
+            if not icao:
+                u = blk[j:j + 2500]
+                k2 = u.find('TAIRSPACE;TXT_NAME')
+                if k2 > 0:
+                    u = u[:u.rfind(' ', 0, max(0, k2 - 60)) if False else k2]
+                    u = re.sub(r'\S+ ATZ $|\S+ \S+ ATZ $', '', u)
+                css = re.findall(r'([A-Z][A-Z ]{2,40}?) TCALLSIGN_DETAIL;TXT_CALL_SIGN', u)
+                fq = re.search(r'(\d{3}\.\d{2,3}) TFREQUENCY;VAL_FREQ_TRANS', u)
+                note = re.search(r'Note 1: (.+?[a-z)]\.)\s', u)
+                if css and fq:
+                    o['unit'] = {'cs': [c.strip() for c in css], 'f': fq.group(1), 'note': note.group(1) if note else ''}
+            out.append(o)
     # one entry per ATZ (ENR 2.2 repeats some aerodrome ATZs)
     seen, uniq = set(), []
     for a in out:

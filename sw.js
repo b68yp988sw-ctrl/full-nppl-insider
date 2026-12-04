@@ -81,6 +81,8 @@ const SHELL = [
   './js/nav-calc.js',
   './js/route-chart-core.js',
   './js/route-chart-ui.js',
+  './js/chart500.js',
+  './assets/fonts/RobotoCondensed-var.woff2',
   './data/uk-chart-data.js',
   './css/fly-check.css',
   './js/vendor/leaflet/leaflet.js',

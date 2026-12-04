@@ -227,4 +227,66 @@ test('callAt / pointAt: the active call and the plane position follow the distan
   assert.equal(C.callAt(calls, 30).i, 2);
 });
 
+/* ---- v2: units from the UK AIP AD 2.18 table, call order and advice ---- */
+const AD = {
+  EGWW: { aero: ['West Radio', '126.555', 'A/G', 'HO'], app: null },
+  EGEE: { aero: ['East Tower', '123.155', 'TWR', 'HO'], app: ['East Approach', '123.155', 'APP', 'HO'] }
+};
+test('airfieldUnit: AD 2.18 table first; joining goes to Approach, circuit to the aerodrome unit (Tower)', () => {
+  const detail = { EGEE: { lat: 51, lon: 0.5, ats: [{ svc: 'A/G', cs: 'East Radio', f: '123.155' }] } };
+  assert.equal(C.airfieldUnit(E, detail, [], AD, 'join').cs, 'East Approach');
+  assert.equal(C.airfieldUnit(E, detail, [], AD).cs, 'East Tower');
+  assert.equal(C.airfieldUnit(E, detail, [], AD).why, 'UK AIP AD 2.18 EGEE (TWR)');
+  assert.equal(C.airfieldUnit(W, {}, [], AD, 'join').cs, 'West Radio', 'no Approach unit: join with the aerodrome unit');
+  /* without the table, the airfield sheet still prefers Tower over air/ground for the circuit */
+  const d2 = { EGEE: { ats: [{ svc: 'A/G', cs: 'East Radio', f: '1' }, { svc: 'TWR', cs: 'East Tower', f: '2' }, { svc: 'APP', cs: 'East Approach', f: '3' }] } };
+  assert.equal(C.airfieldUnit(E, d2, []).cs, 'East Tower');
+  assert.equal(C.airfieldUnit(E, d2, [], null, 'join').cs, 'East Approach');
+});
+test('radio: the circuit call goes to the Tower, the joining call to Approach', () => {
+  const r = route(2000);
+  const calls = C.radioSequence(r, C.analyse(r, []), { depUnit: C.airfieldUnit(W, null, [], AD), arrUnit: C.airfieldUnit(E, null, [], AD, 'join'), arrCircuitUnit: C.airfieldUnit(E, null, [], AD) });
+  const j = calls.find(c => c.kind === 'join'), c = calls.find(c => c.kind === 'circuit');
+  assert.equal(j.unit, 'East Approach'); assert.equal(c.unit, 'East Tower'); assert.equal(c.f, '123.155');
+  assert.ok(/If East Approach is not open/.test(j.note) && /East Tower 123.155/.test(j.note));
+  assert.ok(j.s < c.s);
+});
+test('radio: back-to-back zones: ask the first unit for a frequency change before calling the next one', () => {
+  const r = { wps: [{ lat: 51, lon: -0.6, name: 'A' }, { lat: 51, lon: 0.6, name: 'B' }], alt: 2000, legAlts: [] };
+  const z1 = { n: 'ONE CTR', k: 'CTR', c: 'D', lo: [0, 'SFC'], hi: [2500, 'ALT'], g: [50.9, -0.45, 50.9, 0.0, 51.1, 0.0, 51.1, -0.45], s: ['One Radar', '125.625', 'AIP'] };
+  const z2 = { n: 'TWO CTA 1', k: 'CTA', c: 'D', lo: [1500, 'ALT'], hi: [2500, 'ALT'], g: [50.9, 0.0, 50.9, 0.4, 51.1, 0.4, 51.1, 0.0], s: ['Two Radar', '133.440', 'AIP'] };
+  const A = C.analyse(r, [z1, z2]);
+  const calls = C.radioSequence(r, A, {});
+  const t = calls.filter(c => c.kind === 'transit');
+  assert.equal(t.length, 2);
+  assert.equal(t[0].unit, 'One Radar'); assert.equal(t[1].unit, 'Two Radar');
+  assert.ok(t[0].s < t[1].s, 'first zone first');
+  const x2 = A.airspace.find(x => x.name === 'TWO CTA 1');
+  assert.ok(t[1].s < x2.sIn, 'second request before its boundary');
+  const h = calls.find(c => c.kind === 'handover');
+  assert.ok(h && h.unit === 'One Radar' && /request frequency change to Two Radar 133.440/.test(h.pilot[0]), JSON.stringify(h));
+  assert.ok(h.s < t[1].s && h.s > t[0].s, 'handover between the two requests');
+  assert.equal(t[1].pilot[0], 'Two Radar, G-XXXX, request zone transit.');
+  assert.ok(/still in the One CTR with One Radar/.test(t[1].note));
+  /* the zone note always says: avoid it or get a clearance */
+  assert.ok(/Either avoid it/.test(t[0].note) && /cleared to transit/.test(t[0].note));
+  /* the departure call warns about the zone before take-off */
+  assert.ok(/Before take-off: your route enters the One CTR \(Class D\)/.test(calls[0].note) && /One Radar 125.625/.test(calls[0].note));
+});
+test('radio: an ATZ inside a zone you are transiting: route clear, or ask the zone controller first', () => {
+  const r = { wps: [{ lat: 51, lon: -0.6, name: 'A' }, { lat: 51, lon: 0.6, name: 'B' }], alt: 2000, legAlts: [] };
+  const z1 = { n: 'ONE CTR', k: 'CTR', c: 'D', lo: [0, 'SFC'], hi: [2500, 'ALT'], g: [50.9, -0.45, 50.9, 0.45, 51.1, 0.45, 51.1, -0.45], s: ['One Radar', '125.625', 'AIP'] };
+  const atz = box('INNER ATZ', 'ATZ', 'D', [0, 'SFC'], [2200, 'ALT'], 0, 51, 0.03); atz.s = ['Inner Radio', '122.605', 'AIP'];
+  const calls = C.radioSequence(r, C.analyse(r, [z1, atz]), {});
+  const a = calls.find(c => c.kind === 'atz'), h = calls.find(c => c.kind === 'handover');
+  assert.ok(h && /^One Radar, .*frequency change to Inner Radio 122.605/.test(h.pilot[0]) && h.s < a.s);
+  assert.ok(/route clear of it/.test(a.note));
+});
+test('radio: a blank frequency stays blank, with the reason carried for "check AIP"', () => {
+  const r = route(2000);
+  const z = box('BLANK CTR', 'CTR', 'D', [0, 'SFC'], [2500, 'ALT']); z.s = ['Blank Radar', '', 'AIP', 'AD 2.18 lists 2 frequencies for Blank Radar with no VFR designation'];
+  const t = C.radioSequence(r, C.analyse(r, [z], { svcFor: a => a.s ? { cs: a.s[0], f: a.s[1], src: a.s[2], why: a.s[3] } : null }), {}).find(c => c.kind === 'transit');
+  assert.equal(t.f, null); assert.ok(/no VFR designation/.test(t.why));
+});
+
 console.log(`\n${pass} passed`);

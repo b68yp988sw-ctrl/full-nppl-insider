@@ -133,10 +133,13 @@ for f in _feats:
 
 # ---- Aerodrome Traffic Zones straight from the UK AIP (AD 2.17 / ENR 2.2) ----
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+def tc(n):
+    return re.sub(r'\b(Ctr|Cta|Tma|Atz|Matz)\b', lambda m: m.group(1).upper(), n.title())
 import uk_aip_atz
 AIP_DIR = os.path.join(SRC, 'aip')
 ATZ_REPORT = {'replaced': [], 'added': [], 'kept_openaip': []}
 if os.path.isdir(AIP_DIR):
+    ENR22_UNITS = {}
     aip_atz = uk_aip_atz.read_atzs(AIP_DIR)
     def _cent(pts): return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
     oa_atz = [a for a in asp if a['k'] == 'ATZ']
@@ -174,6 +177,13 @@ if os.path.isdir(AIP_DIR):
             ATZ_REPORT['added'].append(z['name'])
         if svc:
             o['s'] = [svc['cs'], svc['f'], 'AIP']
+        if z.get('unit'):
+            u = z['unit']; cs = u['cs'][0].title()
+            m = re.search(r'contact ([A-Z][A-Za-z ]+?) \(' + re.escape(u['f']) + r'\)', u['note'])
+            if m:  # the AIP note names who to call first
+                cs = m.group(1)
+            o['s'] = [cs, u['f'], 'AIP', 'UK AIP ENR 2.2 (' + tc(z['name']) + '): callsign(s) ' + ' / '.join(c.title() for c in u['cs']) + (('; ' + u['note']) if u['note'] else '')]
+            ENR22_UNITS[z['name']] = o['s']
         new.append(o)
     keep = []
     for k, a in enumerate(oa_atz):
@@ -189,6 +199,14 @@ if os.path.isdir(AIP_DIR):
         ATZ_REPORT['kept_openaip'].append(a['n'])
         keep.append(a)
     asp = [a for a in asp if a['k'] != 'ATZ'] + new + keep
+    # MATZ crossing: the same military unit as the ATZ (UK AIP ENR 2.2); Benson also checked in the UK Mil AIP
+    MIL_AIP = {'BENSON': 'UK Mil AIP EGUB AD 2.18 (AIRAC 11/26): service ZONE, callsign Southern Mil, 120.905 "MATZ Cross Frequency"'}
+    for a in asp:
+        if a['k'] == 'MATZ':
+            key = re.sub(r'\s*(MATZ|CMATZ).*$', '', a['n']).strip()
+            u = ENR22_UNITS.get(key + ' ATZ')
+            if u:
+                a['s'] = [u[0], u[1], 'AIP', 'MATZ unit = ' + key.title() + ' ATZ unit in UK AIP ENR 2.2' + ('; ' + MIL_AIP[key] if key in MIL_AIP else '')]
     print('ATZ from UK AIP:', len(new), 'replaced', len(ATZ_REPORT['replaced']), 'added', len(ATZ_REPORT['added']), 'kept openAIP', ATZ_REPORT['kept_openaip'])
 
 # ---- control zone (CTR) boundaries straight from the UK AIP AD 2.17 (arcs built on the WGS84 ellipsoid); the
@@ -197,6 +215,15 @@ CTR_REPORT = []
 if os.path.isdir(AIP_DIR):
     for z in uk_aip_atz.read_ctrs(AIP_DIR):
         cands = [a for a in asp if a['k'] == 'CTR' and (a['n'] == z['name'] or a['n'] == 'LONDON ' + z['name'] or a['n'].replace('LONDON ', '') == z['name'])]
+        if not cands:  # names differ (for example 'EGNS CTR', 'LONDON CITY CTR'): use the CTR in the same place
+            zc = (sum(p[0] for p in z['pts']) / len(z['pts']), sum(p[1] for p in z['pts']) / len(z['pts']))
+            for a in asp:
+                if a['k'] != 'CTR':
+                    continue
+                n = len(a['g']) // 2
+                ac = (sum(a['g'][0::2]) / n, sum(a['g'][1::2]) / n)
+                if abs(ac[0] - zc[0]) < 0.15 and abs(ac[1] - zc[1]) < 0.25:
+                    cands.append(a)
         best = None
         for a in cands:
             r = [(a['g'][i], a['g'][i + 1]) for i in range(0, len(a['g']), 2)]
@@ -212,14 +239,90 @@ if os.path.isdir(AIP_DIR):
             CTR_REPORT.append([z['name'], round(best[0])])
         else:
             CTR_REPORT.append([z['name'], None if not best else round(best[0]), 'kept openAIP'])
+    json.dump(CTR_REPORT, open(os.path.join(SRC, 'ctr_report.json'), 'w'))
     print('CTR boundaries from UK AIP:', len([r for r in CTR_REPORT if len(r) == 2]), 'not replaced:', [r for r in CTR_REPORT if len(r) == 3])
 
-# ---- callsigns for control zones and areas with no ASSelect service: UK AIP AD 2.17 (callsign only; the
-#      frequency is left blank, because AD 2.18 lists several and picking one would be a guess) ----
+# ---- danger / restricted / prohibited areas: vertical limits from UK AIP ENR 5.1, and areas missing from openAIP ----
+DRP_REPORT = {'limits_changed': [], 'added': [], 'not_added': []}
+_enr51 = os.path.join(AIP_DIR, 'EG-ENR-5.1-en-GB.txt')
+if os.path.exists(_enr51):
+    t = open(_enr51).read()
+    codes = list(re.finditer(r'(EG([DRP])(\d{3}[A-Z]?)) TAIRSPACE;CODE_ID;\d+ ([^;]{1,60}?) TAIRSPACE;TXT_NAME', t))
+    def lim(blk, which):
+        m = re.search(which + r' limit: (\d+) TAIRSPACE_VOLUME;VAL_DIST_VER_' + ('UPPER' if which == 'Upper' else 'LOWER') + r';\d+ (FT|FL)', blk)
+        if m:
+            return [int(m.group(1)), 'FL' if m.group(2) == 'FL' else 'ALT']
+        m = re.search(which + r' limit: FL TAIRSPACE_VOLUME;UOM_DIST_VER_' + ('UPPER' if which == 'Upper' else 'LOWER') + r';\d+ (\d+)', blk)
+        if m:
+            return [int(m.group(1)), 'FL']
+        if re.search(which + r' limit: SFC', blk):
+            return [0, 'SFC']
+        return None
+    by_code = {}
+    for a in asp:
+        m = re.match(r'(?:EG)?([DRP])(\d{3}[A-Z]?)\b', a['n'])
+        if m and a['k'] in ('D', 'R', 'P'):
+            by_code.setdefault('EG' + m.group(1) + m.group(2), []).append(a)
+    for k, m in enumerate(codes):
+        end = codes[k + 1].start() if k + 1 < len(codes) else len(t)
+        blk = t[m.end():end]
+        j = blk.find('Upper limit')
+        hi, lo = lim(blk, 'Upper'), lim(blk, 'Lower')
+        if not hi or not lo:
+            continue
+        vl = re.search(r'(Vertical Limit:?[^.]*\.(?: Vertical Limit:?[^.]*\.)?)', blk[j:j + 1500])
+        note = vl.group(1).strip() if vl else ''
+        code = m.group(1)
+        if code in by_code:
+            for a in by_code[code]:
+                if a['hi'] != hi:
+                    DRP_REPORT['limits_changed'].append([a['n'], a['hi'], hi, note])
+                    a['nl'] = a['hi']  # the limit openAIP shows: normally the everyday one
+                    a['hi'] = hi
+                a['src'] = 'openAIP shape; vertical limits UK AIP ENR 5.1' + (' (' + note + ')' if note else '')
+                if note:
+                    a['vn'] = note
+            continue
+        if lo[1] == 'FL' and lo[0] >= 100 or lo[1] == 'ALT' and lo[0] >= 10000:
+            DRP_REPORT['not_added'].append([code, m.group(4).strip(), 'base at or above FL100 / 10,000 ft: not relevant to VFR microlight flying'])
+            continue
+        pts, shape = uk_aip_atz.boundary(blk[:j], step_deg=2)
+        if not pts or len(pts) < 3:
+            DRP_REPORT['not_added'].append([code, m.group(4).strip(), 'boundary follows a coastline or could not be read'])
+            continue
+        flat = []
+        for la, lo_ in pts:
+            flat += [round(la, 5), round(lo_, 5)]
+        o = {'n': code + ' ' + m.group(4).strip(), 'k': m.group(2), 'c': '', 'lo': lo, 'hi': hi, 'g': flat, 'src': 'UK AIP ENR 5.1 (not in the openAIP export)'}
+        if note:
+            o['vn'] = note
+        asp.append(o)
+        DRP_REPORT['added'].append([o['n'], lo, hi])
+    json.dump(DRP_REPORT, open(os.path.join(SRC, 'drp_report.json'), 'w'), indent=1)
+    print('ENR 5.1: limits changed', len(DRP_REPORT['limits_changed']), 'added', len(DRP_REPORT['added']), 'not added', DRP_REPORT['not_added'])
+
+# ---- ATS units and frequencies straight from the UK AIP (see server/uk_aip_services.py for the rules) ----
+import uk_aip_services as SV
+AD_UNITS = {}
+SVC_REPORT = []
 if os.path.isdir(AIP_DIR):
+    AD218 = {}
+    for fn in glob.glob(os.path.join(AIP_DIR, 'EG??.html')):
+        ic = os.path.basename(fn)[:4]
+        AD218[ic] = SV.ad218(fn, ic)
+        u = SV.aerodrome_units(AD218[ic])
+        if u['aero'] or u['app']:
+            AD_UNITS[ic] = u
+    def freq_any(cs, purpose):
+        for ic, e in AD218.items():
+            f, why = SV.freq_for(e, cs, purpose)
+            if f:
+                return f, why.replace('AD 2.18', 'AD 2.18 ' + ic)
+        return '', 'no frequency for ' + cs.title() + ' could be confirmed in AD 2.18'
+    # AD 2.17: callsign of each CTR / CTA unit, and which aerodrome page it is on
     CS = {}
-    for fn in glob.glob(os.path.join(AIP_DIR, 'EG*.txt')):
-        t = open(fn).read()
+    for fn in glob.glob(os.path.join(AIP_DIR, 'EG??.txt')):
+        t = open(fn).read(); ic = os.path.basename(fn)[:4]
         for m in re.finditer(r"([A-Z][A-Z/' \-]{2,40}? (?:CTR|CTA)(?: \d+)?) TAIRSPACE;TXT_NAME;\d+", t):
             blk = t[m.end():m.end() + 40000]
             j = blk.find('Upper limit')
@@ -227,15 +330,35 @@ if os.path.isdir(AIP_DIR):
                 continue
             c = re.search(r'([A-Z][A-Z ]{2,40}?) TCALLSIGN_DETAIL;TXT_CALL_SIGN', blk[j:j + 1500])
             if c:
-                CS[m.group(1).strip()] = c.group(1).strip()
-    n_cs = 0
+                CS[m.group(1).strip()] = (c.group(1).strip(), ic)
+    ENR21 = SV.enr21_units(open(os.path.join(AIP_DIR, 'EG-ENR-2.1-en-GB.txt')).read()) if os.path.exists(os.path.join(AIP_DIR, 'EG-ENR-2.1-en-GB.txt')) else {}
     for a in asp:
-        if a['k'] in ('CTR', 'CTA') and not a.get('s'):
-            cs = CS.get(a['n']) or CS.get(re.sub(r'^LONDON ', '', a['n']))
-            if cs:
-                a['s'] = [cs.title(), '', 'AIP']
-                n_cs += 1
-    print('CTR/CTA callsigns from AIP AD 2.17:', n_cs)
+        if a['k'] == 'ATZ' and a.get('ad') in AD_UNITS and AD_UNITS[a['ad']]['aero']:
+            u = AD_UNITS[a['ad']]['aero']
+            a['s'] = [u[0], u[1], 'AIP', 'UK AIP AD 2.18 ' + a['ad'] + ' (' + u[2] + ')']
+            continue
+        if a['k'] not in ('CTR', 'CTA', 'TMA'):
+            continue
+        nm = a['n']
+        units = ENR21.get(nm) or ENR21.get(nm.replace('LONDON CITY', 'LONDON/CITY'))
+        if units:
+            cs, f, rem = units[0]
+            why = 'UK AIP ENR 2.1 (' + tc(nm) + ')'
+            if SV.RESTRICT.search(rem):
+                f2, why2 = freq_any(cs, 'zone')
+                why = 'UK AIP ENR 2.1 lists ' + cs.title() + ' ' + f + ' "' + rem[:40] + '"; ' + why2
+                f = f2
+            a['s'] = [cs.title(), f, 'AIP', why]
+            SVC_REPORT.append([nm, cs.title(), f, why])
+            continue
+        hit = CS.get(nm) or CS.get(re.sub(r'^LONDON ', '', nm)) or CS.get(nm.replace('LONDON CITY', 'LONDON/CITY'))
+        if hit:
+            cs, ic = hit
+            f, why = SV.freq_for(AD218.get(ic, []), cs, 'zone')
+            a['s'] = [cs.title(), f, 'AIP', 'UK AIP AD 2.17 ' + ic + ' callsign; ' + why.replace('AD 2.18', 'AD 2.18 ' + ic)]
+            SVC_REPORT.append([nm, cs.title(), f, a['s'][3]])
+    print('aerodromes with AD 2.18 units:', len(AD_UNITS), '| CTR/CTA/TMA units from the AIP:', len(SVC_REPORT))
+    json.dump(SVC_REPORT, open(os.path.join(SRC, 'svc_report.json'), 'w'), indent=1)
 
 apt = []
 for f in json.load(open(f'{SRC}/gb_apt.geojson'))['features']:
@@ -301,9 +424,46 @@ meta = {
         'Unit callsigns and frequencies marked AIP and obstacles: ASSelect UK airspace data by Alan Sparrow (CC0), originally sourced from the UK Aeronautical Information Publication (AIP).'
     ]
 }
+
+# ---- LARS (Lower Airspace Radar Service) units: UK AIP ENR 1.6 para 4.1.6 (unit, position, frequency, radius, hours)
+#      and the Farnborough LARS sectors (para 4.1.7). Used for the chart-style "X LARS 123.456" notes.
+LARS = []
+_enr16 = os.path.join(AIP_DIR, 'EG-ENR-1.6-en-GB.txt')
+if os.path.exists(_enr16):
+    def _dms(a, b):
+        la = int(a[:2]) + int(a[2:4]) / 60 + int(a[4:6]) / 3600
+        lo = int(b[:3]) + int(b[3:5]) / 60 + int(b[5:7]) / 3600
+        return round(la, 5), round(-lo if b.endswith('W') else lo, 5)
+    _t = open(_enr16).read()
+    _i = _t.find('4.1.6 ATS Units Participating in the Lower Airspace Radar Unit')
+    _j = _t.find('4.1.7 Farnborough LARS', _i)
+    _tab = _t[_i:_j]
+    _rx = re.compile(r"([A-Z][A-Za-z ]+?(?: \((?:West|East|North)\))?) (\d{6}N) (\d{7}[EW]) (\d{3}\.\d{3}) (\d+|See ENR 6-11)?\s*(.*?)(?=(?:[A-Z][A-Za-z ]+?(?: \((?:West|East|North)\))?) \d{6}N \d{7}[EW] \d{3}\.\d{3}|$)")
+    _sect = {}
+    for nm in ('North', 'East', 'West'):
+        m = re.search(r'LARS ' + nm + r' (.*?)(?= LARS [A-Z][a-z]+ \d{6}N|\. 4\.2 |$)', _t[_j:])
+        if m:
+            pts = [_dms(a, b) for a, b in re.findall(r'(\d{6})N (\d{7}[EW])', m.group(1))]
+            _sect[nm] = pts
+    for m in _rx.finditer(_tab[_tab.find('Remarks') + 7:]):
+        name, a, b, f, rad, rem = m.groups()
+        name = name.strip()
+        la, lo = _dms(a[:-1], b)
+        rec = {'u': name, 'f': f, 'p': [la, lo], 'r': int(rad) if rad and rad.isdigit() else None, 'h': rem.strip()[:160]}
+        sm = re.search(r'^Farnborough \((West|East|North)\)', name)
+        if sm and sm.group(1) in _sect:
+            from shapely.geometry import Polygon as _Poly
+            # label point: a point inside the sector's listed boundary points (arcs not drawn; only used to place the note)
+            rp = _Poly([(q[1], q[0]) for q in _sect[sm.group(1)]]).buffer(0).representative_point()
+            rec['lp'] = [round(rp.y, 4), round(rp.x, 4)]
+            rec['g'] = [v for q in _sect[sm.group(1)] for v in q]
+            rec['u'] = 'Farnborough LARS ' + sm.group(1)
+        LARS.append(rec)
+    print('LARS', len(LARS), [x['u'] + ' ' + x['f'] for x in LARS])
+
 js = ('/* UK route chart data (generated by server/build-uk-chart-data.py; do not edit by hand). NOT FOR NAVIGATION.\n'
       ' * openAIP data (https://www.openaip.net) is licensed CC BY-NC 4.0; ASSelect data (Alan Sparrow) is CC0, from the UK AIP. */\n'
-      'window.UK_CHART=' + json.dumps({'meta': meta, 'asp': asp, 'apt': apt, 'nav': nav, 'vrp': vrp, 'obs': obs},
+      'window.UK_CHART=' + json.dumps({'meta': meta, 'ad': AD_UNITS, 'asp': asp, 'apt': apt, 'nav': nav, 'vrp': vrp, 'obs': obs, 'lars': LARS},
                                      separators=(',', ':')) + ';\n')
 open(OUT, 'w').write(js)
 print('asp', len(asp), 'with svc', sum(1 for a in asp if 's' in a), 'apt', len(apt), 'nav', len(nav), 'vrp', len(vrp), 'obs', len(obs), 'bytes', len(js))
