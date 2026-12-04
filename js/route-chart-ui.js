@@ -1095,7 +1095,7 @@ const RouteChartUI = (() => {
         ${sw2('CTA', 'E', 'Class E airspace')}
         ${sw2('ATZ', 'G', 'Aerodrome Traffic Zone (ATZ)')}
         ${sw2('MATZ', 'G', 'Military ATZ (MATZ)')}
-        ${sw2('D', '', 'Danger / restricted area (ident/top, e.g. R214/2.4 = 2,400 ft)')}
+        ${sw2('D', '', 'Danger / restricted area (ident/top, e.g. R214/2.4 = 2,400 ft; * = top changes by NOTAM)')}
         ${sw2('TMZ', '', 'Transponder Mandatory Zone (TMZ)')}
         ${sw2('RMZ', '', 'Radio Mandatory Zone (RMZ)')}
         <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#f97316" fill-opacity=".15" stroke="#ea580c" stroke-dasharray="4 3" stroke-width="1.6"/></svg>NOTAM on your route</li>

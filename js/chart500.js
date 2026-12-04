@@ -382,7 +382,8 @@ const Chart500 = (() => {
   function drpLabel(a) {
     const id = shortName(a);
     const t = a.hi ? (a.hi[1] === 'FL' ? 'FL' + a.hi[0] : (Number(a.hi[0]) / 1000).toFixed(1).replace(/\.0$/, '')) : '';
-    return id + (t ? '/' + t : '');
+    /* '*' = the upper limit changes by NOTAM (UK AIP ENR 5.1 remark), e.g. D138A normally 6,000 ft, up to 60,000 ft when notified */
+    return id + (t ? '/' + t : '') + (a.vn && /NOTAM|notified/i.test(a.vn) ? '*' : '');
   }
 
   return { makeBase, makeAirspace, aspStyle, limitsChart, limitsFt, shortName, drpLabel, ftTxt, FONT, wx, wy, ORDER };
