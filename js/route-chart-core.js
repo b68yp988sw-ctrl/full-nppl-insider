@@ -445,7 +445,12 @@
     return minutes / 60 * r;
   }
   function isStop(wp) { return !!(wp && wp.stop); }
-  function placeName(wp) { return (wp && (wp.short || wp.name)) || 'the waypoint'; }
+  function tidyPlace(n) {
+    n = String(n || '').trim();
+    if (/^Wycombe Air Park(\/Booker|\s*\(Booker\))?$/i.test(n) || /^Wycombe$/i.test(n)) return 'Wycombe Air Park (Booker)';
+    return n;
+  }
+  function placeName(wp) { return tidyPlace((wp && (wp.name || wp.short)) || '') || 'the waypoint'; }
   /* A stop-off (wp.stop) splits the trip into sectors, each a landing and a new departure.
      Turning points have no stop flag, so they stay inside a sector. */
   function sectors(route) {
@@ -937,30 +942,31 @@
       }
       calls.push(X({ s: sJ2, kind: 'join', title: 'Arrival: joining', unit: jN, f: F(jU), src: S(jU), why: jU && jU.why, ut: jT, x: jx, handed: !!jNote,
         note: jNote + (jP === 'QNH' ? '' : 'QFE = the pressure setting that makes your altimeter read height above the airfield. ') + (azOn ? '' : arrUnit ? 'Join as instructed and as published for the airfield.' + (arrUnit.svc === 'APP' && cctUnit && cctUnit.cs !== arrUnit.cs ? ' If ' + arrUnit.cs + ' is not open (check the AIP and the airfield: approach services are not always available), call ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' instead.' : '') : 'Check the arrival airfield\'s radio service, frequency and joining procedure in the UK AIP or with the airfield.') }));
-      var cT = UT(cctUnit);
-      var cx = cT === 'AFIS' ? [
-        ['me', cs + ', joining downwind.'],
-        ['atc', cs + ', roger, [traffic information], report final runway [designator].'],
-        ['rb', 'Wilco, ' + cs + '.'],
-        ['me', cs + ', final [runway designator].'],
-        ['atc', cs + ', runway [designator], land at your discretion, surface wind [direction] degrees [speed] knots.'],
-        ['rb', 'Landing [runway designator], ' + cs + '.']
-      ] : cT === 'AG' ? [
-        ['me', cs + ', joining downwind for runway [designator].'],
-        ['atc', cs + ', roger, [reported traffic].'],
-        ['me', cs + ', final.'],
-        ['atc', cs + ', roger, surface wind [direction] degrees [speed] knots.']
-      ] : [
-        ['me', cs + ', downwind.'],
-        ['atc', cs + ', number [sequence], report final.'],
-        ['rb', 'Number [sequence], wilco, ' + cs + '.'],
-        ['me', cs + ', final.'],
-        ['atc', cs + ', runway [designator], cleared to land, surface wind [direction] degrees [speed] knots.'],
-        ['rb', 'Runway [designator], cleared to land, ' + cs + '.']
-      ];
-      calls.push(X({ s: Math.max(total - 1.5, sJ2 + 0.1), kind: 'circuit', title: 'In the circuit', unit: AU(cctUnit), f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: cx,
-        note: (!azOn && cctUnit && arrUnit && cctUnit.cs !== arrUnit.cs ? (cctUnit.f && cctUnit.f === arrUnit.f ? 'In the circuit you are talking to ' + cctUnit.cs + ' on the same frequency (' + cctUnit.f + '). ' : 'When ' + arrUnit.cs + ' tells you, change to ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' for the circuit. ') : '') +
-          (cT === 'AFIS' ? '"Land at your discretion" is not a clearance: you decide whether the runway is clear and it is safe to land.' : cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : 'Do not land without "cleared to land". If you do not get it, go around.') }));
+      var cT = UT(cctUnit), cN = AU(cctUnit);
+      var downwind, finX, landX;
+      if (cT === 'AFIS') {
+        downwind = [['me', cs + ', joining downwind.'], ['atc', cs + ', roger, [traffic information], report final runway [designator].'], ['rb', 'Wilco, ' + cs + '.']];
+        finX = [['me', cs + ', final [runway designator].'], ['atc', cs + ', runway [designator], land at your discretion, surface wind [direction] degrees [speed] knots.'], ['rb', 'Landing [runway designator], ' + cs + '.']];
+        landX = [['me', cs + ', vacated [left/right].']];
+      } else if (cT === 'AG') {
+        downwind = [['me', cs + ', joining downwind for runway [designator].'], ['atc', cs + ', roger, [reported traffic].']];
+        finX = [['me', cs + ', final.'], ['atc', cs + ', roger, surface wind [direction] degrees [speed] knots.']];
+        landX = [['me', cs + ', landed runway [designator].']];
+      } else {
+        downwind = [['me', cs + ', downwind.'], ['atc', cs + ', number [sequence], report final.'], ['rb', 'Number [sequence], wilco, ' + cs + '.']];
+        finX = [['me', cs + ', final.'], ['atc', cs + ', runway [designator], cleared to land, surface wind [direction] degrees [speed] knots.'], ['rb', 'Runway [designator], cleared to land, ' + cs + '.']];
+        landX = [['me', cs + ', vacated [left/right].'], ['atc', cs + ', taxi to [parking].'], ['rb', 'Taxi to [parking], ' + cs + '.']];
+      }
+      var cNote = (!azOn && cctUnit && arrUnit && cctUnit.cs !== arrUnit.cs ? (cctUnit.f && cctUnit.f === arrUnit.f ? 'In the circuit you are talking to ' + cctUnit.cs + ' on the same frequency (' + cctUnit.f + '). ' : 'When ' + arrUnit.cs + ' tells you, change to ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' for the circuit. ') : '') +
+          (cT === 'AFIS' ? '"Land at your discretion" is not a clearance: you decide whether the runway is clear and it is safe to land.' : cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' + (!cctUnit ? ' Check with airfield.' : '') : 'Do not land without "cleared to land". If you do not get it, go around.');
+      var landNote = !cctUnit ? 'The airfield has no published radio unit in this app\'s UK AIP data. Use the generic air/ground or SafetyCom-style calls (CAP 413 and CAA Safety Sense Leaflet 22). Check with airfield for the frequency and the joining procedure. Do not assume SafetyCom 135.480 unless the airfield publishes it.' : (cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : '');
+      var sCct = Math.max(total - 1.5, sJ2 + 0.15);
+      var sFin = Math.max(total - 0.8, sCct + 0.15);
+      var sLand = Math.max(total - 0.3, sFin + 0.15);
+      if (sLand > total) { sLand = total; sFin = Math.min(sFin, sLand - 0.15); sCct = Math.min(sCct, sFin - 0.15); }
+      calls.push(X({ s: sCct, kind: 'circuit', title: 'In the circuit', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: downwind, note: cNote }));
+      calls.push(X({ s: sFin, kind: 'final', title: 'Final', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: finX, note: cT === 'AFIS' ? '"Land at your discretion" is not a clearance: you decide whether the runway is clear and it is safe to land.' : cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : 'Do not land without "cleared to land". If you do not get it, go around.' }));
+      calls.push(X({ s: sLand, kind: 'landed', title: 'Landed', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: landX, note: landNote }));
     }
     /* Nothing is said before the departure call, and en-route calls wait until you are leaving the departure ATZ. */
     var floor = depAtz ? Math.max(0.2, depAtz.sOut - 0.3) : 0;
@@ -969,6 +975,7 @@
     calls.forEach(function (c) { if (!GROUND[c.kind] && !(c.kind === 'depzone' && c.phase === 'call') && c.s < floor + 0.05) c.s = floor + 0.05; });
     var lastRel = calls.filter(function (c) { return c.phase === 'leave'; }).reduce(function (m, c) { return Math.max(m, c.s); }, -1);
     calls.forEach(function (c) { if (c.kind === 'join' && c.s < lastRel + 0.5) c.s = Math.min(total - 0.6, lastRel + 0.5); });
+    ensureArrivalOrder(calls, total);
     /* inside one engagement the phases keep their order: call, clearance, entering, leaving */
     var PH = { call: 0, clear: 1, enter: 2, leave: 3 }, lastS = {};
     calls.filter(function (c) { return c.eng != null; }).sort(function (a, b) { return a.eng - b.eng || PH[a.phase] - PH[b.phase]; }).forEach(function (c) {
@@ -987,17 +994,38 @@
       if (calls[g].zone === 'dep' && calls[g].kind !== 'dep-handover') continue; /* taxi, clearance and take-off all happen on the ground */
       if (calls[g].s < calls[g - 1].s + 0.6) calls[g].s = Math.min(Math.max(calls[g - 1].s + 0.6, calls[g].s), Math.max(calls[g - 1].s + 0.05, total - 0.1));
     }
+    ensureArrivalOrder(calls, total);
+    calls.sort(function (x, y) { return x.s - y.s || (x.eng != null && x.eng === y.eng ? PH[x.phase] - PH[y.phase] : prio(x) - prio(y)); });
     calls.forEach(function (c, i) { c.i = i; c.etaMin = minutesAt(A.legs, c.s, gs); });
     return calls;
   }
-  function prio(c) { return ({ departure: 0, depclr: 0.1, takeoff: 0.2, 'dep-handover': 0.5, depzone: 0.8, arrzone: 3, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, rmz: 3, atz: 4, warn: 5, join: 6, circuit: 7 })[c.kind] || 5; }
+  /* Join, then circuit (downwind), then final, then landed. A late "leave" or the 0.6 NM spacing
+     pass must never invert this, including at an airfield with no published radio unit. */
+  var ARRIVE_KIND = ['join', 'circuit', 'final', 'landed'];
+  function ensureArrivalOrder(calls, total) {
+    var byK = {};
+    calls.forEach(function (c) { if (ARRIVE_KIND.indexOf(c.kind) >= 0) byK[c.kind] = c; });
+    var keys = ARRIVE_KIND.filter(function (k) { return byK[k]; });
+    if (!keys.length) return;
+    var prev = -1;
+    keys.forEach(function (k) {
+      var c = byK[k];
+      if (c.s < prev + 0.15) c.s = prev + 0.15;
+      prev = c.s;
+    });
+    var last = byK[keys[keys.length - 1]];
+    if (last.s > total) {
+      keys.forEach(function (k, i) { byK[k].s = Math.max(0, total - 0.15 * (keys.length - 1 - i)); });
+    }
+  }
+  function prio(c) { return ({ departure: 0, depclr: 0.1, takeoff: 0.2, 'dep-handover': 0.5, depzone: 0.8, arrzone: 3, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, rmz: 3, atz: 4, warn: 5, join: 6, circuit: 7, final: 7.5, landed: 8 })[c.kind] || 5; }
   function titleCase(s) { return String(s || '').toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }).replace(/\b(Ctr|Cta|Tma|Atz|Matz|Tmz|Rmz)\b/g, function (m) { return m.toUpperCase(); }); }
   function radioSequence(route, analysis, opts) {
     opts = opts || {};
     var secs = sectors(route);
     if (secs.length <= 1) return radioSequenceOne(route, analysis, opts);
     var out = [];
-    var KIND_ORD = { circuit: 0, join: 1, 'leave-atz': 2, leave: 2, handover: 2, departure: 3, depclr: 4, takeoff: 5, 'dep-handover': 6, depzone: 7 };
+    var KIND_ORD = { join: 1, circuit: 2, final: 3, landed: 4, 'leave-atz': 5, leave: 5, handover: 5, departure: 6, depclr: 7, takeoff: 8, 'dep-handover': 9, depzone: 10 };
     secs.forEach(function (sec, k) {
       var sub = { wps: sec.wps, alt: route.alt, legAlts: (route.legAlts || []).slice(sec.i0, sec.i1), tas: route.tas, wind: route.wind };
       var An = analyse(sub, opts.airspaces || [], opts);

@@ -151,8 +151,7 @@ test('radio: departure first, joining and circuit last, all in distance order', 
   assert.equal(calls[0].kind, 'departure');
   assert.equal(calls[0].s, 0);
   assert.match(calls[0].pilot[0], /^West Radio, G-ABCD, radio check/);
-  assert.equal(calls[calls.length - 1].kind, 'circuit');
-  assert.equal(calls[calls.length - 2].kind, 'join');
+  assert.deepEqual(calls.slice(-4).map(c => c.kind), ['join', 'circuit', 'final', 'landed']);
   for (let i = 1; i < calls.length; i++) assert.ok(calls[i].s >= calls[i - 1].s, 'sorted');
 });
 test('radio: Class D transit request is made before the boundary, with the clearance read back', () => {
@@ -302,10 +301,14 @@ test('radio v3: Tower circuit is the real exchange (downwind, number, report fin
   const r = route(2000);
   const calls = C.radioSequence(r, C.analyse(r, []), { depUnit: C.airfieldUnit(W, null, [], AD), arrUnit: C.airfieldUnit(E, null, [], AD, 'join'), arrCircuitUnit: C.airfieldUnit(E, null, [], AD) });
   const c = calls.find(c => c.kind === 'circuit');
+  const fin = calls.find(c => c.kind === 'final');
+  const landed = calls.find(c => c.kind === 'landed');
   assert.deepEqual(c.x, [
-    ['me', 'G-XXXX, downwind.'], ['atc', 'G-XXXX, number [sequence], report final.'], ['rb', 'Number [sequence], wilco, G-XXXX.'],
+    ['me', 'G-XXXX, downwind.'], ['atc', 'G-XXXX, number [sequence], report final.'], ['rb', 'Number [sequence], wilco, G-XXXX.']]);
+  assert.deepEqual(fin.x, [
     ['me', 'G-XXXX, final.'], ['atc', 'G-XXXX, runway [designator], cleared to land, surface wind [direction] degrees [speed] knots.'],
     ['rb', 'Runway [designator], cleared to land, G-XXXX.']]);
+  assert.ok(c.s < fin.s && fin.s < landed.s);
   const j = calls.find(c => c.kind === 'join');
   assert.equal(j.x[3][1], 'G-XXXX, join [left/right]-hand downwind runway [designator], QFE [pressure].');
   const d = calls[0];
@@ -316,12 +319,15 @@ test('radio v3: Tower circuit is the real exchange (downwind, number, report fin
 test('radio v3: AFIS circuit uses "land at your discretion"; air/ground gives wind only, never a clearance', () => {
   const r = route(2000);
   const afis = { cs: 'East Information', f: '123.000', src: 'AIP', svc: 'AFIS' }, ag = { cs: 'East Radio', f: '123.000', src: 'AIP', svc: 'A/G' };
-  const ca = C.radioSequence(r, C.analyse(r, []), { arrUnit: afis }).find(c => c.kind === 'circuit');
-  assert.ok(ca.x.some(e => /land at your discretion, surface wind/.test(e[1])) && !ca.x.some(e => /cleared to land/.test(e[1])));
-  assert.ok(ca.x.some(e => e[0] === 'rb' && /^Landing /.test(e[1])));
-  const cg = C.radioSequence(r, C.analyse(r, []), { arrUnit: ag }).find(c => c.kind === 'circuit');
-  assert.ok(!cg.x.some(e => /cleared|discretion/.test(e[1])) && cg.x.some(e => /surface wind/.test(e[1])));
-  [ca, cg].forEach(c => c.x.forEach(e => assert.ok(!META.test(e[1]), e[1])));
+  const aCalls = C.radioSequence(r, C.analyse(r, []), { arrUnit: afis });
+  const ca = aCalls.find(c => c.kind === 'circuit'), fa = aCalls.find(c => c.kind === 'final');
+  assert.ok(fa.x.some(e => /land at your discretion, surface wind/.test(e[1])) && !aCalls.some(c => c.x && c.x.some(e => /cleared to land/.test(e[1]))));
+  assert.ok(fa.x.some(e => e[0] === 'rb' && /^Landing /.test(e[1])));
+  const gCalls = C.radioSequence(r, C.analyse(r, []), { arrUnit: ag });
+  const cg = gCalls.find(c => c.kind === 'circuit'), fg = gCalls.find(c => c.kind === 'final');
+  assert.ok(!gCalls.some(c => c.x && c.x.some(e => /cleared|discretion/.test(e[1]))));
+  assert.ok(fg.x.some(e => /surface wind/.test(e[1])));
+  [ca, fa, cg, fg].forEach(c => c.x.forEach(e => assert.ok(!META.test(e[1]), e[1])));
 });
 test('radio v3: ATZ transit with air/ground radio is information only; with a Tower it is a clearance', () => {
   const far = { lat: 51, lon: 1.5, name: 'Far' };
@@ -566,7 +572,7 @@ function aptOf(icao) {
   globalThis.window = globalThis.window || {};
   require('../data/uk-chart-data.js');
   const p = globalThis.window.UK_CHART.apt.find(x => x[0] === icao);
-  return { lat: p[2], lon: p[3], name: p[1], short: p[1].replace(/^Wycombe Air Park.*/, 'Wycombe'), icao: p[0] };
+  return { lat: p[2], lon: p[3], name: p[1], short: p[1], icao: p[0] };
 }
 test('fuelLitres: minutes times litres per hour; default 15 L/h', () => {
   assert.equal(C.fuelLitres(60, 15), 15);
@@ -587,7 +593,7 @@ test('sectors: a stop-off splits the trip; a turning point does not; legs distan
   assert.equal(C.sectors(through).length, 1);
   const secs = C.sectors(stopped);
   assert.equal(secs.length, 2);
-  assert.equal(secs[0].title, 'Leg 1: Wycombe → Popham');
+  assert.equal(secs[0].title, 'Leg 1: Wycombe Air Park (Booker) → Popham');
   assert.equal(secs[1].title, 'Leg 2: Popham → Shoreham');
   assert.ok(Math.abs(secs[0].dist + secs[1].dist - C.legs(stopped)[1].end) < 1e-9);
   const L1 = C.legs(through), L2 = C.legs(stopped);
@@ -661,5 +667,51 @@ test('radio v8: Booker -> Popham (stop) -> Shoreham has two departures and a Pop
   assert.ok(calls.every((c, i) => i === 0 || c.s + 1e-9 >= calls[i - 1].s));
 });
 
+
+test('radio v8: every arrival and stop-off is join, then circuit, then final, then landed, then any re-departure (Booker–Shoreham and Booker–Popham–Shoreham)', () => {
+  function check(calls, label) {
+    const voiced = calls.filter(c => !c.warn);
+    const joins = voiced.filter(c => c.kind === 'join');
+    assert.ok(joins.length >= 1, label + ': expected at least one join');
+    joins.forEach((j, n) => {
+      const same = voiced.filter(c => (j.leg == null ? true : c.leg === j.leg) && c.s + 1e-9 >= j.s);
+      const cct = same.find(c => c.kind === 'circuit');
+      const fin = same.find(c => c.kind === 'final');
+      const land = same.find(c => c.kind === 'landed');
+      assert.ok(cct && fin && land, label + ' arrival ' + n + ' missing circuit/final/landed');
+      assert.ok(j.s < cct.s - 1e-9, label + ' arrival ' + n + ': join (' + j.s + ') must be before circuit (' + cct.s + ')');
+      assert.ok(cct.s < fin.s - 1e-9, label + ' arrival ' + n + ': circuit before final');
+      assert.ok(fin.s < land.s - 1e-9, label + ' arrival ' + n + ': final before landed');
+      const nextDep = voiced.find(c => c.kind === 'departure' && c.s + 1e-9 >= land.s && (j.leg == null || c.leg === j.leg + 1));
+      if (nextDep) assert.ok(land.s <= nextDep.s + 1e-9, label + ' arrival ' + n + ': landed before next departure');
+    });
+    for (let i = 1; i < calls.length; i++) assert.ok(calls[i].s + 1e-9 >= calls[i - 1].s, label + ': not distance-sorted at ' + i);
+  }
+  check(realRoute('EGTB', 'EGKA'), 'Booker-Shoreham');
+  const A = aptOf('EGTB'), P = Object.assign(aptOf('EGHP'), { stop: true }), B = aptOf('EGKA');
+  const r = { wps: [A, P, B], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  globalThis.window = globalThis.window || {};
+  require('../data/uk-chart-data.js');
+  const U = globalThis.window.UK_CHART;
+  const An = C.analyse(r, U.asp, { svcFor: x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null });
+  const calls = C.radioSequence(r, An, { groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp,
+    places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
+    depUnit: C.airfieldUnit(r.wps[0], null, U.asp, U.ad),
+    arrUnit: C.airfieldUnit(r.wps[2], null, U.asp, U.ad, 'join'),
+    arrCircuitUnit: C.airfieldUnit(r.wps[2], null, U.asp, U.ad) });
+  check(calls, 'Booker-Popham-Shoreham');
+  assert.equal(calls.filter(c => c.kind === 'join').length, 2);
+  const pop = calls.filter(c => c.leg === 1 && (c.kind === 'join' || c.kind === 'circuit' || c.kind === 'final' || c.kind === 'landed'));
+  pop.forEach(c => {
+    assert.equal(c.unit, '[airfield radio]');
+    assert.equal(c.f, null);
+  });
+  const notes = pop.map(c => c.note || '').join(' ');
+  assert.ok(/Check with airfield/i.test(notes));
+  assert.ok(!pop.some(c => c.f || /\d{3}\.\d{3}/.test((c.x || []).map(e => e[1]).join(' '))), 'must not invent a Popham frequency');
+  assert.equal(C.sectors(r)[0].title, 'Leg 1: Wycombe Air Park (Booker) → Popham');
+});
+
 console.log(`\n${pass} passed`);
+
 

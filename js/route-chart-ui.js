@@ -87,18 +87,25 @@ const RouteChartUI = (() => {
   function aipList() { return (typeof WX_AIRFIELDS !== 'undefined' && WX_AIRFIELDS) || window.WX_AIRFIELDS || []; }
   function detail() { return (typeof AIRFIELD_DETAIL !== 'undefined' && AIRFIELD_DETAIL) || null; }
   function shortName(n) { return String(n || '').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+Airport$/i, '').trim(); }
+  function airfieldLabel(n) {
+    n = String(n || '').trim();
+    if (/^Wycombe Air Park(\/Booker|\s*\(Booker\))?$/i.test(n) || /^Wycombe$/i.test(n)) return 'Wycombe Air Park (Booker)';
+    return n;
+  }
   function afByIcao(icao) {
     if (!icao) return null;
     const d = detail(), dd = d && d[icao];
     const r = aipList().find(x => x[0] === icao);
     if (r || dd) {
       const name = (dd && dd.name) || r[1];
-      return { lat: dd ? dd.lat : r[3], lon: dd ? dd.lon : r[4], name, short: shortName(name).replace(/^Wycombe Air Park.*/, 'Wycombe'), icao, src: 'UK AIP' };
+      const shown = airfieldLabel(name);
+      return { lat: dd ? dd.lat : r[3], lon: dd ? dd.lon : r[4], name: shown, short: shown, icao, src: 'UK AIP' };
     }
     const U = window.UK_CHART;
     const a = U && U.apt && U.apt.find(x => x[0] === icao);
     if (!a) return null;
-    return { lat: a[2], lon: a[3], name: a[1], short: shortName(a[1]), icao, src: 'openAIP' };
+    const shown = airfieldLabel(a[1]);
+    return { lat: a[2], lon: a[3], name: shown, short: shown, icao, src: 'openAIP' };
   }
   function searchAirfields(q) {
     q = String(q || '').trim().toLowerCase();
@@ -140,7 +147,7 @@ const RouteChartUI = (() => {
     }
     return { lat: r.lat, lon: r.lon, name: r.name, short: r.short || shortName(r.name), icao: r.icao || '', src: r.src || '' };
   }
-  function niceName(p) { return (p && (p.short || shortName(p.name) || p.icao || p.name)) || 'turning point'; }
+  function niceName(p) { return (p && (airfieldLabel(p.name) || p.short || p.icao)) || 'turning point'; }
   function wpTag(i, w) {
     if (!w || !w.length) return String(i);
     if (i === 0) return 'A';
@@ -237,8 +244,8 @@ const RouteChartUI = (() => {
           <button type="button" class="rc-btn" id="rc-undo">Undo</button>
           <button type="button" class="rc-btn" id="rc-reverse">Reverse</button>
           <button type="button" class="rc-btn" id="rc-clear">Clear</button>
-          <button type="button" class="rc-btn" id="rc-sample">Sample: Booker to Shoreham</button>
-          <button type="button" class="rc-btn" id="rc-sample-stop">Sample: Booker – Popham – Shoreham</button>
+          <button type="button" class="rc-btn" id="rc-sample">Sample: Wycombe Air Park (Booker) to Shoreham</button>
+          <button type="button" class="rc-btn" id="rc-sample-stop">Sample: Wycombe Air Park (Booker) – Popham – Shoreham</button>
         </div>
         <div class="rc-alt">
           <label for="rc-alt-r" class="rc-alt-lab">Cruise altitude <small>feet (ft) above mean sea level (AMSL), on the regional QNH</small></label>
@@ -1056,7 +1063,7 @@ const RouteChartUI = (() => {
         const vTxt = (v) => Math.abs(v).toFixed(1) + '°' + (v >= 0 ? 'E' : 'W');
         const hm = (m) => m == null || !isFinite(m) ? '—' : (m >= 60 ? Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min' : Math.round(m) + ' min');
         const fl = (n) => n == null || !isFinite(n) ? '—' : (n < 10 ? n.toFixed(1) : Math.round(n)) + ' L';
-        const windTxt = S.route.wind.kt > 0 ? `${pad3(S.route.wind.dir)}°${S.route.wind.ref} / ${S.route.wind.kt} kt` : 'still air';
+        const windTxt = S.route.wind.kt > 0 ? `${pad3(S.route.wind.dir)}°${S.route.wind.ref} / ${S.route.wind.kt}\u00a0kt` : 'still\u00a0air';
         const hdg = (L) => { const l = L[0]; const ok = l && l.wt && l.wt.ok; return ok ? pad3(l.headingM) + '°M' : '—'; };
         const secMins = (sec) => anyBad ? null : C().minutesAt(sec.legs, sec.dist, GS_KT);
         const legBox = (l, i, title) => { const ok = l.wt && l.wt.ok; const wca = ok ? (Math.round(l.wca) === 0 ? '0°' : (l.wca > 0 ? Math.round(l.wca) + '° R' : Math.round(-l.wca) + '° L')) : '—';
@@ -1073,13 +1080,13 @@ const RouteChartUI = (() => {
             <div><small>Groundspeed (GS)</small><b>${ok ? Math.round(l.gs) + ' kt' : '—'}</b></div>
             <div><small>Time</small><b>${ok ? hm(l.minutes) : '—'}</b></div>
           </div></div>`; };
-        const totHtml = `<div class="rc-tot"><div><b>${fmtNm(tot)}</b><span>total distance</span></div><div><b>${secs.length > 1 ? secs.length + ' legs' : L_.length + ' segment' + (L_.length > 1 ? 's' : '')}</b><span>${secs.length > 1 ? 'via ' + (secs.length - 1) + ' stop-off' + (secs.length > 2 ? 's' : '') : 'in the nav log'}</span></div><div><b>${hm(mins)}</b><span>flying time, TAS ${S.route.tas} kt, ${esc(windTxt)}</span></div><div><b>${fl(fuel)}</b><span>estimated fuel at ${S.route.fuelLph || C().DEF_FUEL_LPH} L/h</span></div></div>
+        const totHtml = `<div class="rc-tot"><div><b>${fmtNm(tot)}</b><span>total distance</span></div><div><b>${secs.length > 1 ? secs.length + ' legs' : L_.length + ' segment' + (L_.length > 1 ? 's' : '')}</b><span>${secs.length > 1 ? 'via ' + (secs.length - 1) + ' stop-off' + (secs.length > 2 ? 's' : '') : 'in the nav log'}</span></div><div><b>${hm(mins)}</b><span>flying time</span><span class="rc-tot-sub">TAS ${S.route.tas}\u00a0kt, ${esc(windTxt)}</span></div><div><b>${fl(fuel)}</b><span>estimated fuel</span><span class="rc-tot-sub">at ${S.route.fuelLph || C().DEF_FUEL_LPH}\u00a0L/h</span></div></div>
         ${anyBad ? '<p class="rc-warnline">⚠ ' + esc(L_.find(l => l.wt && !l.wt.ok).wt.reason) + '</p>' : ''}`;
         let body;
         if (secs.length <= 1) {
           body = `<div class="rc-navlog">${L_.map((l, i) => legBox(l, i, 'Leg ' + (i + 1) + ': ' + shortLabel(l.from, i) + ' → ' + shortLabel(l.to, i + 1))).join('')}</div>`;
         } else {
-          const overview = `<p class="rc-legs-overview">${secs.map(sec => esc(sec.title)).join('<span> · </span>')}</p>`;
+          const overview = `<ul class="rc-legs-overview">${secs.map(sec => `<li>${esc(sec.title)}</li>`).join('')}</ul>`;
           body = overview + secs.map((sec, k) => {
             const m = secMins(sec), fu = m == null ? null : C().fuelLitres(m, S.route.fuelLph);
             const via = sec.legs.length > 1 ? ' via ' + (sec.legs.length - 1) + ' turning point' + (sec.legs.length > 2 ? 's' : '') : '';
@@ -1379,7 +1386,7 @@ const RouteChartUI = (() => {
       }
     });
     el.innerHTML = `<div class="rc-scr-h"><h3 class="rc-h">Radio script</h3>
-      ${multi ? `<p class="rc-legs-overview">${secs.map(sec => esc(sec.title)).join('<span> · </span>')}</p>` : ''}
+      ${multi ? `<ul class="rc-legs-overview">${secs.map(sec => `<li>${esc(sec.title)}</li>`).join('')}</ul>` : ''}
       <div class="rc-cs-row"><label for="rc-cs2">Your call sign</label><input id="rc-cs2" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"></div>
       <p class="rc-sub">Every call on your route in order, ${tot.toFixed(1)} nautical miles (NM)${multi ? ', with a landing and a new departure at each stop-off' : ''}. Words in [brackets] are values you are given on the day (squawk code, pressure setting, runway). Phraseology: CAP 413 and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026). Units and frequencies: UK AIP AD 2.18 / ENR 2.2 (AIRAC 2612). Training aid only.</p></div>` + body;
     const cs2 = document.getElementById('rc-cs2');
