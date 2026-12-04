@@ -271,8 +271,10 @@ test('radio: back-to-back zones: the first controller hands you over ("contact .
   const h = calls.find(c => c.phase === 'leave' && c.unit === 'One Radar');
   assert.deepEqual(h.x, [['atc', 'G-XXXX, contact Two Radar on 133.440.'], ['rb', 'Two Radar 133.440, G-XXXX.']]);
   assert.ok(h.s < t[1].s && h.s > t[0].s, 'handover between the two requests');
-  /* handed over: no new freecall, the pilot keeps the squawk */
-  assert.match(t[1].pilot[0], /^Two Radar, G-XXXX, .*squawking \[code\], request transit of the Two CTA 1/);
+  /* handed over (CAP 413 para 3.26): callsign and level only; no new freecall, no new request, the squawk is kept */
+  assert.deepEqual(t[1].x, [['me', 'Two Radar, G-XXXX, altitude 2,000 feet.'], ['atc', 'G-XXXX, Two Radar, roger.']]);
+  const c2 = calls.find(c => c.unit === 'Two Radar' && c.phase === 'clear');
+  assert.ok(c2 && !/identified|squawk/.test(c2.x[0][1]) && /^G-XXXX, cleared to cross the controlled airspace/.test(c2.x[0][1]), c2 && c2.x[0][1]);
 });
 
 test('radio: an ATZ inside a zone you are transiting: no separate call voiced, a warning to route clear or ask the controller', () => {
@@ -402,7 +404,7 @@ function realRoute(a, b) {
   const P = [ap(a), ap(b)];
   const r = { wps: P.map(p => ({ lat: p[2], lon: p[3], name: p[1], short: p[1], icao: p[0] })), alt: 2000, legAlts: [], tas: 80, wind: { dir: 230, kt: 15, ref: 'T' } };
   const An = RQ.analyse(r, U.asp, { svcFor: x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null });
-  return RQ.radioSequence(r, An, { groundspeedKt: 74, lars: U.lars, places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
+  return RQ.radioSequence(r, An, { groundspeedKt: 74, lars: U.lars, ad: U.ad, places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
     depUnit: RQ.airfieldUnit(r.wps[0], null, U.asp, U.ad), arrUnit: RQ.airfieldUnit(r.wps[1], null, U.asp, U.ad, 'join'), arrCircuitUnit: RQ.airfieldUnit(r.wps[1], null, U.asp, U.ad) });
 }
 function unitOrder(calls) { const o = []; calls.filter(c => !c.warn && c.unit).forEach(c => { if (o[o.length - 1] !== c.unit) o.push(c.unit); }); return o; }

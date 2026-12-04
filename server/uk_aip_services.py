@@ -103,3 +103,59 @@ def enr21_units(txt):
         if units and name not in out:
             out[name] = units
     return out
+
+
+def atis_unit(entries):
+    """AD 2.18 ATIS broadcast (callsign, frequency) or None."""
+    for e in entries:
+        if e['svc'] == 'ATIS' and e['f'] and not RESTRICT.search(e['note']):
+            return [re.sub(r'\bAtis\b', 'ATIS', e['cs'].title()), e['f']]
+    return None
+
+
+def _clean_txt(t):
+    t = re.sub(r'T[A-Z_]+;[A-Z_:.0-9a-z]+;\d+', ' ', t)
+    return re.sub(r'\s+', ' ', t)
+
+
+def ad222_info(txt, icao):
+    """From AD 2.22 (flight procedures) of the aerodrome page: the circuit altitude reference ('ALT' = flown on
+    QNH, 'QFE' = flown on QFE / height) when the text states it, and the sentences that publish VFR routes or
+    VRP use (quoted word for word, so the app never paraphrases a procedure). -> dict"""
+    t = _clean_txt(txt)
+    i = t.find(icao + ' AD 2.22'); j = t.find(icao + ' AD 2.23', i + 1)
+    if i < 0:
+        return {}
+    sec = t[i:j if j > 0 else i + 30000]
+    out = {}
+    m = re.search(r'[Cc]ircuits?\b[^.]{0,220}?\b\d{3,4} ?FT ?(ALT|AMSL|QFE|AAL|HGT|height)', sec)
+    if m:
+        out['cct'] = 'ALT' if m.group(1) in ('ALT', 'AMSL') else 'QFE'
+    sents = re.split(r'(?<=\.)\s+(?=[A-Z0-9])', sec)
+    keep = [s.strip() for s in sents if re.search(r'\bVFR\b', s) and re.search(r'VRP|[Rr]oute|[Dd]epart|[Aa]rriv|[Ee]ntry|[Ee]xit|[Ll]ane', s)
+            and not re.search(r"Details of VRPs are available", s)]
+    if keep:
+        q = ' '.join(keep)
+        out['vfr'] = q[:700] + ('…' if len(q) > 700 else '')
+    return out
+
+
+def nats_vrps(csv_path):
+    """NATS AIS 'Visual Reference Points List' digital dataset (CSV) -> {icao: [[name, lat, lon], ...]}"""
+    import csv
+    def dms(s):
+        m = re.match(r'(\d{2,3}?)(\d{2})(\d{2}(?:\.\d+)?)([NSEW])$', s.strip())
+        if not m:
+            return None
+        v = int(m.group(1)) + int(m.group(2)) / 60 + float(m.group(3)) / 3600
+        return round(-v if m.group(4) in 'SW' else v, 5)
+    out = {}
+    with open(csv_path, newline='', encoding='utf-8-sig') as fh:
+        for r in csv.DictReader(fh):
+            la, lo = dms(r['Latitude']), dms(r['Longitude'])
+            if la is None or lo is None:
+                continue
+            nm = r['VRP name'].strip().title().replace("'S", "'s")
+            for ic in re.findall(r'EG[A-Z]{2}', r.get('ICAO Code', '')):
+                out.setdefault(ic, []).append([nm, la, lo])
+    return out

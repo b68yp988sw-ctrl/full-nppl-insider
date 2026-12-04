@@ -677,7 +677,7 @@ const RouteChartUI = (() => {
     S.analysis = ok ? C().analyse(route, S.data.asp, { svcFor }) : null;
     S.notams = (ok && S.notamData) ? C().notamsAlong(route, S.notamData.notams || [], { bufferNm: 5, geomFn: notamGeom }) : null;
     S.calls = ok ? C().radioSequence(route, S.analysis, {
-      callsign: callsign(), type: 'C42', groundspeedKt: GS_KT, lars: S.data.lars || [],
+      callsign: callsign(), type: 'C42', groundspeedKt: GS_KT, lars: S.data.lars || [], ad: S.data.ad || {},
       places: (S.data.vrp || []).map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
       depUnit: C().airfieldUnit(route.wps[0], detail(), S.data.asp, S.data.ad),
       arrUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad, 'join'),
@@ -1205,7 +1205,7 @@ const RouteChartUI = (() => {
     const now = !c ? 'Press Play: the calls are spoken as the plane reaches each point.' : c.warn ? '⚠ ' + c.title : '📻 ' + (c.unit || '') + (c.f ? ' ' + c.f : '') + ' · ' + c.title;
     return head + `<p class="rc-simnow">${esc(now)}</p><p class="rc-simhint">Full written script, grouped by unit: <button type="button" class="rc-linkbtn" data-rc-gotab="script">Radio script tab</button></p>`;
   }
-  function phaseLabel(c) { return ({ call: 'Initial call', clear: 'Clearance', enter: 'Entering', leave: 'Leaving / handover' })[c.phase] || c.title; }
+  function phaseLabel(c) { return (c.phase === 'call' && c.handed ? 'First call after handover' : c.phase === 'call' && c.kind === 'depzone' ? 'Departure report' : ({ call: 'Initial call', clear: 'Clearance', enter: 'Entering', leave: 'Leaving / handover' })[c.phase]) || c.title; }
   function renderScript() {
     const el = document.getElementById('rc-script');
     if (!el || !S) return;
@@ -1327,7 +1327,11 @@ const RouteChartUI = (() => {
     if (S.sim.hold && Date.now() < S.sim.hold && S.sim.speak) { S.sim.raf = requestAnimationFrame(simLoop); return; } /* still speaking */
     const lgNow = (S.analysis && S.analysis.legs || []).find(l => S.sim.s < l.end) || null;
     const gsNow = lgNow && lgNow.gs > 0 ? lgNow.gs : GS_KT;
-    S.sim.s = Math.min(S.sim.total, S.sim.s + dt * gsNow / 3600 * S.sim.speed);
+    const s0 = S.sim.s;
+    let s1 = Math.min(S.sim.total, s0 + dt * gsNow / 3600 * S.sim.speed);
+    const nextCall = (S.calls || []).find(c => c.s > s0 + 1e-9 && c.s <= s1);
+    if (nextCall) s1 = nextCall.s;
+    S.sim.s = s1;
     simUpdate(false);
     if (S.sim.s >= S.sim.total - 1e-6) { simPause(); return; }
     S.sim.raf = requestAnimationFrame(simLoop);

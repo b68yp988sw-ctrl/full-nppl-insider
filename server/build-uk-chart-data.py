@@ -312,7 +312,22 @@ if os.path.isdir(AIP_DIR):
         AD218[ic] = SV.ad218(fn, ic)
         u = SV.aerodrome_units(AD218[ic])
         if u['aero'] or u['app']:
+            at = SV.atis_unit(AD218[ic])
+            if at:
+                u['atis'] = at
+            tp = os.path.join(AIP_DIR, ic + '.txt')
+            if os.path.exists(tp):
+                u.update(SV.ad222_info(open(tp, encoding='utf-8', errors='replace').read(), ic))
             AD_UNITS[ic] = u
+    # NATS AIS Visual Reference Points List (digital dataset): the VRPs published for each aerodrome
+    _vcsv = sorted(glob.glob(os.path.join(SRC, 'vrp', 'EG_VRP_DS_AREA1_FULL_*.csv')))
+    if _vcsv:
+        _nv = SV.nats_vrps(_vcsv[-1])
+        for ic, u in AD_UNITS.items():
+            if ic in _nv:
+                u['vrp'] = _nv[ic]
+        meta_vrp_src = os.path.basename(_vcsv[-1])
+        print('NATS VRP list', meta_vrp_src, 'aerodromes with VRPs', sum(1 for u in AD_UNITS.values() if 'vrp' in u))
     def freq_any(cs, purpose):
         for ic, e in AD218.items():
             f, why = SV.freq_for(e, cs, purpose)
@@ -421,6 +436,7 @@ meta = {
     'atzSource': 'Aerodrome Traffic Zones (ATZs): UK AIP AIRAC ' + _cyc + ' AD 2.17 and ENR 2.2 (' + str(len([a for a in asp if a.get('src', '').startswith('UK AIP')])) + ' zones)',
     'sources': [
         'Airspace, aerodromes, navigation aids and visual reporting points: openAIP (https://www.openaip.net), CC BY-NC 4.0, daily export of ' + datetime.date.today().isoformat() + '. Boundaries kept to within about 3 m of the openAIP shapes (only straight-line points removed).',
+        'Aerodrome VRPs for zone departures and arrivals: NATS AIS Visual Reference Points List digital dataset (' + (globals().get('meta_vrp_src') or 'not loaded') + '). ATIS and circuit altitude reference: UK AIP AIRAC ' + _cyc + ' AD 2.18 / AD 2.22.',
         'Unit callsigns and frequencies marked AIP and obstacles: ASSelect UK airspace data by Alan Sparrow (CC0), originally sourced from the UK Aeronautical Information Publication (AIP).'
     ]
 }
