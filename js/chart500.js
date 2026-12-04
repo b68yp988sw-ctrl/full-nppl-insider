@@ -337,7 +337,7 @@ const Chart500 = (() => {
           path.closePath();
           ctx.lineJoin = 'round';
           if (st.fill) { ctx.fillStyle = st.fill; ctx.fill(path); }
-          if (st.band || st.hatch) {
+          if (st.band || (st.hatch && z >= 8)) {
             ctx.save(); ctx.clip(path);
             ctx.lineWidth = 2 * st.bw * k; ctx.setLineDash([]);
             ctx.strokeStyle = st.hatch ? hatchPattern(ctx, st.hatch) : st.band;

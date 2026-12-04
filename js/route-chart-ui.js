@@ -161,7 +161,7 @@ const RouteChartUI = (() => {
           <div class="rc-toast" id="rc-toast" hidden role="alert"></div>
           <div class="rc-nmpill" id="rc-nmpill" hidden></div>
           <div class="rc-mprof" id="rc-mprof" hidden></div>
-          <div class="rc-simbadge" id="rc-simbadge" aria-hidden="true">SIMULATOR · training only</div>
+          <div class="rc-simbadge" id="rc-simbadge" aria-hidden="true">SIMULATOR</div>
           <button type="button" class="rc-simfab" id="rc-simfab" aria-label="Play the simulated flight">▶ Play flight</button>
         </div>
         <div class="rc-sim" id="rc-sim" hidden>
@@ -483,8 +483,8 @@ const RouteChartUI = (() => {
       const big = ['intl', 'ifr', 'apt', 'mil'].includes(a[4]);
       if (z < 7 || (z < 8 && !big) || (minimal && z < 9 && !big)) return;
       if (!b.contains([a[2], a[3]])) return;
-      if (chart) { mk([a[2], a[3]], aptIconChart(a).replace('width="20" height="20"', 'width="24" height="24"'), 24, 24, 12, 12, true); return; }
-      if (sky) { mk([a[2], a[3]], aptIconSky(a), 22, 22, 11, 11, true); return; }
+      if (chart) { const px = z >= 9.5 ? 24 : z >= 8.5 ? 19 : 15; mk([a[2], a[3]], aptIconChart(a).replace('width="20" height="20"', `width="${px}" height="${px}"`), px, px, px / 2, px / 2, true); return; }
+      if (sky) { const px = z >= 9.5 ? 22 : 17; mk([a[2], a[3]], aptIconSky(a).replace('width="22" height="22"', `width="${px}" height="${px}"`), px, px, px / 2, px / 2, true); return; }
       const showLab = z >= 9 || (big && z >= 8);
       mk([a[2], a[3]], aptIcon(a, tab) + (showLab ? lab(shortName(a[1]), 'rc-lab-apt') : ''), 18, 18, 9, 9);
     });

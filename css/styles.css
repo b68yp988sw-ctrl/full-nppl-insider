@@ -3938,3 +3938,8 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .rc-stage.rc-full .rc-nmpill, .rc-stage.rc-full .rc-simbadge { top: 116px; }
 .rc-nmpill[hidden], .rc-mprof[hidden] { display: none; }
 .rc-stage.rc-full.rc-sim-on .rc-fsalt { display: none; }
+/* sim: banner under the SIMULATOR badge at the top, Play button free at the bottom; floating Play only in full screen */
+.rc-simbadge { white-space: nowrap; }
+.rc-stage.rc-sim-on .rc-toast { top: 80px; bottom: auto; right: 54px; }
+.rc-stage.rc-full.rc-sim-on .rc-toast { top: 142px; }
+.rc-stage.rc-sim-on:not(.rc-full) .rc-simfab { display: none; }
