@@ -3929,6 +3929,17 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .sk-rmz { border-color: #0b7285; border-style: dashed; } .sk-rmz .sk-tag { background: #0b7285; }
 .sk-asp.sk-sat { background: rgba(10,10,20,.82); color: #fff; border-color: #fff; } .sk-asp.sk-sat small { color: #e5e7eb; }
 .sk-apl { color: #3a3f9a; font-size: 13px; font-weight: 500; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff; }
+.sk-apl { line-height: 1.15; }
+.sk-apl b { font-weight: 700; }
+/* zoomed-in airfield layouts: names and runway details on Satellite, runway numbers at each end, "Check with airfield" */
+.sat-apl { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; font: 600 12.5px/1.15 'RC Cond', 'Roboto Condensed', 'Arial Narrow', sans-serif; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000, 0 0 5px #000; }
+.sat-apl b { font-weight: 800; font-size: 13.5px; }
+.rc-apchk { font-style: normal; font-weight: 800; color: #b45309; }
+.sat-apl .rc-apchk { color: #fde68a; }
+.rc-rwdes { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; font: 800 11.5px/1 'RC Cond', 'Roboto Condensed', 'Arial Narrow', sans-serif; letter-spacing: .2px; }
+.rc-rwdes-caa { color: #34338a; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+.rc-rwdes-sky { color: #1f2937; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
+.rc-rwdes-sat { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; }
 .rc-lab.rc-lab-sky { color: #2f6b12; font-weight: 700; }
 /* tap card */
 .rc-apop .leaflet-popup-content { margin: 10px 12px; }

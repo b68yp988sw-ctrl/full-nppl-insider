@@ -51,3 +51,15 @@ The app is a static GitHub Pages site, so it cannot keep secret keys. This small
 
 ## Tests
 `node test-worker.mjs` — offline, fake Met Office and xAI replies, no keys, no network.
+
+## Runway layouts (data/uk-runways.js)
+
+`python3 server/build-uk-runways.py <AIP AD 2 text dir> <openAIP gb_apt.geojson> <OpenStreetMap runways json> data/uk-runways.js`
+
+- UK AIP aerodromes: runway ends, true bearings, length x width, surface and threshold elevations straight from
+  AD 2.12 / 2.13 (`server/uk_aip_runways.py`). The runway is drawn from the AIP threshold positions, extended behind
+  any displaced threshold given in the AD 2.12 remarks (or, with no remark, by TORA minus LDA from AD 2.13 when that
+  adds up to the AIP length). Runways with no threshold position in the AIP are not drawn.
+- Other aerodromes: the OpenStreetMap runway line (Overpass export, `aeroway=runway`), used only within 1.5 km of the
+  aerodrome and when its direction agrees within 10 degrees with openAIP's runway; always "Check with airfield", no length shown.
+- Tests: `python3 tests/py/test_uk_aip_runways.py`, `node tests/runways.test.mjs`.
