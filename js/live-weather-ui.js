@@ -1604,7 +1604,7 @@
       const cb = c.cloud_base, NA = 'Check with airfield';
       const tile = (k, big, sub, cls) => `<div class="lw-tile${cls ? ' ' + cls : ''}"><div class="lw-tile-k">${k}</div><div class="lw-tile-v">${big}</div>${sub ? `<div class="lw-tile-s">${sub}</div>` : ''}</div>`;
       const windBig = c.wind_speed_10m != null ? `<span class="lw-windarrow" style="transform:rotate(${(c.wind_direction_10m + 180) % 360}deg)" aria-hidden="true">↑</span> ${Math.round(c.wind_speed_10m)} <span class="lw-u">kt</span>` : '–';
-      const windSub = c.wind_speed_10m != null ? `From ${p3(c.wind_direction_10m)}° (${compass(c.wind_direction_10m).replace('north','N').replace('south','S').replace('east','E').replace('west','W').replace(/-/g,'')})${c.wind_gusts_10m != null ? `<br>Gusts ${Math.round(c.wind_gusts_10m)} kt` : ''}` : NA;
+      const windSub = c.wind_speed_10m != null ? `From ${p3(c.wind_direction_10m)}° (${P16[Math.round(((c.wind_direction_10m % 360) + 360) % 360 / 22.5) % 16]})${c.wind_gusts_10m != null ? `<br>Gusts ${Math.round(c.wind_gusts_10m)} kt` : ''}` : NA;
       { const sb = document.getElementById('lw-now-sub'); if (sb) sb.textContent = c.wind_speed_10m != null ? `${Math.round(c.wind_speed_10m)} kt ${P16[Math.round(((c.wind_direction_10m % 360) + 360) % 360 / 22.5) % 16]}${c.visibility != null ? ' · ' + visText(c.visibility).replace(' or more', '+') : ''}` : 'Conditions loaded'; }
       body.innerHTML = `
         <p class="lw-asof">${when ? `Forecast for <b>${esc(ukTime(when))} UK time</b> · ${esc(ukDay(when))}` : 'Forecast'} · model, not measured</p>
