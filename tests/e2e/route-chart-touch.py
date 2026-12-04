@@ -48,7 +48,7 @@ with sync_playwright() as p:
     pg.click('#rc-expand'); pg.wait_for_timeout(700)
     box = pg.evaluate("()=>{const r=document.getElementById('rc-stage').getBoundingClientRect();return [r.left,r.top,r.width,r.height]}")
     check('full screen covers nearly the whole screen', box[2] >= 389 and box[3] >= 844 - 47 - 40, box)
-    check('full screen keeps the four tabs on the map', pg.locator('#rc-fsbar [data-rc-tab]').count() == 4 and pg.locator('#rc-fsbar').is_visible())
+    check('full screen keeps the five tabs on the map (1:500,000 chart, Satellite, Simple, Radio sim, Radio script)', pg.locator('#rc-fsbar [data-rc-tab]').count() == 5 and pg.locator('#rc-fsbar').is_visible())
     check('close button visible below the safe area', pg.evaluate("()=>{const r=document.getElementById('rc-expand').getBoundingClientRect();return r.top>=47 && r.height>=44}"))
     check('altitude control on the map in full screen', pg.locator('#rc-fsalt').is_visible())
     sizes = pg.evaluate("()=>[...document.querySelectorAll('.rc-wp,.rc-mid,.rc-fstab,.rc-fsstep,#rc-expand')].map(e=>{const r=e.getBoundingClientRect();return Math.min(r.width,r.height)})")
