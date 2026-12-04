@@ -515,7 +515,7 @@ const RouteChartUI = (() => {
             mk([n[2], n[3]], compassRose(n, R), 2 * R + 4, 2 * R + 4, R + 2, R + 2);
           }
           const fq = n[4] === 'NDB' && isFinite(parseFloat(n[5])) ? String(parseFloat(n[5])) : n[5];
-          if (z >= 8.5) S.navLabs.push({ ll: [n[2], n[3]], t: n[4].replace('-', ' ') + ' ' + n[0] + ' ' + fq, html: `<span class="c5-navbox">${esc(n[4].replace('-', ' '))} <b>${esc(n[0])}</b> ${esc(fq)}</span>` });
+          if (z >= 8.5) S.navLabs.push({ ll: [n[2], n[3]], t: n[0], f: fq, html: `<span class="c5-navbox c5-navbox2" title="${esc(n[4].replace('-', ' '))} ${esc(n[0])}"><b>${esc(n[0])}</b><br>${esc(fq)}</span>` }); /* chart-style two-line box: ident over frequency; the type is in the key and the tap card */
           const sym = n[4] === 'NDB' ? `<circle cx="8" cy="8" r="5.5" fill="none" stroke="#34338a" stroke-width="1.6" stroke-dasharray="1 1.6"/><circle cx="8" cy="8" r="1.6" fill="#34338a"/>` : `<path d="M5 2.5h6L14 8l-3 5.5H5L2 8z" fill="none" stroke="#34338a" stroke-width="1.5"/><circle cx="8" cy="8" r="1.3" fill="#34338a"/>`;
           mk([n[2], n[3]], `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">${sym}</svg>`, 16, 16, 8, 8, true);
           return;
@@ -796,9 +796,9 @@ const RouteChartUI = (() => {
           for (const [dx, dy] of cands) { const c = L.point(c0.x + dx, c0.y + dy), bx = at(c, w, h); if (inside(bx) && !hit(bx)) { put(c, w, h, html, 'rc-asplab-wrap'); break; } }
         });
     }
-    /* 3b. radio beacon boxes (1:500,000 chart): "VOR DME BKY 116.250" */
+    /* 3b. radio beacon boxes (1:500,000 chart): ident over frequency, e.g. "HEN" / "433.5" */
     (chart ? (S.navLabs || []) : []).forEach(n => {
-      const w = n.t.length * 6 + 14, h = 18, c0 = map.latLngToContainerPoint(n.ll);
+      const w = Math.max(n.t.length, (n.f || '').length) * 6.6 + 12, h = 30, c0 = map.latLngToContainerPoint(n.ll);
       for (const [dx, dy] of [[12 + w / 2, -12], [-12 - w / 2, -12], [12 + w / 2, 12], [-12 - w / 2, 12], [0, 20], [0, -20]]) {
         const c = L.point(c0.x + dx, c0.y + dy), bx = at(c, w, h);
         if (inside(bx) && !hit(bx)) { put(c, w, h, n.html, 'rc-asplab-wrap'); break; }

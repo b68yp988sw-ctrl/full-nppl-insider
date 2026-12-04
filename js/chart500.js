@@ -285,10 +285,10 @@ const Chart500 = (() => {
   /* ---------- airspace ---------- */
   const ASP = {
     chart: {
-      A: { line: '#5e2a5e', lw: 1.5, band: 'rgba(112,66,118,0.56)', bw: 13 },
-      D: { line: '#2f3f8e', lw: 1.4, band: 'rgba(72,88,165,0.46)', bw: 12 },
+      A: { line: '#5e2a5e', lw: 1.5, band: 'rgba(100,56,106,0.60)', bw: 14 },
+      D: { line: '#2f3f8e', lw: 1.4, band: 'rgba(76,86,140,0.55)', bw: 14 },
       E: { line: '#2f3f8e', lw: 1.0, band: 'rgba(66,84,168,0.24)', bw: 8, dash: [9, 5] },
-      CTR: { line: '#2f3f8e', lw: 1.7, band: 'rgba(72,88,165,0.50)', bw: 12, fill: 'rgba(120,135,205,0.08)' },
+      CTR: { line: '#2f3f8e', lw: 1.7, band: 'rgba(76,86,140,0.58)', bw: 14, fill: 'rgba(120,135,205,0.08)' },
       ATZ: { line: '#353d8c', lw: 2.3 },
       MATZ: { line: '#4a3270', lw: 4.6, dash: [0.1, 11] },
       DRP: { line: '#b3123f', lw: 1.5, hatch: '#c41f4c', bw: 8 },
