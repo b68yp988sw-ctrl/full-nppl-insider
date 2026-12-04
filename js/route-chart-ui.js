@@ -1176,6 +1176,7 @@ const RouteChartUI = (() => {
       if (act) tl.scrollTop = Math.max(0, act.offsetTop - tl.offsetTop - 30);
     }
   }
+  const UTN = { ATC: 'an air traffic control unit (Approach, Radar or Zone)', TWR: 'an air traffic control Tower', AFIS: 'an aerodrome flight information service (AFIS, callsign "Information")', AG: 'an air/ground radio station (callsign "Radio")' };
   function callCard(c, calls) {
     const tl = `<ol class="rc-tl" aria-label="All calls on this route">${calls.map(x => `<li class="${c && x.i === c.i ? 'on' : ''}${x.warn ? ' warn' : ''}"><button type="button" data-rc-seek="${x.s.toFixed(2)}"><span>NM ${x.s.toFixed(0)}</span>${x.warn ? '⚠ ' : ''}${esc(x.title)}${x.unit && !x.warn ? ' · ' + esc(x.unit) : ''}</button></li>`).join('')}</ol>`;
     const head = `<div class="rc-cs-row"><label for="rc-cs">Your call sign</label><input id="rc-cs" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"><span class="rc-train">Training aid · C42</span></div>`;
@@ -1185,9 +1186,9 @@ const RouteChartUI = (() => {
     const bub = (who, lines) => (lines || []).map(t => `<p class="rc-b rc-b-${who}"><span>${who === 'me' ? 'You say' : (who === 'rb' ? 'You read back' : 'Reply')}</span>${esc(t)}</p>`).join('');
     return head + `<div class="rc-call"><p class="rc-call-t">${esc(c.title)} <small>NM ${c.s.toFixed(0)}</small></p>
       <p class="rc-unit">📻 ${esc(c.unit || '')} ${freq}</p>
-      ${bub('me', c.pilot)}${bub('atc', c.reply)}${bub('me', c.pilot2)}${bub('atc', c.reply2)}${bub('rb', c.readback)}
+      ${c.x ? c.x.map(e => bub(e[0], [e[1]])).join('') : bub('me', c.pilot) + bub('atc', c.reply) + bub('me', c.pilot2) + bub('atc', c.reply2) + bub('rb', c.readback)}
       ${c.note ? `<p class="rc-note">${esc(c.note)}</p>` : ''}
-      <p class="rc-src">Phraseology pattern: CAP 413 Radiotelephony Manual. Words in [brackets] come from the controller or the airfield on the day.</p></div>` + tl;
+      <p class="rc-src">Phraseology: CAP 413 Radiotelephony Manual and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026), for ${esc(UTN[c.ut] || 'this unit')}. Words in [brackets] are the values you are given on the day.</p></div>` + tl;
   }
   let toastT = null;
   function toast(c) {
@@ -1221,6 +1222,7 @@ const RouteChartUI = (() => {
       const clean = t => String(t || '').replace(/[\[\]]/g, '').replace(/(\d)\.(\d)/g, '$1 decimal $2');
       const say = (t, atc) => { const u = new SpeechSynthesisUtterance(clean(t)); u.lang = 'en-GB'; u.rate = atc ? 1.08 : 1.0; u.pitch = atc ? 0.75 : 1.05; sp.speak(u); };
       if (c.warn) { say('Warning. ' + c.title + '.', true); return; }
+      if (c.x) { c.x.forEach(e => say(e[1], e[0] === 'atc')); return; }
       (c.pilot || []).forEach(t => say(t, false)); (c.reply || []).forEach(t => say(t, true));
       (c.pilot2 || []).forEach(t => say(t, false)); (c.reply2 || []).forEach(t => say(t, true)); (c.readback || []).forEach(t => say(t, false));
     } catch (_) {}

@@ -168,7 +168,7 @@ test('radio: Class D transit request is made before the boundary, with the clear
   assert.equal(tr.unit, 'Test Radar');
   assert.equal(tr.f, '125.000');
   assert.match(tr.pilot[0], /^Test Radar, G-ABCD, request zone transit\.$/);
-  assert.match(tr.readback[0], /not above 2,000 feet, squawk \[code\], QNH \[pressure\], G-ABCD\.$/);
+  assert.equal(tr.readback[0], 'Squawk [code], cleared to cross the zone, VFR, not above altitude 2,000 feet, QNH [pressure], wilco, G-ABCD.');
   const w = calls.find(c => c.kind === 'warn' && c.ref && c.ref.name === 'TEST CTR');
   assert.ok(w && w.s > tr.s && w.s < sIn, 'boundary warning after the call and before the boundary');
   assert.equal(C.callAt(calls, sIn).kind, 'warn');
@@ -269,7 +269,7 @@ test('radio: back-to-back zones: ask the first unit for a frequency change befor
   assert.equal(t[1].pilot[0], 'Two Radar, G-XXXX, request zone transit.');
   assert.ok(/still in the One CTR with One Radar/.test(t[1].note));
   /* the zone note always says: avoid it or get a clearance */
-  assert.ok(/Either avoid it/.test(t[0].note) && /cleared to transit/.test(t[0].note));
+  assert.ok(/Either avoid it/.test(t[0].note) && /cleared to cross/.test(t[0].note));
   /* the departure call warns about the zone before take-off */
   assert.ok(/Before take-off: your route enters the One CTR \(Class D\)/.test(calls[0].note) && /One Radar 125.625/.test(calls[0].note));
 });
@@ -287,6 +287,53 @@ test('radio: a blank frequency stays blank, with the reason carried for "check A
   const z = box('BLANK CTR', 'CTR', 'D', [0, 'SFC'], [2500, 'ALT']); z.s = ['Blank Radar', '', 'AIP', 'AD 2.18 lists 2 frequencies for Blank Radar with no VFR designation'];
   const t = C.radioSequence(r, C.analyse(r, [z], { svcFor: a => a.s ? { cs: a.s[0], f: a.s[1], src: a.s[2], why: a.s[3] } : null }), {}).find(c => c.kind === 'transit');
   assert.equal(t.f, null); assert.ok(/no VFR designation/.test(t.why));
+});
+
+
+/* ---- v3: real CAP 413 / CAA SSL 22 phraseology for each unit type; no description text in place of a reply ---- */
+const META = /replies with|gives information|AFIS or|air\/ground|ATC:|\bor the controller\b|for example|as instructed/i;
+function allLines(calls) { return calls.filter(c => c.x).flatMap(c => c.x.map(e => e[1])); }
+test('radio v3: Tower circuit is the real exchange (downwind, number, report final, cleared to land)', () => {
+  const r = route(2000);
+  const calls = C.radioSequence(r, C.analyse(r, []), { depUnit: C.airfieldUnit(W, null, [], AD), arrUnit: C.airfieldUnit(E, null, [], AD, 'join'), arrCircuitUnit: C.airfieldUnit(E, null, [], AD) });
+  const c = calls.find(c => c.kind === 'circuit');
+  assert.deepEqual(c.x, [
+    ['me', 'G-XXXX, downwind.'], ['atc', 'G-XXXX, number [sequence], report final.'], ['rb', 'Number [sequence], wilco, G-XXXX.'],
+    ['me', 'G-XXXX, final.'], ['atc', 'G-XXXX, runway [designator], cleared to land, surface wind [direction] degrees [speed] knots.'],
+    ['rb', 'Runway [designator], cleared to land, G-XXXX.']]);
+  const j = calls.find(c => c.kind === 'join');
+  assert.equal(j.x[3][1], 'G-XXXX, join [left/right]-hand downwind runway [designator], QFE [pressure].');
+  const d = calls[0];
+  assert.equal(d.x[0][1], 'West Radio, G-XXXX, radio check 126.555.');
+  assert.equal(d.x[1][1], 'G-XXXX, West Radio, readability five.');
+  allLines(calls).forEach(t => assert.ok(!META.test(t), 'no description text: ' + t));
+});
+test('radio v3: AFIS circuit uses "land at your discretion"; air/ground gives wind only, never a clearance', () => {
+  const r = route(2000);
+  const afis = { cs: 'East Information', f: '123.000', src: 'AIP', svc: 'AFIS' }, ag = { cs: 'East Radio', f: '123.000', src: 'AIP', svc: 'A/G' };
+  const ca = C.radioSequence(r, C.analyse(r, []), { arrUnit: afis }).find(c => c.kind === 'circuit');
+  assert.ok(ca.x.some(e => /land at your discretion, surface wind/.test(e[1])) && !ca.x.some(e => /cleared to land/.test(e[1])));
+  assert.ok(ca.x.some(e => e[0] === 'rb' && /^Landing /.test(e[1])));
+  const cg = C.radioSequence(r, C.analyse(r, []), { arrUnit: ag }).find(c => c.kind === 'circuit');
+  assert.ok(!cg.x.some(e => /cleared|discretion/.test(e[1])) && cg.x.some(e => /surface wind/.test(e[1])));
+  [ca, cg].forEach(c => c.x.forEach(e => assert.ok(!META.test(e[1]), e[1])));
+});
+test('radio v3: ATZ transit with air/ground radio is information only; with a Tower it is a clearance', () => {
+  const far = { lat: 51, lon: 1.5, name: 'Far' };
+  const r = { wps: [W, far], alt: 2000, legAlts: [] };
+  const mk = cs => { const a = box('MID ATZ', 'ATZ', 'G', [0, 'SFC'], [2500, 'ALT'], 0.2, 51, 0.03); a.s = [cs, '130.000', 'AIP']; return a; };
+  const ag = C.radioSequence(r, C.analyse(r, [mk('Mid Radio')]), {}).find(c => c.kind === 'atz');
+  assert.ok(!ag.x.some(e => /cleared/.test(e[1])) && ag.x.some(e => /entering the ATZ from the west/.test(e[1])), JSON.stringify(ag.x));
+  const tw = C.radioSequence(r, C.analyse(r, [mk('Mid Tower')]), {}).find(c => c.kind === 'atz');
+  assert.ok(tw.x.some(e => /cleared to cross the ATZ, not above altitude 2,000 feet/.test(e[1])));
+});
+test('radio v3: leaving the departure ATZ names the next unit', () => {
+  const r = { wps: [{ lat: 51, lon: -0.6, name: 'A' }, { lat: 51, lon: 0.6, name: 'B' }], alt: 2000, legAlts: [] };
+  const dz = box('DEP ATZ', 'ATZ', 'G', [0, 'SFC'], [2000, 'ALT'], -0.6, 51, 0.03); dz.s = ['A Radio', '120.000', 'AIP'];
+  const z1 = { n: 'ONE CTR', k: 'CTR', c: 'D', lo: [0, 'SFC'], hi: [2500, 'ALT'], g: [50.9, -0.3, 50.9, 0.0, 51.1, 0.0, 51.1, -0.3], s: ['One Radar', '125.625', 'AIP'] };
+  const calls = C.radioSequence(r, C.analyse(r, [dz, z1]), { depUnit: { cs: 'A Radio', f: '120.000', src: 'AIP', svc: 'A/G' } });
+  const l = calls.find(c => c.kind === 'leave-atz');
+  assert.ok(l && /changing to One Radar 125.625\.$/.test(l.x[0][1]), l && l.x[0][1]);
 });
 
 console.log(`\n${pass} passed`);
