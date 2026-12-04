@@ -438,10 +438,39 @@
   function order(x) { return ({ P: 0, R: 1, D: 2, CTR: 3, CTA: 4, TMA: 5, MATZ: 6, ATZ: 7, TMZ: 8, RMZ: 9 })[x.kind] != null ? ({ P: 0, R: 1, D: 2, CTR: 3, CTA: 4, TMA: 5, MATZ: 6, ATZ: 7, TMZ: 8, RMZ: 9 })[x.kind] : 10; }
 
   /* ---------- radio-call sequence (CAP 413 phraseology patterns) ---------- */
-  function sayAlt(ft) { return Math.round(ft).toLocaleString('en-GB') + ' feet'; }
+  var DEF_FUEL_LPH = 15; /* planning default in litres per hour; the pilot must set their own Pilot's Operating Handbook (POH) figure */
+  function fuelLitres(minutes, lph) {
+    if (minutes == null || !isFinite(minutes)) return null;
+    var r = lph == null || !isFinite(lph) || lph <= 0 ? DEF_FUEL_LPH : lph;
+    return minutes / 60 * r;
+  }
+  function isStop(wp) { return !!(wp && wp.stop); }
   function placeName(wp) { return (wp && (wp.short || wp.name)) || 'the waypoint'; }
+  /* A stop-off (wp.stop) splits the trip into sectors, each a landing and a new departure.
+     Turning points have no stop flag, so they stay inside a sector. */
+  function sectors(route) {
+    var w = (route && route.wps) || [];
+    if (w.length < 2) return [];
+    var br = [0];
+    for (var i = 1; i < w.length - 1; i++) if (isStop(w[i])) br.push(i);
+    br.push(w.length - 1);
+    var out = [], s0 = 0;
+    for (var k = 0; k < br.length - 1; k++) {
+      var i0 = br[k], i1 = br[k + 1];
+      var wps = w.slice(i0, i1 + 1);
+      var sub = { wps: wps, alt: route.alt, legAlts: (route.legAlts || []).slice(i0, i1), tas: route.tas, wind: route.wind };
+      var L = legs(sub);
+      var dist = L.length ? L[L.length - 1].end : 0;
+      var from = w[i0], to = w[i1];
+      out.push({ i0: i0, i1: i1, wps: wps, from: from, to: to, s0: s0, dist: dist, legs: L,
+        title: 'Leg ' + (k + 1) + ': ' + placeName(from) + ' → ' + placeName(to) });
+      s0 += dist;
+    }
+    return out;
+  }
+  function sayAlt(ft) { return Math.round(ft).toLocaleString('en-GB') + ' feet'; }
   /* Returns calls sorted by trigger distance s (NM along the route). Each: {s, at, kind, unit, f, src, pilot:[], reply:[], note, warn} */
-  function radioSequence(route, analysis, opts) {
+  function radioSequenceOne(route, analysis, opts) {
     opts = opts || {};
     var cs = opts.callsign || 'G-XXXX', type = opts.type || 'C42';
     var gs = opts.groundspeedKt || 80;
@@ -963,6 +992,31 @@
   }
   function prio(c) { return ({ departure: 0, depclr: 0.1, takeoff: 0.2, 'dep-handover': 0.5, depzone: 0.8, arrzone: 3, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, rmz: 3, atz: 4, warn: 5, join: 6, circuit: 7 })[c.kind] || 5; }
   function titleCase(s) { return String(s || '').toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }).replace(/\b(Ctr|Cta|Tma|Atz|Matz|Tmz|Rmz)\b/g, function (m) { return m.toUpperCase(); }); }
+  function radioSequence(route, analysis, opts) {
+    opts = opts || {};
+    var secs = sectors(route);
+    if (secs.length <= 1) return radioSequenceOne(route, analysis, opts);
+    var out = [];
+    var KIND_ORD = { circuit: 0, join: 1, 'leave-atz': 2, leave: 2, handover: 2, departure: 3, depclr: 4, takeoff: 5, 'dep-handover': 6, depzone: 7 };
+    secs.forEach(function (sec, k) {
+      var sub = { wps: sec.wps, alt: route.alt, legAlts: (route.legAlts || []).slice(sec.i0, sec.i1), tas: route.tas, wind: route.wind };
+      var An = analyse(sub, opts.airspaces || [], opts);
+      var depWp = sec.wps[0], arrWp = sec.wps[sec.wps.length - 1];
+      var subOpts = Object.assign({}, opts, {
+        depUnit: airfieldUnit(depWp, opts.detail || null, opts.airspaces || [], opts.ad || {}),
+        arrUnit: airfieldUnit(arrWp, opts.detail || null, opts.airspaces || [], opts.ad || {}, 'join'),
+        arrCircuitUnit: airfieldUnit(arrWp, opts.detail || null, opts.airspaces || [], opts.ad || {})
+      });
+      radioSequenceOne(sub, An, subOpts).forEach(function (c) {
+        var copy = Object.assign({}, c, { s: c.s + sec.s0, leg: k + 1, legTitle: sec.title });
+        out.push(copy);
+      });
+    });
+    out.sort(function (a, b) { return a.s - b.s || (KIND_ORD[a.kind] || 8) - (KIND_ORD[b.kind] || 8); });
+    var Lfull = legs(route), gs = opts.groundspeedKt || 80;
+    out.forEach(function (c, i) { c.i = i; c.etaMin = minutesAt(Lfull, c.s, gs); });
+    return out;
+  }
   function callAt(calls, s) {
     var cur = null;
     for (var i = 0; i < calls.length; i++) { if (calls[i].s <= s + 1e-9) cur = calls[i]; else break; }
@@ -1006,7 +1060,8 @@
     limitFt: limitFt, limitText: limitText, verticalStatus: verticalStatus, crossings: crossings, closest: closest,
     nearestOnRoute: nearestOnRoute, analyse: analyse, proceduresFor: proceduresFor, notamsAlong: notamsAlong,
     parseNotamLimit: parseNotamLimit, notamActive: notamActive, radioSequence: radioSequence, callAt: callAt,
-    minutesAt: minutesAt, pieces: pieces, compass16: compass16, titleCase: titleCase, KIND_NAME: KIND_NAME, isControlled: isControlled, ringOf: ringOf
+    minutesAt: minutesAt, fuelLitres: fuelLitres, DEF_FUEL_LPH: DEF_FUEL_LPH, isStop: isStop, sectors: sectors, placeName: placeName,
+    pieces: pieces, compass16: compass16, titleCase: titleCase, KIND_NAME: KIND_NAME, isControlled: isControlled, ringOf: ringOf
   };
   root.RouteChartCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

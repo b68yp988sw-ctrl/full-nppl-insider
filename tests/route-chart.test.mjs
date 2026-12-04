@@ -560,4 +560,106 @@ test('radio v5 guard: across real routes every handed-over first call is short, 
   });
 });
 
+
+/* ---------- v8: stop-offs, sectors, fuel (nav maths unchanged) ---------- */
+function aptOf(icao) {
+  globalThis.window = globalThis.window || {};
+  require('../data/uk-chart-data.js');
+  const p = globalThis.window.UK_CHART.apt.find(x => x[0] === icao);
+  return { lat: p[2], lon: p[3], name: p[1], short: p[1].replace(/^Wycombe Air Park.*/, 'Wycombe'), icao: p[0] };
+}
+test('fuelLitres: minutes times litres per hour; default 15 L/h', () => {
+  assert.equal(C.fuelLitres(60, 15), 15);
+  assert.equal(C.fuelLitres(30, 18), 9);
+  assert.equal(C.fuelLitres(120, 15), 30);
+  assert.equal(C.fuelLitres(60, null), C.DEF_FUEL_LPH);
+  assert.equal(C.DEF_FUEL_LPH, 15);
+  assert.equal(C.fuelLitres(null, 15), null);
+});
+test('sectors: a stop-off splits the trip; a turning point does not; legs distances are unchanged', () => {
+  const A = aptOf('EGTB'), P = Object.assign(aptOf('EGHP'), { short: 'Popham' }), B = Object.assign(aptOf('EGKA'), { short: 'Shoreham' });
+  const mid = { lat: P.lat, lon: P.lon, name: 'Turning point', short: 'turning point', icao: '' };
+  const base = { alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  const through = Object.assign({ wps: [A, mid, B] }, base);
+  const stopped = Object.assign({ wps: [A, Object.assign({}, P, { stop: true }), B] }, base);
+  const direct = Object.assign({ wps: [A, B] }, base);
+  assert.equal(C.sectors(direct).length, 1);
+  assert.equal(C.sectors(through).length, 1);
+  const secs = C.sectors(stopped);
+  assert.equal(secs.length, 2);
+  assert.equal(secs[0].title, 'Leg 1: Wycombe → Popham');
+  assert.equal(secs[1].title, 'Leg 2: Popham → Shoreham');
+  assert.ok(Math.abs(secs[0].dist + secs[1].dist - C.legs(stopped)[1].end) < 1e-9);
+  const L1 = C.legs(through), L2 = C.legs(stopped);
+  assert.equal(L1.length, 2);
+  assert.equal(L2.length, 2);
+  L1.forEach((l, i) => {
+    assert.ok(Math.abs(l.dist - L2[i].dist) < 1e-12);
+    assert.ok(Math.abs(l.track - L2[i].track) < 1e-12);
+    assert.ok(Math.abs(l.trackM - L2[i].trackM) < 1e-12);
+    assert.ok(Math.abs(l.headingT - L2[i].headingT) < 1e-12);
+    assert.ok(Math.abs(l.gs - L2[i].gs) < 1e-12);
+  });
+  const Ld = C.legs(direct);
+  assert.equal(Ld.length, 1);
+  assert.ok(Math.abs(Ld[0].dist - 50.45) < 0.05, 'Booker to Shoreham about 50.45 NM, got ' + Ld[0].dist);
+});
+test('radio: a stop-off is a landing and a new departure (join/circuit of leg 1 before departure of leg 2)', () => {
+  const Mid = { lat: 51, lon: 0, name: 'Mid', short: 'Mid', icao: 'EGMM', stop: true };
+  const r = { wps: [W, Mid, E], alt: 2000, legAlts: [] };
+  const ad = {
+    EGWW: { aero: ['West Radio', '122.000', 'A/G'] },
+    EGMM: { aero: ['Mid Radio', '124.000', 'A/G'] },
+    EGEE: { aero: ['East Tower', '123.155', 'TWR'], app: ['East Approach', '118.155', 'APP'] }
+  };
+  const calls = C.radioSequence(r, C.analyse(r, []), { ad, airspaces: [],
+    depUnit: C.airfieldUnit(W, null, [], ad), arrUnit: C.airfieldUnit(E, null, [], ad, 'join'), arrCircuitUnit: C.airfieldUnit(E, null, [], ad) });
+  const voiced = calls.filter(c => !c.warn);
+  assert.ok(voiced.every(c => c.leg === 1 || c.leg === 2));
+  const dep = voiced.filter(c => c.kind === 'departure');
+  assert.equal(dep.length, 2);
+  assert.equal(dep[0].unit, 'West Radio');
+  assert.equal(dep[0].leg, 1);
+  assert.equal(dep[1].unit, 'Mid Radio');
+  assert.equal(dep[1].leg, 2);
+  const land = voiced.filter(c => c.leg === 1 && (c.kind === 'join' || c.kind === 'circuit'));
+  assert.ok(land.length >= 1);
+  assert.ok(land.every(c => c.unit === 'Mid Radio'));
+  assert.ok(Math.max(...land.map(c => c.s)) <= dep[1].s + 1e-9);
+  assert.ok(land.every(c => c.s <= dep[1].s + 1e-9));
+  const arr = voiced.filter(c => c.leg === 2 && (c.kind === 'join' || c.kind === 'circuit'));
+  assert.ok(arr.some(c => c.kind === 'join' && c.unit === 'East Approach'));
+  assert.ok(arr.some(c => c.kind === 'circuit' && c.unit === 'East Tower'));
+  assert.ok(dep[1].s < arr[0].s);
+  assert.equal(C.sectors(r)[0].title, 'Leg 1: West → Mid');
+  assert.equal(C.sectors(r)[1].title, 'Leg 2: Mid → East');
+});
+test('radio v8: Booker -> Popham (stop) -> Shoreham has two departures and a Popham landing before the second departure', () => {
+  const A = aptOf('EGTB'), P = Object.assign(aptOf('EGHP'), { short: 'Popham', stop: true }), B = Object.assign(aptOf('EGKA'), { short: 'Shoreham' });
+  const r = { wps: [A, P, B], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  globalThis.window = globalThis.window || {};
+  require('../data/uk-chart-data.js');
+  const U = globalThis.window.UK_CHART;
+  const An = C.analyse(r, U.asp, { svcFor: x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null });
+  const calls = C.radioSequence(r, An, { groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp,
+    places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
+    depUnit: C.airfieldUnit(r.wps[0], null, U.asp, U.ad),
+    arrUnit: C.airfieldUnit(r.wps[2], null, U.asp, U.ad, 'join'),
+    arrCircuitUnit: C.airfieldUnit(r.wps[2], null, U.asp, U.ad) });
+  const dep = calls.filter(c => c.kind === 'departure');
+  assert.equal(dep.length, 2, 'one departure per leg');
+  assert.equal(dep[0].unit, 'Wycombe Radio');
+  assert.equal(dep[0].leg, 1);
+  assert.equal(dep[1].leg, 2);
+  const land = calls.filter(c => c.leg === 1 && (c.kind === 'join' || c.kind === 'circuit'));
+  assert.ok(land.some(c => /Popham/.test(c.title + (c.x || []).map(e => e[1]).join(' '))));
+  assert.ok(Math.max(...land.map(c => c.s)) <= dep[1].s + 1e-9);
+  const join2 = calls.find(c => c.leg === 2 && c.kind === 'join');
+  assert.equal(join2.unit, 'Shoreham Approach');
+  const cct2 = calls.find(c => c.leg === 2 && c.kind === 'circuit');
+  assert.equal(cct2.unit, 'Shoreham Tower');
+  assert.ok(calls.every((c, i) => i === 0 || c.s + 1e-9 >= calls[i - 1].s));
+});
+
 console.log(`\n${pass} passed`);
+

@@ -3680,8 +3680,11 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-wp { background: none; border: 0; }
 .rc-wp span { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #1e293b; color: #fff; border: 2.5px solid #fff; font: 800 13px/1 var(--font); box-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .rc-wp-end span { background: #c026d3; }
+.rc-wp-stop span { background: #0e7490; }
 .rc-t-caa .rc-wp-end span { background: #111; }
+.rc-t-caa .rc-wp-stop span { background: #0e7490; color: #fff; }
 .rc-t-sat .rc-wp-end span { background: #ca8a04; border-color: #000; }
+.rc-t-sat .rc-wp-stop span { background: #22d3ee; color: #083344; border-color: #000; }
 .rc-leglab-wrap, .rc-asplab-wrap { background: none; border: 0; }
 .rc-leglab { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; background: #111827; color: #fff; border-radius: 8px; padding: 3px 7px; font: 800 12px/1.1 var(--font); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .rc-asplab { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; border-radius: 6px; padding: 2px 6px; font: 800 11px/1.15 var(--font); background: #fff; color: #1e293b; border: 1.5px solid #64748b; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -3732,9 +3735,12 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-h4 small { color: var(--muted); font-weight: 600; }
 .rc-sub { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
 .rc-hint { font-size: 12.5px; color: var(--muted); margin: 6px 0; }
-.rc-search { position: relative; }
+.rc-ends { display: grid; gap: 2px; }
+.rc-search { position: relative; margin: 0 0 8px; }
+.rc-search:focus-within { z-index: 50; }
+.rc-search > label { display: block; font-weight: 800; font-size: 13.5px; margin: 0 0 4px; color: #e2e8f0; }
 .rc-q { width: 100%; min-height: 46px; border-radius: 12px; border: 1.5px solid #60a5fa; background: #0b1020; color: #fff; font: 16px var(--font); padding: 0 12px; }
-.rc-suggest { position: absolute; left: 0; right: 0; top: 50px; z-index: 30; background: #0f172a; border: 1px solid #334155; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,.5); }
+.rc-suggest { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 40; background: #0f172a; border: 1px solid #334155; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,.5); max-height: 50vh; overflow-y: auto; }
 .rc-suggest[hidden] { display: none; }
 .rc-sug { display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 44px; text-align: left; padding: 8px 12px; border: 0; border-bottom: 1px solid #1e293b; background: none; color: #fff; font: 15px var(--font); cursor: pointer; }
 .rc-sug span { color: #93c5fd; font-weight: 700; }
@@ -3743,6 +3749,24 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-wp-row { display: flex; align-items: center; gap: 8px; background: #0b1020; border: 1px solid #1e293b; border-radius: 10px; padding: 5px 6px 5px 8px; }
 .rc-wp-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #334155; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
 .rc-wp-n.end { background: #c026d3; }
+.rc-wp-n.stop { background: #0e7490; }
+.rc-stop-lab { color: #67e8f9; font-weight: 800; }
+.rc-stops { display: grid; gap: 4px; }
+.rc-stop-row { display: flex; align-items: flex-end; gap: 6px; }
+.rc-stop-row .rc-search { flex: 1; margin: 0; }
+.rc-stop-row .rc-x { margin-bottom: 0; }
+.rc-addstop { width: 100%; margin: 0 0 8px; border-style: dashed; min-height: 44px; }
+.rc-addstop:disabled { opacity: 0.45; cursor: not-allowed; }
+.rc-legs-overview { font-size: 14.5px; font-weight: 800; margin: 0 0 8px; line-height: 1.4; color: #fde047; }
+.rc-legs-overview span { color: #94a3b8; font-weight: 700; }
+.rc-sector { border: 1.5px solid #334155; border-radius: 14px; padding: 10px; margin: 8px 0; background: #0a1220; }
+.rc-sector-h { font-size: 16px; font-weight: 800; margin: 0 0 8px; color: #fde047; }
+.rc-sector-g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+.rc-sector-g div { background: #0b1020; border: 1px solid #1e293b; border-radius: 10px; padding: 6px 8px; }
+.rc-sector-g small { display: block; color: var(--muted); font-size: 10.5px; }
+.rc-sector-g b { font-size: 15px; }
+.rc-scr-leg { font-size: 16px; font-weight: 800; color: #fde047; margin: 16px 0 8px; padding: 8px 10px; background: #12203a; border-radius: 10px; border-left: 4px solid #fde047; }
+@media (min-width: 420px) { .rc-sector-g { grid-template-columns: repeat(4, 1fr); } }
 .rc-wp-name { flex: 1; font-size: 14.5px; font-weight: 700; line-height: 1.25; }
 .rc-wp-name small { color: var(--muted); font-weight: 600; }
 .rc-x { flex: none; width: 36px; height: 36px; border-radius: 9px; border: 1px solid #475569; background: #111827; color: #fca5a5; font-size: 20px; line-height: 1; cursor: pointer; }
@@ -3756,7 +3780,8 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-step { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid #60a5fa; background: #0b1020; color: #fff; font-size: 22px; font-weight: 800; cursor: pointer; }
 .rc-alt-v { min-width: 92px; text-align: center; font-size: 22px; font-weight: 900; color: #fde047; }
 .rc-alt-r { flex: 1 1 100%; accent-color: #fde047; }
-.rc-tot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 8px; }
+.rc-tot { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 6px 0 8px; }
+@media (min-width: 420px) { .rc-tot { grid-template-columns: repeat(4, 1fr); } }
 .rc-tot div { background: #0b1020; border: 1px solid #1e293b; border-radius: 10px; padding: 6px; text-align: center; }
 .rc-tot b { display: block; font-size: 17px; }
 .rc-tot span { font-size: 11.5px; color: var(--muted); }
@@ -3813,7 +3838,8 @@ html.rc-map-open, html.rc-map-open body { overflow: hidden; }
 .rc-stage.rc-sim-on:not(.rc-full) .rc-mapwrap { height: min(40vh, 340px); min-height: 260px; }
 /* route chart: airspeed, wind and nav log */
 .rc-wind { margin: 12px 0 4px; padding: 10px; border-radius: 12px; background: #0b1729; border: 1px solid #1e293b; }
-.rc-wind-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rc-wind-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+@media (min-width: 520px) { .rc-wind-row { grid-template-columns: repeat(4, 1fr); } }
 .rc-wind-row label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); font-weight: 700; }
 .rc-wind-row label span { display: flex; align-items: center; gap: 4px; color: var(--text, #e2e8f0); font-weight: 600; font-size: 13px; }
 .rc-wind-row input { width: 100%; min-width: 0; padding: 8px 6px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: inherit; font: inherit; font-size: 16px; }

@@ -66,11 +66,11 @@ const RouteChartUI = (() => {
   function readRoute() {
     try {
       const o = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (o && Array.isArray(o.wps)) return { wps: o.wps.filter(p => isFinite(p.lat) && isFinite(p.lon)), alt: Number(o.alt) || 2000, legAlts: Array.isArray(o.legAlts) ? o.legAlts : [],
-        tas: Number(o.tas) > 0 ? Number(o.tas) : DEF_TAS, wind: cleanWind(o.wind) };
+      if (o && Array.isArray(o.wps)) return { wps: o.wps.filter(p => isFinite(p.lat) && isFinite(p.lon)).map(p => Object.assign({}, p, { stop: !!p.stop })), alt: Number(o.alt) || 2000, legAlts: Array.isArray(o.legAlts) ? o.legAlts : [],
+        tas: Number(o.tas) > 0 ? Number(o.tas) : DEF_TAS, wind: cleanWind(o.wind), fuelLph: Number(o.fuelLph) > 0 ? Number(o.fuelLph) : (window.RouteChartCore && RouteChartCore.DEF_FUEL_LPH) || 15 };
     } catch (_) {}
     const b = afByIcao('EGTB');
-    return { wps: b ? [b] : [], alt: 2000, legAlts: [], tas: DEF_TAS, wind: cleanWind(null) };
+    return { wps: b ? [b] : [], alt: 2000, legAlts: [], tas: DEF_TAS, wind: cleanWind(null), fuelLph: (window.RouteChartCore && RouteChartCore.DEF_FUEL_LPH) || 15 };
   }
   function cleanWind(w) {
     w = w || {};
@@ -79,7 +79,7 @@ const RouteChartUI = (() => {
   }
   function saveRoute() {
     if (!S) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ wps: S.route.wps.map(p => ({ lat: p.lat, lon: p.lon, name: p.name, short: p.short, icao: p.icao || '', src: p.src || '' })), alt: S.route.alt, legAlts: S.route.legAlts, tas: S.route.tas, wind: S.route.wind })); } catch (_) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ wps: S.route.wps.map(p => ({ lat: p.lat, lon: p.lon, name: p.name, short: p.short, icao: p.icao || '', src: p.src || '', stop: !!p.stop })), alt: S.route.alt, legAlts: S.route.legAlts, tas: S.route.tas, wind: S.route.wind, fuelLph: S.route.fuelLph })); } catch (_) {}
   }
   function callsign() { try { return (localStorage.getItem(CS_KEY) || 'G-XXXX').toUpperCase(); } catch (_) { return 'G-XXXX'; } }
 
@@ -88,20 +88,26 @@ const RouteChartUI = (() => {
   function detail() { return (typeof AIRFIELD_DETAIL !== 'undefined' && AIRFIELD_DETAIL) || null; }
   function shortName(n) { return String(n || '').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+Airport$/i, '').trim(); }
   function afByIcao(icao) {
+    if (!icao) return null;
     const d = detail(), dd = d && d[icao];
     const r = aipList().find(x => x[0] === icao);
-    if (!r && !dd) return null;
-    const name = (dd && dd.name) || r[1];
-    return { lat: dd ? dd.lat : r[3], lon: dd ? dd.lon : r[4], name, short: shortName(name).replace(/^Wycombe Air Park.*/, 'Wycombe'), icao, src: 'UK AIP' };
+    if (r || dd) {
+      const name = (dd && dd.name) || r[1];
+      return { lat: dd ? dd.lat : r[3], lon: dd ? dd.lon : r[4], name, short: shortName(name).replace(/^Wycombe Air Park.*/, 'Wycombe'), icao, src: 'UK AIP' };
+    }
+    const U = window.UK_CHART;
+    const a = U && U.apt && U.apt.find(x => x[0] === icao);
+    if (!a) return null;
+    return { lat: a[2], lon: a[3], name: a[1], short: shortName(a[1]), icao, src: 'openAIP' };
   }
   function searchAirfields(q) {
     q = String(q || '').trim().toLowerCase();
     if (q.length < 2) return [];
-    const out = [], seen = new Set();
+    const out = [], seen = new Set(), seenV = new Set();
     const score = (icao, name, other) => {
       const n = (name + ' ' + (other || '')).toLowerCase();
-      if (icao.toLowerCase() === q) return 0;
-      if (icao.toLowerCase().startsWith(q)) return 1;
+      if (icao && icao.toLowerCase() === q) return 0;
+      if (icao && icao.toLowerCase().startsWith(q)) return 1;
       if (n.startsWith(q)) return 2;
       if (n.includes(' ' + q) || n.includes('(' + q) || n.includes('/' + q)) return 3;
       if (n.includes(q)) return 4;
@@ -109,16 +115,38 @@ const RouteChartUI = (() => {
     };
     aipList().forEach(r => {
       const sc = score(r[0], r[1], r[2]);
-      if (sc >= 0) { out.push({ sc, icao: r[0], name: r[1], lat: r[3], lon: r[4], src: 'UK AIP' }); seen.add(r[0]); }
+      if (sc >= 0) { out.push({ sc, icao: r[0], name: r[1], short: shortName(r[1]), lat: r[3], lon: r[4], src: 'UK AIP' }); seen.add(r[0]); }
     });
     const U = window.UK_CHART;
-    if (U) U.apt.forEach(a => {
+    if (U && U.apt) U.apt.forEach(a => {
       if (a[0] && seen.has(a[0])) return;
       const sc = score(a[0] || '', a[1], '');
-      if (sc >= 0) out.push({ sc: sc + 0.5, icao: a[0] || '', name: a[1], lat: a[2], lon: a[3], src: 'openAIP' });
+      if (sc >= 0) { out.push({ sc: sc + 0.5, icao: a[0] || '', name: a[1], short: shortName(a[1]), lat: a[2], lon: a[3], src: 'openAIP' }); if (a[0]) seen.add(a[0]); }
+    });
+    const vrps = (U && U.vrp) || (S && S.data && S.data.vrp) || [];
+    vrps.forEach(v => {
+      const key = (v[0] || '') + '@' + v[1] + ',' + v[2];
+      if (seenV.has(key)) return;
+      const sc = score('', v[0], '');
+      if (sc >= 0) { out.push({ sc: sc + 1, icao: '', name: v[0], short: v[0], lat: v[1], lon: v[2], src: 'Visual reporting point' }); seenV.add(key); }
     });
     out.sort((a, b) => a.sc - b.sc || a.name.localeCompare(b.name));
-    return out.slice(0, 8);
+    return out.slice(0, 10);
+  }
+  function wpFromHit(r) {
+    if (r.src === 'UK AIP' && r.icao) {
+      const full = afByIcao(r.icao);
+      if (full) return full;
+    }
+    return { lat: r.lat, lon: r.lon, name: r.name, short: r.short || shortName(r.name), icao: r.icao || '', src: r.src || '' };
+  }
+  function niceName(p) { return (p && (p.short || shortName(p.name) || p.icao || p.name)) || 'turning point'; }
+  function wpTag(i, w) {
+    if (!w || !w.length) return String(i);
+    if (i === 0) return 'A';
+    if (i === w.length - 1) return 'B';
+    if (w[i] && w[i].stop) return 'S' + (w.slice(1, i).filter(p => p.stop).length + 1);
+    return String(i);
   }
 
   /* ---------- view ---------- */
@@ -184,17 +212,33 @@ const RouteChartUI = (() => {
       </div>
       <section class="rc-card rc-plan" aria-label="Your route">
         <h3 class="rc-h">Your route</h3>
-        <div class="rc-search">
-          <input type="search" id="rc-q" class="rc-q" placeholder="Add an airfield: e.g. Shoreham or EGKA" autocomplete="off" spellcheck="false" aria-label="Add an airfield to your route by name or International Civil Aviation Organization (ICAO) code" aria-controls="rc-suggest">
-          <div id="rc-suggest" class="rc-suggest" role="listbox" hidden></div>
+        <div class="rc-ends">
+          <div class="rc-search" data-rc-end="dep">
+            <label for="rc-q-dep">Departing from</label>
+            <input type="search" id="rc-q-dep" class="rc-q" placeholder="e.g. Booker or EGTB" autocomplete="off" spellcheck="false" aria-label="Departing from: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code" aria-controls="rc-suggest-dep">
+            <div id="rc-suggest-dep" class="rc-suggest" role="listbox" hidden></div>
+          </div>
+          <div id="rc-stops" class="rc-stops"></div>
+          <button type="button" class="rc-btn rc-addstop" id="rc-addstop" disabled>+ Add stop-off</button>
+          <div class="rc-search" id="rc-stop-search" hidden data-rc-end="stop">
+            <label for="rc-q-stop">Stop-off</label>
+            <input type="search" id="rc-q-stop" class="rc-q" placeholder="e.g. Popham or EGHP" autocomplete="off" spellcheck="false" aria-label="Stop-off: search an airfield to land at on the way" aria-controls="rc-suggest-stop">
+            <div id="rc-suggest-stop" class="rc-suggest" role="listbox" hidden></div>
+          </div>
+          <div class="rc-search" data-rc-end="arr">
+            <label for="rc-q-arr">Arriving at</label>
+            <input type="search" id="rc-q-arr" class="rc-q" placeholder="e.g. Shoreham or EGKA" autocomplete="off" spellcheck="false" aria-label="Arriving at: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code" aria-controls="rc-suggest-arr">
+            <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
+          </div>
         </div>
-        <p class="rc-hint">Type a name or International Civil Aviation Organization (ICAO) code, or tap the map to add a turning point. On the map, drag a point with your finger to move it, drag the small ＋ in the middle of a leg to bend the route through a new point, and press and hold a point (or tap it) to remove it.</p>
+        <p class="rc-hint">Search for a departure and an arrival. Add a stop-off if you are landing on the way and flying another leg. Each stop-off is a landing and a new departure. On the map, tap to add a turning point (not a landing), drag a point with your finger to move it, drag the small ＋ in the middle of a leg to bend the route through a new point, and press and hold a point (or tap it) to remove it.</p>
         <ol class="rc-wps" id="rc-wps"></ol>
         <div class="rc-btnrow">
           <button type="button" class="rc-btn" id="rc-undo">Undo</button>
           <button type="button" class="rc-btn" id="rc-reverse">Reverse</button>
           <button type="button" class="rc-btn" id="rc-clear">Clear</button>
           <button type="button" class="rc-btn" id="rc-sample">Sample: Booker to Shoreham</button>
+          <button type="button" class="rc-btn" id="rc-sample-stop">Sample: Booker – Popham – Shoreham</button>
         </div>
         <div class="rc-alt">
           <label for="rc-alt-r" class="rc-alt-lab">Cruise altitude <small>feet (ft) above mean sea level (AMSL), on the regional QNH</small></label>
@@ -210,12 +254,13 @@ const RouteChartUI = (() => {
             <label>True airspeed (TAS)<span><input type="number" id="rc-tas" inputmode="numeric" min="30" max="200" step="1" value="80"> kt</span></label>
             <label>Wind from<span><input type="number" id="rc-wdir" inputmode="numeric" min="0" max="360" step="10" value="0"> °</span></label>
             <label>Wind speed<span><input type="number" id="rc-wkt" inputmode="numeric" min="0" max="99" step="1" value="0"> kt</span></label>
+            <label>Fuel burn<span><input type="number" id="rc-fuel" inputmode="decimal" min="1" max="80" step="0.5" value="15"> L/h</span></label>
           </div>
           <div class="rc-wref" role="radiogroup" aria-label="Where the wind direction came from">
             <button type="button" class="rc-chip on" data-rc-wref="T" role="radio" aria-checked="true">Forecast or METAR: degrees true (°T)</button>
             <button type="button" class="rc-chip" data-rc-wref="M" role="radio" aria-checked="false">ATIS or tower: degrees magnetic (°M)</button>
           </div>
-          <p class="rc-sub">Use the wind at your cruising level from the Met Office Form 214 / 215, or the METAR. A METAR, TAF (Terminal Aerodrome Forecast) and Form 214 give the wind in degrees true; the Automatic Terminal Information Service (ATIS) and the tower give it in degrees magnetic, and this is converted for you. Set the wind speed to 0 for still air.</p>
+          <p class="rc-sub">Use the wind at your cruising level from the Met Office Form 214 / 215, or the METAR. A METAR, TAF (Terminal Aerodrome Forecast) and Form 214 give the wind in degrees true; the Automatic Terminal Information Service (ATIS) and the tower give it in degrees magnetic, and this is converted for you. Set the wind speed to 0 for still air. Fuel is an estimate from the burn you enter (litres per hour from your Pilot’s Operating Handbook) and the planned time; it is not a reserve and not a figure from this app.</p>
         </div>
         <div id="rc-summary" class="rc-summary"></div>
         <div class="rc-profile-wrap"><p class="rc-sub">Altitude profile: your altitude against the airspace you fly under or through</p><div id="rc-profile" class="rc-profile"></div></div>
@@ -565,8 +610,9 @@ const RouteChartUI = (() => {
     return { line: '#e11fd2', casing: '#5b1055', w: 6 };
   }
   function wpIcon(i, n) {
-    const isEnd = i === 0 || i === n - 1;
-    return L.divIcon({ className: 'rc-wp' + (isEnd ? ' rc-wp-end' : ''), html: `<span>${i === 0 ? 'A' : (i === n - 1 ? 'B' : i)}</span>`, iconSize: [48, 48], iconAnchor: [24, 24] });
+    const w = S.route.wps, lab = wpTag(i, w);
+    const isEnd = i === 0 || i === n - 1, isStop = !!(w[i] && w[i].stop);
+    return L.divIcon({ className: 'rc-wp' + (isEnd ? ' rc-wp-end' : '') + (isStop ? ' rc-wp-stop' : ''), html: `<span>${lab}</span>`, iconSize: [48, 48], iconAnchor: [24, 24] });
   }
   /* "+" handle in the middle of each leg: drag it to bend the route through a new point (rubber band) */
   const midIcon = () => L.divIcon({ className: 'rc-mid', html: '<span>+</span>', iconSize: [44, 44], iconAnchor: [22, 22] });
@@ -686,6 +732,7 @@ const RouteChartUI = (() => {
     S.notams = (ok && S.notamData) ? C().notamsAlong(route, S.notamData.notams || [], { bufferNm: 5, geomFn: notamGeom }) : null;
     S.calls = ok ? C().radioSequence(route, S.analysis, {
       callsign: callsign(), type: 'C42', groundspeedKt: GS_KT, lars: S.data.lars || [], ad: S.data.ad || {},
+      airspaces: S.data.asp || [], detail: detail(), svcFor,
       places: (S.data.vrp || []).map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
       depUnit: C().airfieldUnit(route.wps[0], detail(), S.data.asp, S.data.ad),
       arrUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad, 'join'),
@@ -934,35 +981,88 @@ const RouteChartUI = (() => {
     }
   }
   function shortLabel(p, i) { return p.icao || ('Point ' + i); }
+  function fillIfIdle(id, text) {
+    const el = document.getElementById(id);
+    if (!el || document.activeElement === el) return;
+    if (el.value !== text) el.value = text;
+  }
+  function paintSuggest(input, sug, onPick) {
+    if (!sug) return;
+    const res = searchAirfields(input.value);
+    if (!res.length) { sug.hidden = true; sug.innerHTML = ''; return; }
+    sug.innerHTML = res.map((r, i) => `<button type="button" class="rc-sug" role="option" data-i="${i}"><b>${esc(r.name)}</b> <span>${esc(r.icao || '')}</span><small>${esc(r.src)}</small></button>`).join('');
+    sug.hidden = false;
+    sug.querySelectorAll('.rc-sug').forEach(btn => btn.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const r = res[Number(btn.getAttribute('data-i'))];
+      onPick(wpFromHit(r));
+      sug.hidden = true; sug.innerHTML = '';
+    }));
+  }
+  function bindSearchInput(input, onPick) {
+    if (!input || input._rcBound) return;
+    input._rcBound = true;
+    const box = input.closest('.rc-search');
+    const sug = box && box.querySelector('.rc-suggest');
+    const paint = () => paintSuggest(input, sug, onPick);
+    input.addEventListener('input', paint);
+    input.addEventListener('focus', paint);
+  }
   function renderPlan() {
     const w = S.route.wps;
     const ol = document.getElementById('rc-wps');
-    const tag = (i) => i === 0 ? 'A' : (i === w.length - 1 ? 'B' : i);
-    if (ol) ol.innerHTML = w.length ? w.map((p, i) => `<li class="rc-wp-row"><span class="rc-wp-n${i === 0 || i === w.length - 1 ? ' end' : ''}">${tag(i)}</span>
-        <span class="rc-wp-name">${esc(p.name || 'Turning point')} <small>${p.icao ? esc(p.icao) : p.lat.toFixed(3) + ', ' + p.lon.toFixed(3)}</small>${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : ''}</span>
+    const tag = (i) => wpTag(i, w);
+    if (ol) ol.innerHTML = w.length ? w.map((p, i) => `<li class="rc-wp-row"><span class="rc-wp-n${i === 0 || i === w.length - 1 ? ' end' : ''}${p.stop ? ' stop' : ''}">${tag(i)}</span>
+        <span class="rc-wp-name">${esc(p.name || 'Turning point')}${p.stop ? ' <small class="rc-stop-lab">stop-off</small>' : ''} <small>${p.icao ? esc(p.icao) : p.lat.toFixed(3) + ', ' + p.lon.toFixed(3)}</small>${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : (p.src === 'Visual reporting point' ? '<small class="rc-chk">Visual reporting point (VRP). Check with airfield.</small>' : '')}</span>
         <button type="button" class="rc-x" data-rc-del="${i}" aria-label="Remove ${esc(p.name || 'point')}">×</button></li>`).join('')
-      : '<li class="rc-empty">No points yet. Search for an airfield or tap the map.</li>';
+      : '<li class="rc-empty">No points yet. Search for a departure and an arrival, or tap the map.</li>';
+    const depTxt = (S.pendingArr || !w.length) ? '' : ((w[0].name || '') + (w[0].icao ? ' (' + w[0].icao + ')' : ''));
+    const arrTxt = (!w.length) ? '' : (S.pendingArr || w.length >= 2) ? ((w[w.length - 1].name || '') + (w[w.length - 1].icao ? ' (' + w[w.length - 1].icao + ')' : '')) : '';
+    fillIfIdle('rc-q-dep', depTxt);
+    fillIfIdle('rc-q-arr', arrTxt);
+    const add = document.getElementById('rc-addstop');
+    if (add) add.disabled = !(w.length >= 2 && !S.pendingArr);
+    const stopsEl = document.getElementById('rc-stops');
+    if (stopsEl) {
+      const stops = [];
+      w.forEach((p, i) => { if (i > 0 && i < w.length - 1 && p.stop) stops.push({ p, i }); });
+      const focused = document.activeElement && stopsEl.contains(document.activeElement) ? document.activeElement.id : '';
+      if (!focused) {
+        stopsEl.innerHTML = stops.map((s, k) => `<div class="rc-stop-row" data-rc-stop-i="${s.i}">
+          <div class="rc-search" data-rc-end="stop-${s.i}">
+            <label for="rc-q-stop-${k}">Stop-off ${k + 1}</label>
+            <input type="search" id="rc-q-stop-${k}" class="rc-q" value="${esc(s.p.name || '')}${s.p.icao ? ' (' + esc(s.p.icao) + ')' : ''}" autocomplete="off" spellcheck="false" aria-label="Stop-off ${k + 1}" aria-controls="rc-suggest-stop-${k}">
+            <div id="rc-suggest-stop-${k}" class="rc-suggest" role="listbox" hidden></div>
+          </div>
+          <button type="button" class="rc-x" data-rc-del="${s.i}" aria-label="Remove stop-off ${esc(s.p.name || '')}">×</button>
+        </div>`).join('');
+        stops.forEach((s, k) => bindSearchInput(document.getElementById('rc-q-stop-' + k), p => replaceStop(s.i, p)));
+      }
+    }
     const v = document.getElementById('rc-alt-v'); if (v) v.textContent = fmtFt(S.route.alt);
     const fv = document.getElementById('rc-fs-alt-v'); if (fv) fv.textContent = fmtFt(S.route.alt);
     const r = document.getElementById('rc-alt-r'); if (r) r.value = S.route.alt;
     const sum = document.getElementById('rc-summary');
     const L_ = C().legs(S.route);
+    const secs = C().sectors(S.route);
     if (sum) {
-      if (!L_.length) sum.innerHTML = '<p class="rc-sub">Add at least two points to see the legs.</p>';
+      if (!L_.length) sum.innerHTML = '<p class="rc-sub">Add a departure and an arrival to see the legs.</p>';
       else {
         const tot = L_[L_.length - 1].end;
         const anyBad = L_.some(l => l.wt && !l.wt.ok);
         const mins = anyBad ? null : C().minutesAt(L_, tot, GS_KT);
+        const fuel = mins == null ? null : C().fuelLitres(mins, S.route.fuelLph);
         const v0 = L_[0].variation, vMin = Math.min(...L_.map(l => l.variation)), vMax = Math.max(...L_.map(l => l.variation));
         const vTxt = (v) => Math.abs(v).toFixed(1) + '°' + (v >= 0 ? 'E' : 'W');
         const hm = (m) => m == null || !isFinite(m) ? '—' : (m >= 60 ? Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min' : Math.round(m) + ' min');
+        const fl = (n) => n == null || !isFinite(n) ? '—' : (n < 10 ? n.toFixed(1) : Math.round(n)) + ' L';
         const windTxt = S.route.wind.kt > 0 ? `${pad3(S.route.wind.dir)}°${S.route.wind.ref} / ${S.route.wind.kt} kt` : 'still air';
-        sum.innerHTML = `<div class="rc-tot"><div><b>${fmtNm(tot)}</b><span>total distance</span></div><div><b>${L_.length}</b><span>leg${L_.length > 1 ? 's' : ''}</span></div><div><b>${hm(mins)}</b><span>flying time, TAS ${S.route.tas} kt, ${esc(windTxt)}</span></div></div>
-        ${anyBad ? '<p class="rc-warnline">⚠ ' + esc(L_.find(l => l.wt && !l.wt.ok).wt.reason) + '</p>' : ''}
-        <div class="rc-navlog">${L_.map((l, i) => { const ok = l.wt && l.wt.ok; const wca = ok ? (Math.round(l.wca) === 0 ? '0°' : (l.wca > 0 ? Math.round(l.wca) + '° R' : Math.round(-l.wca) + '° L')) : '—';
+        const hdg = (L) => { const l = L[0]; const ok = l && l.wt && l.wt.ok; return ok ? pad3(l.headingM) + '°M' : '—'; };
+        const secMins = (sec) => anyBad ? null : C().minutesAt(sec.legs, sec.dist, GS_KT);
+        const legBox = (l, i, title) => { const ok = l.wt && l.wt.ok; const wca = ok ? (Math.round(l.wca) === 0 ? '0°' : (l.wca > 0 ? Math.round(l.wca) + '° R' : Math.round(-l.wca) + '° L')) : '—';
           return `<div class="rc-leg">
-          <div class="rc-leg-h"><b>Leg ${i + 1}: ${esc(shortLabel(l.from, i))} → ${esc(shortLabel(l.to, i + 1))}</b>
-            <span class="rc-legalt"><button type="button" class="rc-mini" data-rc-legalt="${i}" data-d="-500" aria-label="Leg ${i + 1} 500 feet lower">−</button><span>${fmtFt(l.alt)}</span><button type="button" class="rc-mini" data-rc-legalt="${i}" data-d="500" aria-label="Leg ${i + 1} 500 feet higher">+</button></span></div>
+          <div class="rc-leg-h"><b>${esc(title)}</b>
+            <span class="rc-legalt"><button type="button" class="rc-mini" data-rc-legalt="${i}" data-d="-500" aria-label="Segment ${i + 1} 500 feet lower">−</button><span>${fmtFt(l.alt)}</span><button type="button" class="rc-mini" data-rc-legalt="${i}" data-d="500" aria-label="Segment ${i + 1} 500 feet higher">+</button></span></div>
           <div class="rc-leg-g">
             <div><small>Distance</small><b>${l.dist.toFixed(1)} NM</b></div>
             <div><small>True track (TT)</small><b>${pad3(l.track)}°T</b></div>
@@ -972,8 +1072,31 @@ const RouteChartUI = (() => {
             <div class="rc-leg-key"><small>Heading to fly (HDG)</small><b>${ok ? pad3(l.headingM) + '°M' : '—'}</b></div>
             <div><small>Groundspeed (GS)</small><b>${ok ? Math.round(l.gs) + ' kt' : '—'}</b></div>
             <div><small>Time</small><b>${ok ? hm(l.minutes) : '—'}</b></div>
-          </div></div>`; }).join('')}</div>
-        <p class="rc-sub">Distance in nautical miles (NM) along the great circle on the WGS84 earth model. True track (TT) is the initial great-circle track from each point. Magnetic variation (Var) comes from the World Magnetic Model 2025 (WMM2025) at the middle of each leg for today's date (${vMin === vMax ? vTxt(v0) : vTxt(vMin) + ' to ' + vTxt(vMax)} on this route): magnetic = true − east variation. Wind correction angle (WCA) L or R of track, magnetic heading (HDG) and groundspeed (GS) are worked out with the wind triangle. Round to the nearest degree, check against your own flight log, and add your compass deviation card. Use − and + on a leg to give that leg its own altitude.</p>`;
+          </div></div>`; };
+        const totHtml = `<div class="rc-tot"><div><b>${fmtNm(tot)}</b><span>total distance</span></div><div><b>${secs.length > 1 ? secs.length + ' legs' : L_.length + ' segment' + (L_.length > 1 ? 's' : '')}</b><span>${secs.length > 1 ? 'via ' + (secs.length - 1) + ' stop-off' + (secs.length > 2 ? 's' : '') : 'in the nav log'}</span></div><div><b>${hm(mins)}</b><span>flying time, TAS ${S.route.tas} kt, ${esc(windTxt)}</span></div><div><b>${fl(fuel)}</b><span>estimated fuel at ${S.route.fuelLph || C().DEF_FUEL_LPH} L/h</span></div></div>
+        ${anyBad ? '<p class="rc-warnline">⚠ ' + esc(L_.find(l => l.wt && !l.wt.ok).wt.reason) + '</p>' : ''}`;
+        let body;
+        if (secs.length <= 1) {
+          body = `<div class="rc-navlog">${L_.map((l, i) => legBox(l, i, 'Leg ' + (i + 1) + ': ' + shortLabel(l.from, i) + ' → ' + shortLabel(l.to, i + 1))).join('')}</div>`;
+        } else {
+          const overview = `<p class="rc-legs-overview">${secs.map(sec => esc(sec.title)).join('<span> · </span>')}</p>`;
+          body = overview + secs.map((sec, k) => {
+            const m = secMins(sec), fu = m == null ? null : C().fuelLitres(m, S.route.fuelLph);
+            const via = sec.legs.length > 1 ? ' via ' + (sec.legs.length - 1) + ' turning point' + (sec.legs.length > 2 ? 's' : '') : '';
+            return `<div class="rc-sector">
+              <h4 class="rc-sector-h">${esc(sec.title)}</h4>
+              <div class="rc-sector-g">
+                <div><small>Distance</small><b>${fmtNm(sec.dist)}</b></div>
+                <div><small>Magnetic heading (HDG)</small><b>${hdg(sec.legs)}${via}</b></div>
+                <div><small>Time</small><b>${hm(m)}</b></div>
+                <div><small>Estimated fuel</small><b>${fl(fu)}</b></div>
+              </div>
+              <div class="rc-navlog">${sec.legs.map((l, j) => legBox(l, sec.i0 + j, shortLabel(l.from, sec.i0 + j) + ' → ' + shortLabel(l.to, sec.i0 + j + 1))).join('')}</div>
+            </div>`;
+          }).join('');
+        }
+        sum.innerHTML = totHtml + body +
+        `<p class="rc-sub">Distance in nautical miles (NM) along the great circle on the WGS84 earth model. True track (TT) is the initial great-circle track from each point. Magnetic variation (Var) comes from the World Magnetic Model 2025 (WMM2025) at the middle of each leg for today's date (${vMin === vMax ? vTxt(v0) : vTxt(vMin) + ' to ' + vTxt(vMax)} on this route): magnetic = true − east variation. Wind correction angle (WCA) L or R of track, magnetic heading (HDG) and groundspeed (GS) are worked out with the wind triangle. Round to the nearest degree, check against your own flight log, and add your compass deviation card. Use − and + on a leg to give that leg its own altitude. Fuel is an estimate from your litres-per-hour figure, not a reserve.</p>`;
       }
     }
     renderProfile();
@@ -1234,19 +1357,32 @@ const RouteChartUI = (() => {
     });
     const who = e => e[0] === 'me' ? 'You' : e[0] === 'rb' ? 'You (read-back)' : null;
     const A = S.analysis, tot = A ? A.total : 0;
-    el.innerHTML = `<div class="rc-scr-h"><h3 class="rc-h">Radio script</h3>
-      <div class="rc-cs-row"><label for="rc-cs2">Your call sign</label><input id="rc-cs2" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"></div>
-      <p class="rc-sub">Every call on your route in order, ${tot.toFixed(1)} nautical miles (NM). Words in [brackets] are values you are given on the day (squawk code, pressure setting, runway). Phraseology: CAP 413 and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026). Units and frequencies: UK AIP AD 2.18 / ENR 2.2 (AIRAC 2612). Training aid only.</p></div>` +
-      groups.map(g => {
-        if (g.warn) return `<div class="rc-scr-warn${g.warn.danger ? ' danger' : ''}"><b>⚠ NM ${g.warn.s.toFixed(1)} · ${esc(g.warn.title)}</b><span>${esc(g.warn.note || '')}</span></div>`;
+    const secs = C().sectors(S.route);
+    const multi = secs.length > 1;
+    let lastLeg = 0, body = '';
+    groups.forEach(g => {
+      const first = g.warn || (g.calls && g.calls[0]);
+      const leg = first && first.leg;
+      if (multi && leg && leg !== lastLeg) {
+        body += `<h4 class="rc-scr-leg">${esc(first.legTitle || ('Leg ' + leg))}</h4>`;
+        lastLeg = leg;
+      }
+      if (g.warn) body += `<div class="rc-scr-warn${g.warn.danger ? ' danger' : ''}"><b>⚠ NM ${g.warn.s.toFixed(1)} · ${esc(g.warn.title)}</b><span>${esc(g.warn.note || '')}</span></div>`;
+      else {
         const s0 = g.calls[0].s, s1 = g.calls[g.calls.length - 1].s;
-        return `<section class="rc-scr-g"><header class="rc-scr-u"><b>${esc(g.unit || '')}</b>${g.f ? `<span class="rc-freq">${esc(g.f)} MHz</span>` : '<span class="rc-scr-nof">frequency: check AIP</span>'}<small>NM ${s0.toFixed(1)}${s1 > s0 + 0.05 ? '–' + s1.toFixed(1) : ''}</small></header>
+        body += `<section class="rc-scr-g"><header class="rc-scr-u"><b>${esc(g.unit || '')}</b>${g.f ? `<span class="rc-freq">${esc(g.f)} MHz</span>` : '<span class="rc-scr-nof">frequency: check AIP</span>'}<small>NM ${s0.toFixed(1)}${s1 > s0 + 0.05 ? '–' + s1.toFixed(1) : ''}</small></header>
           ${g.why ? `<p class="rc-scr-src">${esc(g.src === 'openAIP' ? 'openAIP: confirm in the UK AIP' : g.why)}</p>` : ''}
           ${g.calls.map(c => `<div class="rc-scr-c"><p class="rc-scr-t"><button type="button" class="rc-linkbtn" data-rc-fly="${c.s.toFixed(2)}" title="Fly from here in the Radio sim">NM ${c.s.toFixed(1)}</button> ${esc(c.phase ? phaseLabel(c) : c.title)}${c.phase ? ` <small>${esc(c.title)}</small>` : ''}</p>
             ${(c.x || []).map(e => `<p class="rc-scr-l rc-scr-${e[0]}"><span>${esc(who(e) || (g.unit || 'ATC'))}</span>${esc(e[1])}</p>`).join('')}
             ${c.note ? `<p class="rc-scr-n">${esc(c.note)}</p>` : ''}</div>`).join('')}
         </section>`;
-      }).join('');    const cs2 = document.getElementById('rc-cs2');
+      }
+    });
+    el.innerHTML = `<div class="rc-scr-h"><h3 class="rc-h">Radio script</h3>
+      ${multi ? `<p class="rc-legs-overview">${secs.map(sec => esc(sec.title)).join('<span> · </span>')}</p>` : ''}
+      <div class="rc-cs-row"><label for="rc-cs2">Your call sign</label><input id="rc-cs2" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"></div>
+      <p class="rc-sub">Every call on your route in order, ${tot.toFixed(1)} nautical miles (NM)${multi ? ', with a landing and a new departure at each stop-off' : ''}. Words in [brackets] are values you are given on the day (squawk code, pressure setting, runway). Phraseology: CAP 413 and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026). Units and frequencies: UK AIP AD 2.18 / ENR 2.2 (AIRAC 2612). Training aid only.</p></div>` + body;
+    const cs2 = document.getElementById('rc-cs2');
     if (cs2) cs2.addEventListener('change', () => {
       const v = String(cs2.value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 8) || 'G-XXXX';
       try { localStorage.setItem(CS_KEY, v); } catch (_) {}
@@ -1385,11 +1521,13 @@ const RouteChartUI = (() => {
   }
 
   /* ---------- binding ---------- */
-  function snap() { return JSON.parse(JSON.stringify({ wps: S.route.wps, legAlts: S.route.legAlts, alt: S.route.alt })); }
+  function snap() { return JSON.parse(JSON.stringify({ wps: S.route.wps, legAlts: S.route.legAlts, alt: S.route.alt, tas: S.route.tas, wind: S.route.wind, fuelLph: S.route.fuelLph, pendingArr: !!S.pendingArr })); }
   function pushUndo() { S.undo.push(snap()); if (S.undo.length > 50) S.undo.shift(); }
   function undo() {
     const u = S.undo.pop(); if (!u) return;
     S.route.wps = u.wps; S.route.legAlts = u.legAlts; S.route.alt = u.alt;
+    if (u.tas) S.route.tas = u.tas; if (u.wind) S.route.wind = u.wind; if (u.fuelLph) S.route.fuelLph = u.fuelLph;
+    S.pendingArr = !!u.pendingArr;
     hideUndoBar(); changed({ altChanged: true });
   }
   function showUndoBar(msg) {
@@ -1398,7 +1536,13 @@ const RouteChartUI = (() => {
     clearTimeout(S._undoT); S._undoT = setTimeout(hideUndoBar, 6000);
   }
   function hideUndoBar() { const b = document.getElementById('rc-undobar'); if (b) b.hidden = true; }
-  function addWp(p) { pushUndo(); S.route.wps.push(p); changed(); }
+  function isLooseTp(p) { return p && !p.stop && !p.icao && (p.name === 'Turning point' || p.short === 'turning point'); }
+  function addWp(p) {
+    const w = S.route.wps;
+    /* A map tap is a turning point inside the current last leg, not a new arrival or a stop-off. */
+    if (w.length >= 2 && !S.pendingArr && !isLooseTp(w[w.length - 1])) { insertWp(w.length - 1, p); return; }
+    pushUndo(); w.push(p); changed();
+  }
   function insertWp(i, p) {
     pushUndo();
     S.route.wps.splice(i, 0, p);
@@ -1410,7 +1554,42 @@ const RouteChartUI = (() => {
   }
   function moveWp(i, ll) {
     pushUndo();
-    S.route.wps[i] = { lat: Math.round(ll.lat * 1e5) / 1e5, lon: Math.round(ll.lng * 1e5) / 1e5, name: 'Turning point', short: 'turning point', icao: '' };
+    const cur = S.route.wps[i] || {};
+    S.route.wps[i] = Object.assign({}, cur, { lat: Math.round(ll.lat * 1e5) / 1e5, lon: Math.round(ll.lng * 1e5) / 1e5 });
+    changed();
+  }
+  function setDep(p) {
+    pushUndo();
+    const w = S.route.wps;
+    if (!w.length) { w.push(p); S.pendingArr = false; }
+    else if (w.length === 1 && S.pendingArr) { w.unshift(p); S.pendingArr = false; }
+    else { w[0] = p; }
+    changed();
+  }
+  function setArr(p) {
+    pushUndo();
+    const w = S.route.wps;
+    if (!w.length) { w.push(p); S.pendingArr = true; }
+    else if (w.length === 1 && S.pendingArr) { w[0] = p; }
+    else if (w.length === 1) { w.push(p); S.pendingArr = false; }
+    else if (isLooseTp(w[w.length - 1])) { w.push(p); S.pendingArr = false; }
+    else { w[w.length - 1] = p; S.pendingArr = false; }
+    changed();
+  }
+  function addStop(p) {
+    const w = S.route.wps;
+    if (w.length < 2 || S.pendingArr) return;
+    p = Object.assign({}, p, { stop: true });
+    insertWp(w.length - 1, p);
+    const box = document.getElementById('rc-stop-search');
+    const q = document.getElementById('rc-q-stop');
+    if (box) box.hidden = true;
+    if (q) q.value = '';
+  }
+  function replaceStop(i, p) {
+    if (!(i > 0 && i < S.route.wps.length - 1)) return;
+    pushUndo();
+    S.route.wps[i] = Object.assign({}, p, { stop: true });
     changed();
   }
   function removeWp(i, viaHold) {
@@ -1438,21 +1617,9 @@ const RouteChartUI = (() => {
   }
   function bind() {
     document.querySelectorAll('[data-rc-tab]').forEach(b => b.addEventListener('click', () => setTab(b.getAttribute('data-rc-tab'))));
-    const q = document.getElementById('rc-q'), sug = document.getElementById('rc-suggest');
-    const paint = () => {
-      const res = searchAirfields(q.value);
-      if (!res.length) { sug.hidden = true; sug.innerHTML = ''; return; }
-      sug.innerHTML = res.map((r, i) => `<button type="button" class="rc-sug" role="option" data-i="${i}"><b>${esc(r.name)}</b> <span>${esc(r.icao || '')}</span><small>${esc(r.src)}</small></button>`).join('');
-      sug.hidden = false;
-      sug.querySelectorAll('.rc-sug').forEach(btn => btn.addEventListener('click', () => {
-        const r = res[Number(btn.getAttribute('data-i'))];
-        const full = r.src === 'UK AIP' ? afByIcao(r.icao) : null;
-        addWp(full || { lat: r.lat, lon: r.lon, name: r.name, short: shortName(r.name), icao: r.icao || '', src: 'openAIP' });
-        q.value = ''; sug.hidden = true; sug.innerHTML = '';
-        fitRoute();
-      }));
-    };
-    if (q) { q.addEventListener('input', paint); q.addEventListener('focus', paint); }
+    bindSearchInput(document.getElementById('rc-q-dep'), p => { setDep(p); fitRoute(); });
+    bindSearchInput(document.getElementById('rc-q-arr'), p => { setArr(p); fitRoute(); });
+    bindSearchInput(document.getElementById('rc-q-stop'), p => { addStop(p); fitRoute(); });
     const root = document.getElementById('rc');
     if (root) root.addEventListener('click', ev => {
       const del = ev.target.closest('[data-rc-del]');
@@ -1471,16 +1638,34 @@ const RouteChartUI = (() => {
       const sk = ev.target.closest('[data-rc-seek]');
       if (sk) { simPause(); simSeek(Number(sk.getAttribute('data-rc-seek')) + 0.01); }
     });
-    S._docClick = ev => { if (sug && !ev.target.closest('.rc-search')) sug.hidden = true; };
+    S._docClick = ev => { if (!ev.target.closest('.rc-search')) document.querySelectorAll('.rc-suggest').forEach(x => { x.hidden = true; }); };
     document.addEventListener('click', S._docClick);
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     on('rc-undo', undo);
     on('rc-undo2', ev => { ev.stopPropagation(); undo(); });
     on('rc-reverse', () => { pushUndo(); S.route.wps.reverse(); S.route.legAlts.reverse(); changed(); });
-    on('rc-clear', () => { pushUndo(); S.route.wps = []; S.route.legAlts = []; changed(); if (S.undo.length) showUndoBar('Route cleared'); });
-    on('rc-sample', () => {
-      S.route = { wps: [afByIcao('EGTB'), afByIcao('EGKA')].filter(Boolean), alt: 2000, legAlts: [], tas: S.route.tas || DEF_TAS, wind: S.route.wind || cleanWind(null) };
+    on('rc-clear', () => {
+      pushUndo(); S.route.wps = []; S.route.legAlts = []; S.pendingArr = false;
+      const box = document.getElementById('rc-stop-search'); const q = document.getElementById('rc-q-stop');
+      if (box) box.hidden = true; if (q) q.value = '';
+      changed(); if (S.undo.length) showUndoBar('Route cleared');
+    });
+    on('rc-addstop', () => {
+      if (S.route.wps.length < 2 || S.pendingArr) return;
+      const box = document.getElementById('rc-stop-search');
+      if (box) box.hidden = false;
+      const q = document.getElementById('rc-q-stop');
+      if (q) { q.value = ''; q.focus(); }
+    });
+    const sampleRoute = (wps) => {
+      S.route = { wps: wps.filter(Boolean), alt: 2000, legAlts: [], tas: S.route.tas || DEF_TAS, wind: S.route.wind || cleanWind(null), fuelLph: S.route.fuelLph || C().DEF_FUEL_LPH };
+      S.pendingArr = false;
       changed({ altChanged: true }); fitRoute();
+    };
+    on('rc-sample', () => sampleRoute([afByIcao('EGTB'), afByIcao('EGKA')]));
+    on('rc-sample-stop', () => {
+      const mid = afByIcao('EGHP');
+      sampleRoute([afByIcao('EGTB'), mid && Object.assign({}, mid, { stop: true }), afByIcao('EGKA')]);
     });
     const setAlt = (v) => { pushUndo(); S.route.alt = Math.max(500, Math.min(6000, Math.round(v / 100) * 100)); S.route.legAlts = []; changed({ altChanged: true }); renderKey(); };
     document.querySelectorAll('[data-rc-alt]').forEach(b => b.addEventListener('click', () => setAlt(S.route.alt + Number(b.getAttribute('data-rc-alt')))));
@@ -1491,8 +1676,9 @@ const RouteChartUI = (() => {
     }
     /* airspeed and wind */
     const syncWindUi = () => {
-      const t = document.getElementById('rc-tas'), d = document.getElementById('rc-wdir'), k = document.getElementById('rc-wkt');
+      const t = document.getElementById('rc-tas'), d = document.getElementById('rc-wdir'), k = document.getElementById('rc-wkt'), f = document.getElementById('rc-fuel');
       if (t) t.value = S.route.tas; if (d) d.value = S.route.wind.dir; if (k) k.value = S.route.wind.kt;
+      if (f) f.value = S.route.fuelLph || C().DEF_FUEL_LPH;
       document.querySelectorAll('[data-rc-wref]').forEach(b => { const on_ = b.getAttribute('data-rc-wref') === S.route.wind.ref; b.classList.toggle('on', on_); b.setAttribute('aria-checked', on_ ? 'true' : 'false'); });
     };
     S._syncWindUi = syncWindUi;
@@ -1500,10 +1686,12 @@ const RouteChartUI = (() => {
     const windChange = () => {
       const t = Number(document.getElementById('rc-tas').value);
       S.route.tas = t >= 30 && t <= 200 ? Math.round(t) : (S.route.tas || DEF_TAS);
+      const fu = Number((document.getElementById('rc-fuel') || {}).value);
+      S.route.fuelLph = fu > 0 && fu <= 80 ? fu : (S.route.fuelLph || C().DEF_FUEL_LPH);
       S.route.wind = cleanWind({ dir: document.getElementById('rc-wdir').value, kt: document.getElementById('rc-wkt').value, ref: S.route.wind.ref });
       syncWindUi(); changed();
     };
-    ['rc-tas', 'rc-wdir', 'rc-wkt'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', windChange); });
+    ['rc-tas', 'rc-wdir', 'rc-wkt', 'rc-fuel'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', windChange); });
     document.querySelectorAll('[data-rc-wref]').forEach(b => b.addEventListener('click', () => { S.route.wind.ref = b.getAttribute('data-rc-wref'); syncWindUi(); changed(); }));
     on('rc-expand', ev => { ev.preventDefault(); ev.stopPropagation(); setExpanded(!S.expanded); });
     on('rc-mode', ev => { ev.stopPropagation(); setAddMode(!S.addMode); });
@@ -1542,7 +1730,7 @@ const RouteChartUI = (() => {
   async function mount() {
     const root = document.getElementById('rc');
     if (!root) return;
-    S = { tab: 'caa', route: readRoute(), undo: [], dragging: false, addMode: true, expanded: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
+    S = { tab: 'caa', route: readRoute(), undo: [], dragging: false, addMode: true, expanded: false, pendingArr: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
       sim: { s: 0, total: 0, speed: 60, playing: false, lastCall: -2, speak: true, hold: 0 } };
     const mine = S;
     bind();
