@@ -827,7 +827,7 @@ const RouteChartUI = (() => {
       });
     }
     /* 5. airspace labels: class, vertical limits and frequency; fewer when zoomed out, never overlapping */
-    const T = chart ? { CTA: 6.5, D: 8, Z: 7.5, MATZ: 8.5, ATZ: 10 } : { CTA: 7, D: 8.5, Z: 8, MATZ: 9, ATZ: 9.5 };
+    const T = chart ? { CTA: 7, D: 8, Z: 7.5, MATZ: 8.5, ATZ: 10 } : { CTA: 7, D: 8.5, Z: 8, MATZ: 9, ATZ: 9.5 };
     const minZ = a => /CTR|CTA|TMA/.test(a.k) ? T.CTA : /^[DRP]$/.test(a.k) ? T.D : /TMZ|RMZ/.test(a.k) ? T.Z : a.k === 'MATZ' ? T.MATZ : a.k === 'ATZ' ? T.ATZ : 99;
     const onRoute = new Set((S.analysis ? S.analysis.airspace : []).filter(x => x.vertical === 'inside' || (x.vertical === 'below' && x.margin <= 1000)).map(x => x.a));
     const cat = a => a.k === 'CTR' ? 1 : (/CTA|TMA/.test(a.k) && a.c === 'A') ? 2 : (/CTA|TMA/.test(a.k) && /[BCD]/.test(a.c)) ? 3 : /^[DRP]$/.test(a.k) ? 4 : /TMZ|RMZ/.test(a.k) ? 5 : a.k === 'MATZ' ? 6 : a.k === 'ATZ' ? 7 : 8;

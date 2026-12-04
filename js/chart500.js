@@ -79,9 +79,9 @@ const Chart500 = (() => {
       town: { fill: '#f2d22a', line: '#3b3317', lw: 1.0 },
       river: { line: '#3a9ed8', lw: [0.9, 1.2], minLen: 1.6 },
       aroad2: { line: '#d8343c', lw: 1.0 },
-      aroad: { line: '#d42f38', lw: [1.1, 1.7] },
+      aroad: { line: '#d42f38', lw: [1.1, 1.7], minZ: 7 },
       mway: { line: '#cf2a35', lw: [2.4, 4.6], inner: '#fbeef0', ilw: 2.0 },
-      rail: { line: '#1f1f1f', lw: [1.0, 1.4], ticks: true },
+      rail: { line: '#1f1f1f', lw: [1.0, 1.4], ticks: true, minZ: 7 },
       village: { fill: '#f2d22a', line: '#3a3a3a' }, nameCol: '#2b2b2b', graticule: true
     },
     sky: {
@@ -249,9 +249,15 @@ const Chart500 = (() => {
           const get = k => parts.flatMap(p => p[k] || []);
           ctx.lineJoin = 'round'; ctx.lineCap = 'round';
           const hi = z >= 9 ? 1 : 0;
-          if (style.wood && z >= (style === ST.chart ? 8 : 9)) drawPolys(ctx, get('wood'), ox, oy, s, bb, style.wood.fill, null, 0);
+          if (style.wood && z >= (style === ST.chart ? 8 : 9)) {
+            /* until zoomed in only the larger woods (width + height over 4.5 km; 3.5 km at tile zoom 10; 1.5 km from zoom 11), as on the paper chart */
+            const wmin = (z >= 11 ? 1.5 : z >= 10 ? 3.5 : 4.5) / 111 * 256 / 360;
+            drawPolys(ctx, wmin ? get('wood').filter(f => (f.b[2] - f.b[0]) + (f.b[3] - f.b[1]) > wmin) : get('wood'), ox, oy, s, bb, style.wood.fill, null, 0);
+          }
           drawPolys(ctx, get('water'), ox, oy, s, bb, style.water.fill, style.water.line, style.water.lw);
-          drawPolys(ctx, get('town'), ox, oy, s, bb, style.town.fill, style.town.line, style.town.lw);
+          /* towns: outlined from zoom 8; on the overview only the larger towns, unoutlined */
+          const towns = z <= 7 ? get('town').filter(f => (f.b[2] - f.b[0]) + (f.b[3] - f.b[1]) > (z <= 6 ? 6 : 3) / 111 * 256 / 360) : get('town');
+          drawPolys(ctx, towns, ox, oy, s, bb, style.town.fill, z <= 7 ? null : style.town.line, style.town.lw);
           /* small streams are left out until zoomed in, as on the paper chart */
           const rivers = style.river.minLen && z < 11 ? get('river').filter(f => (f.b[2] - f.b[0]) + (f.b[3] - f.b[1]) > style.river.minLen / 111 * 256 / 360 * (z >= 10 ? 1 : 1.6)) : get('river');
           drawLines(ctx, rivers, ox, oy, s, bb, style.river.lw[hi], style.river.line);
@@ -261,7 +267,7 @@ const Chart500 = (() => {
           ['aroad', 'mway'].forEach(k => {
             const r = style[k];
             if (z < (r.minZ || 0)) return;
-            drawLines(ctx, get(k), ox, oy, s, bb, r.lw[hi], r.line);
+            drawLines(ctx, get(k), ox, oy, s, bb, z <= 6 ? 0.8 : r.lw[hi], r.line); /* overview: motorways only, thin */
             if (r.inner && z >= 9) drawLines(ctx, get(k), ox, oy, s, bb, r.ilw, r.inner);
           });
           if (style.graticule) graticule(ctx, c, ox, oy, s, size, style.graticule);
@@ -346,14 +352,23 @@ const Chart500 = (() => {
           if (w.length < 6) return;
           const st = aspStyle(a, opts.style);
           if ((a.k === 'SPORT' || a.k === 'W' || a.k === 'LFZ' || a.k === 'OTHER') && z < 9) return;
-          if ((a.k === 'ATZ' || a.k === 'MATZ') && z < 7) return; /* whole-UK overview: small zone circles are shown from zoom 7 (the airfield symbols remain) */
+          /* whole-UK overview (tile zoom 5-6): only the major controlled-airspace outlines (control zones, terminal areas and
+             control areas with a base below 5,500 ft) and only the big danger/restricted/prohibited areas, drawn as thin
+             outlines with no edge bands, fills or hatching. Zone circles, TMZ/RMZ and the rest come in from zoom 7. */
+          const ov = z <= 6;
+          if (ov) {
+            const loFt = !a.lo ? 0 : a.lo[1] === 'FL' ? a.lo[0] * 100 : a.lo[1] === 'SFC' ? 0 : Number(a.lo[0]);
+            const size = (b[2] - b[0] + b[3] - b[1]) * 360 / 256 * 111; /* width + height, km (roughly) */
+            const major = a.k === 'CTR' || ((a.k === 'TMA' || a.k === 'CTA') && loFt < 5500) || ((a.k === 'D' || a.k === 'R' || a.k === 'P') && size > 40);
+            if (!major) return;
+          }
           const path = new Path2D();
           path.moveTo(w[0] * s - ox, w[1] * s - oy);
           for (let i = 2; i < w.length; i += 2) path.lineTo(w[i] * s - ox, w[i + 1] * s - oy);
           path.closePath();
           ctx.lineJoin = 'round';
-          if (st.fill) { ctx.fillStyle = st.fill; ctx.fill(path); }
-          if (st.band || (st.hatch && z >= 8)) {
+          if (st.fill && !ov) { ctx.fillStyle = st.fill; ctx.fill(path); }
+          if (!ov && (st.band || (st.hatch && z >= 8))) {
             ctx.save(); ctx.clip(path);
             ctx.lineWidth = 2 * st.bw * k; ctx.setLineDash([]);
             ctx.strokeStyle = st.hatch ? hatchPattern(ctx, st.hatch) : st.band;
@@ -361,7 +376,7 @@ const Chart500 = (() => {
           }
           ctx.lineCap = st.dash && st.dash[0] < 1 ? 'round' : 'butt';
           ctx.setLineDash(st.dash ? st.dash.map(v => v < 1 ? v : v * Math.max(0.7, k)) : []);
-          ctx.lineWidth = st.lw * (st.dash && st.dash[0] < 1 ? Math.max(0.75, k) : 1);
+          ctx.lineWidth = ov ? Math.max(1.1, st.lw * 0.7) : st.lw * (st.dash && st.dash[0] < 1 ? Math.max(0.75, k) : 1);
           ctx.strokeStyle = st.line; ctx.stroke(path); ctx.setLineDash([]);
         });
         return tile;
