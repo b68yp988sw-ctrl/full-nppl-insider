@@ -3755,6 +3755,7 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-sug span { color: #93c5fd; font-weight: 700; }
 .rc-sug small { margin-left: auto; color: var(--muted); font-size: 11px; }
 .rc-wps { list-style: none; display: grid; gap: 6px; margin: 6px 0; }
+.rc-wps:empty { display: none; margin: 0; }
 .rc-wp-row { display: flex; align-items: center; gap: 8px; background: #0b1020; border: 1px solid #1e293b; border-radius: 10px; padding: 5px 6px 5px 8px; }
 .rc-wp-n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #334155; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
 .rc-wp-n.end { background: #c026d3; }

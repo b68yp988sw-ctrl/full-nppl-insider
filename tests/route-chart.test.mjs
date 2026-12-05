@@ -750,6 +750,19 @@ test('v12b UI: Clear and Undo sit in the Tap-adds-point row; hold time 300–400
 });
 
 
+test('v58: the route panel has no help paragraph and no "No points yet" empty-state text', () => {
+  const fs = require('node:fs');
+  const ui = fs.readFileSync(new URL('../js/route-chart-ui.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../css/styles.css', import.meta.url), 'utf8');
+  assert.ok(!/Search for a departure and an arrival/.test(ui), 'help paragraph removed');
+  assert.ok(!/No points yet/.test(ui), 'empty-state line removed');
+  assert.ok(!/<p class="rc-hint">/.test(ui), 'no rc-hint element');
+  assert.ok(!/class="rc-empty"/.test(ui), 'no rc-empty placeholder');
+  const emptyAssign = ui.match(/if \(ol\) ol\.innerHTML =[\s\S]*?;/);
+  assert.ok(emptyAssign && /: ''\s*;/.test(emptyAssign[0]), 'empty list is blank');
+  assert.ok(/\.rc-wps:empty \{[^}]*display:\s*none/.test(css), 'empty list leaves no gap');
+});
+
 console.log(`\n${pass} passed`);
 
 

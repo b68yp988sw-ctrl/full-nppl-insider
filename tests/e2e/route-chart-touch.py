@@ -44,6 +44,7 @@ with sync_playwright() as p:
     def centre(el):
         r = el.bounding_box(); return r['x'] + r['width'] / 2, r['y'] + r['height'] / 2
     S = lambda js: pg.evaluate("()=>{const S=RouteChartUI._t.S;return " + js + "}")
+    check('route panel has no help paragraph or "No points yet"', 'Search for a departure' not in pg.inner_text('#rc') and 'No points yet' not in pg.inner_text('#rc') and pg.locator('.rc-hint').count()==0)
     # ---- full screen ----
     pg.click('#rc-expand'); pg.wait_for_timeout(700)
     box = pg.evaluate("()=>{const r=document.getElementById('rc-stage').getBoundingClientRect();return [r.left,r.top,r.width,r.height]}")
@@ -212,6 +213,7 @@ with sync_playwright() as p:
     pg.click('#rc-fsclear'); pg.wait_for_timeout(150)
     pg.click('#rc-fsclear'); pg.wait_for_timeout(500)
     check('second tap clears the shared route on the map', S("S.route.wps.length") == 0)
+    check('cleared list is blank: no "No points yet" and no help paragraph', pg.inner_text('#rc-wps').strip()=='' and 'No points yet' not in pg.inner_text('#rc') and 'Search for a departure' not in pg.inner_text('#rc') and pg.locator('.rc-hint').count()==0)
     check('Clear route hides once the route is empty', not pg.locator('#rc-fsclear').is_visible())
     check('clearing from the map does not show an undo pop-up', not pg.locator('#rc-undobar').is_visible() and pg.locator('#rc-undobar').count() == 0)
     pg.evaluate("()=>RouteChartUI._t.undo()"); pg.wait_for_timeout(500)

@@ -255,7 +255,6 @@ const RouteChartUI = (() => {
             <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
           </div>
         </div>
-        <p class="rc-hint">Search for a departure and an arrival. Add a stop-off if you are landing on the way and flying another leg. Each stop-off is a landing and a new departure. On the map, tap to add a point (not a landing). Press and hold the route line, then drag, to bend the route through a new point. Press and hold a point, then drag, to move it. Tap a point to remove it. Use Undo to step back. On the Simple view, slide a finger up or down on a leg in the profile strip to set that leg's altitude.</p>
         <ol class="rc-wps" id="rc-wps"></ol>
         <div class="rc-btnrow">
           <button type="button" class="rc-btn" id="rc-undo">Undo</button>
@@ -1305,7 +1304,7 @@ const RouteChartUI = (() => {
     if (ol) ol.innerHTML = w.length ? w.map((p, i) => `<li class="rc-wp-row"><span class="rc-wp-n${i === 0 || i === w.length - 1 ? ' end' : ''}${p.stop ? ' stop' : ''}">${tag(i)}</span>
         <span class="rc-wp-name">${esc(ptLabel(p, i, w))}${p.stop ? ' <small class="rc-stop-lab">stop-off</small>' : ''}${p.icao ? ' <small>' + esc(p.icao) + '</small>' : ''}${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : (p.src === 'Visual reporting point' ? '<small class="rc-chk">Visual reporting point (VRP). Check with airfield.</small>' : '')}</span>
         <button type="button" class="rc-x" data-rc-del="${i}" aria-label="Remove ${esc(ptLabel(p, i, w))}">×</button></li>`).join('')
-      : '<li class="rc-empty">No points yet. Search for a departure and an arrival, or tap the map.</li>';
+      : '';
     const depTxt = (S.pendingArr || !w.length) ? '' : ((w[0].name || '') + (w[0].icao ? ' (' + w[0].icao + ')' : ''));
     const arrTxt = (!w.length) ? '' : (S.pendingArr || w.length >= 2) ? ((w[w.length - 1].name || '') + (w[w.length - 1].icao ? ' (' + w[w.length - 1].icao + ')' : '')) : '';
     fillIfIdle('rc-q-dep', depTxt);
