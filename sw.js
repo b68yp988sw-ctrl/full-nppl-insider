@@ -7,7 +7,10 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v63-20261205-departure-calls';
+const CACHE_VERSION = CACHE_PREFIX + 'v64-20261205-voices';
+/* v64: recorded radio voice clips. Their file names are content hashes in a versioned folder, so they never change:
+   cache-first in their own cache that survives app updates (only a new voice set, a new folder, replaces it). */
+const VOICE_CACHE = 'nppl-voice-v1';
 const SHELL = [
   './',
   './index.html',
@@ -82,6 +85,9 @@ const SHELL = [
   './js/nav-calc.js',
   './js/route-chart-core.js',
   './js/route-chart-ui.js',
+  './js/radio-voice-text.js',
+  './js/radio-voice.js',
+  './audio/radio/manifest.json',
   './js/chart500.js',
   './js/airfield-layout.js',
   './js/aerodromes.js',
@@ -170,7 +176,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_VERSION && OLD_LIVE_PREFIXES.some((p) => k.startsWith(p))).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => (k !== CACHE_VERSION && OLD_LIVE_PREFIXES.some((p) => k.startsWith(p))) || (k.startsWith('nppl-voice-') && k !== VOICE_CACHE)).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -250,6 +256,17 @@ self.addEventListener('fetch', (event) => {
             c.match(req).then((r) => r || (req.mode === 'navigate' ? c.match('./index.html') : undefined))
           ).then((r) => r || Response.error())
         )
+    );
+    return;
+  }
+
+  // Radio voice clips: cache first, no revalidation (immutable, content-hashed names); fetched only when needed
+  if (rel(url).startsWith('/audio/radio/') && /\.m4a$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(VOICE_CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res && res.ok && res.status === 200) c.put(req, res.clone());
+        return res;
+      })))
     );
     return;
   }

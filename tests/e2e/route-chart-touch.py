@@ -14,7 +14,7 @@ def check(name, cond, info=''):
     if cond: passed += 1; print('ok  ', name)
     else: failed += 1; print('FAIL', name, info)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--autoplay-policy=no-user-gesture-required'])
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True, service_workers='block', timezone_id='Europe/London')
     ctx.add_init_script("localStorage.setItem('nppl_ios_install_hint_dismissed','1');localStorage.setItem('nppl_uk_chart_route_v1'," + json.dumps(json.dumps(ROUTE)) + ")")
     pg = ctx.new_page()
@@ -324,6 +324,8 @@ with sync_playwright() as p:
     pg.evaluate("()=>window.scrollTo(0,0)")
     pg.click('[data-rc-tab="sim"]'); pg.wait_for_timeout(1500)
     pg.locator('#rc-stage').scroll_into_view_if_needed(); pg.wait_for_timeout(400)
+    # keep the whole map below the fixed app header, whatever the page length
+    pg.evaluate("""()=>{const e=document.querySelector('#rc-stage'); let p=e.parentElement; while(p && !(p.scrollHeight>p.clientHeight+5 && /(auto|scroll)/.test(getComputedStyle(p).overflowY))) p=p.parentElement; const sc=p||document.scrollingElement; sc.scrollTop += e.getBoundingClientRect().top-200;}"""); pg.wait_for_timeout(400)
     pg.evaluate("()=>{window.__cancels=0;if(window.speechSynthesis){const o=speechSynthesis.cancel.bind(speechSynthesis);speechSynthesis.cancel=()=>{window.__cancels++;return o()}}}")
     check('the plane is on the map with a touch area of at least 56 px', pg.evaluate("()=>{const e=document.querySelector('.rc-plane');if(!e)return false;const r=e.getBoundingClientRect();return r.width>=56&&r.height>=56}"))
     check('Play, Previous call and Skip to next call buttons are there, 44 px tall or more', pg.evaluate("()=>['rc-play','rc-prevcall','rc-nextcall'].every(id=>{const e=document.getElementById(id);return e&&e.getBoundingClientRect().height>=44})") and 'Skip to next call' in pg.inner_text('#rc-nextcall'))
@@ -402,6 +404,30 @@ with sync_playwright() as p:
         S("(RouteChartUI._t.simJump(%f),0)" % (m[0] + 0.01)); pg.wait_for_timeout(200)
         bt = pg.inner_text('#rc-simbnd') if pg.locator('#rc-simbnd').count() else ''
         check('v62: the sim shows the distance to the MATZ boundary and the rule', 'MATZ boundary' in bt and 'NM ahead' in bt and '15.0 NM before it' in bt and 'ENR 2.2' in bt, bt)
+    # v64: recorded voices: male pilot, female controller, stitched from clips that load and decode; Web Speech only as a fallback
+    S("(()=>{const T=RouteChartUI._t;const w=['EGTB','EGHP','EGKA'].map((q,i)=>Object.assign({},T.searchAirfields(q)[0],{stop:i===1}));T.S.route.wps=w;T.S.route.legAlts=[];T.clearRoute();T.undo();return 0})()")
+    pg.wait_for_timeout(600)
+    vr = pg.evaluate("""async()=>{const RV=window.RadioVoice, S=RouteChartUI._t.S; await RV.load(); const m=RV.manifest;
+      const lines=S.calls.filter(c=>!c.warn).flatMap(c=>(c.x||[]).map(e=>[e[0]==='atc'?'c':'p',e[1]]));
+      const miss=lines.filter(([r,t])=>!RV.plan(t,r,'G-XXXX')).length;
+      const pl=RV.plan(lines[0][1],'p','G-XXXX'); const url='audio/radio/'+m.dir+'/p/'+RV.fnv(pl[0].k)+'.m4a';
+      const res=await fetch(url); const ab=await res.arrayBuffer(); const ctx=new (window.AudioContext||window.webkitAudioContext)();
+      let dur=0; try{ const b=await ctx.decodeAudioData(ab); dur=b.duration; }catch(e){ dur=-1; }
+      return {pv:m.voices.p.id, cv:m.voices.c.id, lines:lines.length, miss, status:res.status, dur};}""")
+    check('v64: voices are a British male pilot (bm_george) and a British female controller (bf_emma)', vr['pv'] == 'bm_george' and vr['cv'] == 'bf_emma', vr)
+    check('v64: every exchange on the route is made from recorded clips', vr['lines'] > 20 and vr['miss'] == 0, vr)
+    check('v64: a clip loads (HTTP 200) and decodes as audio', vr['status'] == 200 and vr['dur'] > 0.2, vr)
+    sp = pg.evaluate("""()=>new Promise(res=>{const RV=window.RadioVoice; RV.unlock(); const seen=[]; const t0=Date.now();
+      RV.speak([{text:'G-XXXX, ready for departure.',role:'p'},{text:'G-XXXX, roger. No reported traffic.',role:'c'}],{cs:'G-XXXX',onLine:i=>seen.push(i),onEnd:()=>res({seen,ms:Date.now()-t0})});
+      setTimeout(()=>res({seen,ms:-1}),20000);})""")
+    check('v64: an exchange plays line by line, pilot then controller, and ends', sp['seen'] == [0, 1] and sp['ms'] > 1500, sp)
+    S("(RouteChartUI._t.simJump(0),0)"); pg.wait_for_timeout(300)
+    pg.evaluate("()=>{document.querySelector('[data-rc-tab=\"script\"]').click()}"); pg.wait_for_timeout(800)
+    lab = pg.evaluate("()=>[document.querySelectorAll('[data-rc-say]').length, [...document.querySelectorAll('.rc-scr-l span')].slice(0,4).map(e=>e.textContent)]")
+    check('v64: the script labels Pilot and the controller, with a Listen button per exchange', lab[0] > 10 and lab[1][0] == 'Pilot (you)' and any('Radio operator' in x or 'Controller' in x for x in lab[1]), lab)
+    pg.evaluate("()=>{document.querySelector('[data-rc-tab=\"sim\"]').click()}"); pg.wait_for_timeout(500)
+    vs = pg.evaluate("()=>{const d=document.getElementById('rc-voiceset'); d.open=true; return [!!document.getElementById('rc-radiofx'), !!document.getElementById('rc-vp'), !!document.getElementById('rc-vc'), document.getElementById('rc-voiceset-b').textContent.includes('Read & Speak')]}")
+    check('v64: Voices settings: radio effect, device voice choice for each party, iPhone Enhanced voice note', all(vs), vs)
     pg.click('[data-rc-tab="caa"]'); pg.wait_for_timeout(500)
     check('no page errors', not errs, errs)
     b.close()

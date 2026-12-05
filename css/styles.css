@@ -4156,3 +4156,18 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .rc-simbnd b { color:#7dd3fc; }
 .rc-simrule { display:block; margin-top:3px; color:#bae6fd; font-size:12.5px; }
 .rc-scr-when { margin:6px 0 2px; padding:6px 9px; border-left:3px solid #38bdf8; background:rgba(56,189,248,.10); border-radius:6px; font-size:13px; line-height:1.35; }
+/* v64: who is speaking in the radio sim: pilot (male voice) green, controller (female voice) amber */
+.rc-who-p { color: #86efac; }
+.rc-who-c { color: #fcd34d; }
+.rc-toast-t b.rc-who-p { color: #86efac; } .rc-toast-t b.rc-who-c { color: #fcd34d; }
+.rc-scr-l.rc-scr-atc span, .rc-b.rc-b-atc span { color: #fcd34d; }
+.rc-scr-l.rc-scr-atc { border-left: 3px solid #f59e0b; }
+.rc-scr-l.rc-scr-me, .rc-scr-l.rc-scr-rb { border-left: 3px solid #22c55e; }
+.rc-say { margin: 6px 0 2px; }
+.rc-voiceset { margin: 8px 0 2px; border: 1px solid #334155; border-radius: 10px; background: #0f172a; }
+.rc-voiceset > summary { cursor: pointer; padding: 8px 11px; font: 700 14px/1.2 var(--font); color: #e2e8f0; }
+.rc-voiceset-b { padding: 0 11px 10px; }
+.rc-voiceset-p, .rc-voiceset-n { margin: 6px 0; font: 500 13px/1.4 var(--font); color: #cbd5e1; }
+.rc-voiceset-n { color: #94a3b8; font-size: 12.5px; }
+.rc-voiceset-r { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; font: 600 13px/1.3 var(--font); color: #e2e8f0; }
+.rc-voiceset-r select { max-width: 100%; flex: 1 1 160px; padding: 6px; border-radius: 8px; background: #111827; color: #f1f5f9; border: 1px solid #475569; font-size: 14px; }
