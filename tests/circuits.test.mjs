@@ -76,4 +76,23 @@ test('the chart labels the shape as illustrative, and the Key and Help & terms s
   assert.match(h, /UK AIP AD 2\.20 and AD 2\.22/); assert.match(h, /illustrative rectangle/); assert.match(h, /never guessed/);
   assert.match(rd('sw.js'), /'\.\/js\/circuits\.js'/); assert.match(rd('index.html'), /js\/circuits\.js/);
 });
+test('v70 join tail (Biggin Hill 03 left-hand): overhead crosses the runway middle and descends on the dead side; downwind and straight-in end on the runway', () => {
+  const a = apt('EGKB'), d = CI.directions(a).find(x => x.des === '03'); assert.equal(d.hand, 'L');
+  const P0 = CI.dest(d.geo.T, 300, 6000);
+  const o = CI.joinTail(d, 'overhead', P0), g = d.geo;
+  const mid = [(g.T[0] + g.F[0]) / 2, (g.T[1] + g.F[1]) / 2];
+  assert.ok(CI.distM(o.pts[1], mid) < 1);
+  /* dead side = opposite the circuit: the downwind leg is on one side of the runway line, the dead-side points on the other */
+  assert.notEqual(leftOf(g.T, g.F, g.T, o.pts[2]), leftOf(g.T, g.F, g.T, g.B));
+  assert.ok(o.marks.overhead < o.marks.downwind && o.marks.downwind < o.marks.final && o.marks.final < o.marks.landed);
+  const w = CI.joinTail(d, 'downwind', P0), st = CI.joinTail(d, 'straight', P0);
+  assert.equal(w.marks.overhead, undefined); assert.ok(w.marks.downwind < w.marks.final);
+  assert.equal(st.marks.downwind, undefined);
+  for (const t of [o, w, st]) { assert.ok(CI.distM(t.pts[t.pts.length - 2], g.T) < 1); assert.ok(t.len > 1000 && t.len < 30000); assert.equal(t.phase.length, t.pts.length - 1); }
+  assert.equal(CI.tailAt(st, 0).phase, 'to a 2 NM final');
+  assert.equal(CI.joinTail(d, 'teardrop', P0), null);
+});
+test('v70 join chooser: variable-only aerodromes (Wycombe) offer no fixed direction to join', () => {
+  assert.equal(CI.directions(apt('EGTB')).length, 0);
+});
 console.log(`\n${pass} passed`);

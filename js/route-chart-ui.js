@@ -254,6 +254,7 @@ const RouteChartUI = (() => {
               </div>
               <button type="button" class="rc-chip rc-speak on" id="rc-speak" aria-pressed="true" title="The simulated radio calls are spoken aloud: a male voice for you, the pilot, and a female voice for the controller. Tap to mute.">🔊 Sound on</button>
             </div>
+            <div class="rc-joinrow" id="rc-joinrow" hidden></div>
             <details class="rc-voiceset" id="rc-voiceset"><summary>🎙 Voices</summary><div class="rc-voiceset-b" id="rc-voiceset-b"></div></details>
           </div>
           <p class="rc-simstat" id="rc-simstat"></p>
@@ -401,7 +402,7 @@ const RouteChartUI = (() => {
     renderKey();
     renderMapExtras();
     if (id === 'sim') simPrepare();
-    else if (S.plane) { S.plane.remove(); S.plane = null; }
+    else { if (S.plane) { S.plane.remove(); S.plane = null; } drawJoinTail(); }
     setTimeout(() => { try { S.map.invalidateSize(); if (S.route.wps.length >= 2) fitRoute(); } catch (_) {} }, 50);
   }
   function applyBase() {
@@ -1099,8 +1100,112 @@ const RouteChartUI = (() => {
       places: (S.data.vrp || []).map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
       depUnit: C().airfieldUnit(route.wps[0], detail(), S.data.asp, S.data.ad),
       arrUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad, 'join'),
-      arrCircuitUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad)
+      arrCircuitUnit: C().airfieldUnit(route.wps[route.wps.length - 1], detail(), S.data.asp, S.data.ad),
+      arrJoin: ok ? joinOpt() : null
     }) : [];
+    buildJoinTail();
+  }
+  /* ---------- v70: circuit join chooser (radio sim) ----------
+     Offered only where the UK AIP publishes the circuit direction for the arrival runway (data/uk-circuits.js).
+     The plane flies an illustrative join and circuit (js/circuits.js joinTail) and the join / overhead / downwind / final calls move onto it. */
+  const JOIN_KEY = 'nppl-rc-circjoin';
+  const JOIN_LABEL = { overhead: 'Overhead join', downwind: 'Downwind join', straight: 'Straight-in approach' };
+  function arrAirfield() {
+    if (!S || !S.data || !S.route || S.route.wps.length < 2) return null;
+    const w = S.route.wps[S.route.wps.length - 1];
+    let best = null, bd = 1.5;
+    (S.data.apt || []).forEach(a => { const d = Math.hypot((a[2] - w.lat) * 111.32, (a[3] - w.lon) * 111.32 * Math.cos(w.lat * Math.PI / 180)); if (d < bd) { bd = d; best = a; } });
+    return best;
+  }
+  function arrJoinDirs() {
+    const a = arrAirfield(), CI = window.Circuits, AL = window.AirfieldLayout;
+    if (!a || !CI || !AL) return { a, dirs: [] };
+    const key = AL.key(a), aip = window.UK_RUNWAYS && window.UK_RUNWAYS.ad && window.UK_RUNWAYS.ad[key];
+    if (!aip || aip.s !== 'aip') return { a, key, dirs: [] };   /* AIP runways only: the core needs the AIP designator */
+    return { a, key, dirs: CI.directions(a) };
+  }
+  function joinLoad() { try { return JSON.parse(localStorage.getItem(JOIN_KEY) || 'null'); } catch (_) { return null; } }
+  function joinSave(j) { try { if (j) localStorage.setItem(JOIN_KEY, JSON.stringify(j)); else localStorage.removeItem(JOIN_KEY); } catch (_) {} }
+  /* the chosen join for this arrival, if it is still a published direction there */
+  function joinChoice() {
+    const j = S.join !== undefined ? S.join : (S.join = joinLoad());
+    if (!j || !j.type) return null;
+    const ad = arrJoinDirs();
+    if (!ad.key || j.key !== ad.key) return null;
+    const d = ad.dirs.find(x => x.des === j.des);
+    return d ? { dir: d, type: j.type, key: ad.key, a: ad.a } : null;
+  }
+  function joinOpt() { const jc = joinChoice(); return jc ? { des: jc.dir.des, type: jc.type, h: jc.dir.height || null } : null; }
+  function buildJoinTail() {
+    S.tail = null;
+    const jc = S.analysis && joinChoice(), CI = window.Circuits;
+    if (!jc || !CI) return;
+    const total = S.analysis.total, s0 = total > 3 ? total - 2 : total * 0.35;
+    const p0 = C().pointAt(S.route, s0);
+    const t = CI.joinTail(jc.dir, jc.type, [p0.lat, p0.lon]);
+    if (!t) return;
+    t.s0 = s0; t.nm = t.len / 1852; t.height = jc.dir.height || 'Check with airfield'; t.varn = (p0.track - p0.trackM) || 0;
+    S.tail = t;
+    /* move the arrival calls onto the flown join and circuit, in order */
+    const at = m => s0 + m / 1852;
+    const pos = { overhead: t.marks.overhead, circuit: t.marks.downwind, final: t.marks.final, landed: t.marks.landed };
+    let sStart = 0; /* only the last sector's calls (after the last stop-off) */
+    (S.analysis.legs || []).forEach(l => { if (l.i > 0 && S.route.wps[l.i] && S.route.wps[l.i].stop) sStart = Math.max(sStart, l.start); });
+    const last = S.calls.filter(c => c.s > sStart + 1e-6);
+    let lastJoin = null;
+    last.forEach(c => {
+      if (c.kind === 'join') lastJoin = c;
+      if (pos[c.kind] != null) c.s = at(pos[c.kind]);
+    });
+    if (lastJoin && lastJoin.s > s0 - 0.05) lastJoin.s = Math.max(0, s0 - 0.05);
+    S.calls.sort((p, q) => p.s - q.s);
+    S.calls.forEach((c, i) => { c.i = i; c.etaMin = c.s > s0 ? C().minutesAt(S.analysis.legs, s0, GS_KT) + (c.s - s0) / GS_KT * 60 : c.etaMin; });
+  }
+  /* where the sim plane is: on the route, or on the join and circuit after the route */
+  function simPoint(s) {
+    const t = S.tail;
+    if (!t || s <= t.s0) return C().pointAt(S.route, Math.min(s, S.analysis ? S.analysis.total : s));
+    const m = (s - t.s0) * 1852, q = window.Circuits.tailAt(t, m);
+    const tr = (q.track + 360) % 360;
+    return { lat: q.ll[0], lon: q.ll[1], alt: null, phase: q.phase, height: t.height, track: tr, trackM: (tr - t.varn + 360) % 360, headingM: null, gs: GS_KT };
+  }
+  function drawJoinTail() {
+    if (!S || !S.map) return;
+    if (S.tailLine) { S.tailLine.remove(); S.tailLine = null; }
+    if (S.tab !== 'sim' || !S.tail) return;
+    if (!S.circR && S.map.getPane('rc-circ')) S.circR = L.svg({ pane: 'rc-circ', padding: 0.4 });
+    const o = { renderer: S.circR, pane: 'rc-circ', interactive: false, lineJoin: 'round', lineCap: 'round' };
+    S.tailLine = L.layerGroup([
+      L.polyline(S.tail.pts, Object.assign({}, o, { color: '#ffffff', weight: 7, opacity: 0.9 })),
+      L.polyline(S.tail.pts, Object.assign({}, o, { color: '#a21caf', weight: 3.5, opacity: 1, dashArray: '10 7', className: 'rc-jointail' }))
+    ]).addTo(S.map);
+  }
+  function renderJoinRow() {
+    const el = document.getElementById('rc-joinrow'); if (!el || !S) return;
+    const ad = arrJoinDirs();
+    if (!ad.a || !S.analysis) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    const name = ad.a[1];
+    if (!ad.dirs.length) {
+      const pl = window.Circuits ? window.Circuits.plan(ad.a) : null, vari = pl && pl.loops.some(l => l.variable);
+      el.innerHTML = `<span class="rc-joinh">Circuit join at ${esc(name)}:</span> <span class="rc-joinnone">${vari ? 'Circuit direction variable: as notified by the airfield, so no join is offered here; the radio calls use the direction the airfield gives you' : 'Circuit: Check with airfield (no published circuit direction held)'}</span>`;
+      return;
+    }
+    const jc = joinChoice(), cur = jc ? jc.dir.des : ad.dirs[0].des, type = jc ? jc.type : '';
+    const d = ad.dirs.find(x => x.des === cur) || ad.dirs[0];
+    const opts = ad.dirs.map(x => `<option value="${esc(x.des)}"${x.des === cur ? ' selected' : ''}>Runway ${esc(x.des)} · ${esc(window.Circuits.handWord(x.hand))} (UK AIP)</option>`).join('');
+    const chip = (v, t) => `<button type="button" class="rc-chip${type === v ? ' on' : ''}" data-rc-join="${v}" aria-pressed="${type === v}">${t}</button>`;
+    el.innerHTML = `<span class="rc-joinh">Circuit join at ${esc(name)}:</span>
+      <select id="rc-joinrwy" aria-label="Runway and circuit direction to join">${opts}</select>
+      <span class="rc-joinchips" role="group" aria-label="How you join the circuit">${chip('', 'Off')}${chip('overhead', 'Overhead')}${chip('downwind', 'Downwind')}${chip('straight', 'Straight-in')}</span>
+      <small class="rc-joinnote">${type ? esc(JOIN_LABEL[type]) + ' · ' : ''}Circuit height: ${esc(d.height || 'Check with airfield')} · Illustrative circuit shape; follow the published procedure.</small>`;
+  }
+  function setJoin(des, type) {
+    const ad = arrJoinDirs();
+    S.join = type && ad.key ? { key: ad.key, des, type } : null;
+    joinSave(S.join);
+    simStopAudio();
+    changed();
   }
   function changed(opts) {
     if (!S) return;
@@ -1652,7 +1757,8 @@ const RouteChartUI = (() => {
     const circKey = `<li class="rc-key-n"><span><b>Circuits</b> (tap <b>Circuits</b> on the map when zoomed in close to an aerodrome)</span></li>
       <li><svg width="44" height="22" viewBox="0 0 44 22" aria-hidden="true"><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.casing}" stroke-width="5"/><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.line}" stroke-width="2.6"/></svg><span>Circuit direction (left-hand (LH) or right-hand (RH)) and height from the UK AIP AD 2.20 / AD 2.22 (AIRAC 2612), with arrows when only one direction is drawn. <b>${esc(window.Circuits ? window.Circuits.NOTE : 'Illustrative circuit shape: follow the published procedure')}</b>: the size and corners are a generic example, not the published pattern</span></li>
       <li><svg width="44" height="22" viewBox="0 0 44 22" aria-hidden="true"><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.casing}" stroke-width="5" stroke-dasharray="7 5"/><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.line}" stroke-width="2.6" stroke-dasharray="7 5"/></svg><span>Dashed on both sides: <b>Variable: as notified by the airfield</b></span></li>
-      <li class="rc-key-n"><span><b>Circuit: Check with airfield</b>: no circuit direction published in the UK AIP (or not clear enough to draw), so nothing is drawn. This includes every OpenStreetMap-only strip</span></li>`;
+      <li class="rc-key-n"><span><b>Circuit: Check with airfield</b>: no circuit direction published in the UK AIP (or not clear enough to draw), so nothing is drawn. This includes every OpenStreetMap-only strip</span></li>${t === 'sim' ? `
+      <li><svg width="44" height="22" viewBox="0 0 44 22" aria-hidden="true"><path d="M3 11H41" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M3 11H41" stroke="#a21caf" stroke-width="3.5" stroke-dasharray="10 7"/></svg><span><b>Radio sim, Circuit join:</b> the join and circuit you chose under the map (overhead, downwind or straight-in), flown by the plane. Only offered where the UK AIP publishes the circuit direction. Illustrative circuit shape; follow the published procedure</span></li>` : ''}`;
     /* v66: aerodrome symbols, drawn by the same functions as the map */
     const apSym = r => t === 'caa' && window.Chart500 ? aptIconChart(r) : (t === 'simple' || t === 'sim') && window.Chart500 ? aptIconSky(r) : aptIcon(r, t);
     const apLi = (r, lab) => `<li class="rc-key-ap"><span class="rc-key-apsym"${t === 'sat' ? ' style="background:#4b5b3a"' : ''}>${apSym(r)}</span><span>${lab}</span></li>`;
@@ -1731,8 +1837,9 @@ const RouteChartUI = (() => {
   }
   function simPrepare() {
     if (!S || !S.map) return;
-    S.sim.total = S.analysis ? S.analysis.total : 0;
+    S.sim.total = S.analysis ? (S.tail ? S.tail.s0 + S.tail.nm : S.analysis.total) : 0;
     if (S.sim.s > S.sim.total) S.sim.s = 0;
+    drawJoinTail(); renderJoinRow();
     S.sim.lastCall = -2;
     simUpdate(true);
   }
@@ -1746,7 +1853,7 @@ const RouteChartUI = (() => {
       return;
     }
     if (S.tab !== 'sim') return;
-    const p = C().pointAt(S.route, S.sim.s);
+    const p = simPoint(S.sim.s);
     if (!S.plane) { S.plane = L.marker([p.lat, p.lon], { icon: planeIcon(p.track), interactive: true, keyboard: false, zIndexOffset: 2000 }).addTo(S.map); bindPlaneDrag(S.plane); }
     else {
       S.plane.setLatLng([p.lat, p.lon]);
@@ -1762,8 +1869,8 @@ const RouteChartUI = (() => {
       } catch (_) {}
     }
     if (scrub && !S.sim.dragging) scrub.value = Math.round(1000 * S.sim.s / Math.max(0.001, S.sim.total));
-    const mins = C().minutesAt(S.analysis ? S.analysis.legs : [], S.sim.s, GS_KT);
-    if (stat) stat.textContent = `${S.sim.s.toFixed(1)} of ${S.sim.total.toFixed(1)} NM · ${Math.floor(mins)} min flown · ${fmtFt(p.alt)} · track ${pad3(p.trackM)}°M` + (p.headingM != null ? ` · heading ${pad3(p.headingM)}°M · groundspeed ${Math.round(p.gs)} kt` : '');
+    const mins = S.tail && S.sim.s > S.tail.s0 ? C().minutesAt(S.analysis.legs, S.tail.s0, GS_KT) + (S.sim.s - S.tail.s0) / GS_KT * 60 : C().minutesAt(S.analysis ? S.analysis.legs : [], S.sim.s, GS_KT);
+    if (stat) stat.textContent = `${S.sim.s.toFixed(1)} of ${S.sim.total.toFixed(1)} NM · ${Math.floor(mins)} min flown · ${p.alt == null ? (p.phase || '') + ' · circuit height ' + (p.height || 'Check with airfield') : fmtFt(p.alt)} · track ${pad3(p.trackM)}°M` + (p.headingM != null ? ` · heading ${pad3(p.headingM)}°M · groundspeed ${Math.round(p.gs)} kt` : '');
     const cur = C().callAt(S.calls, S.sim.s);
     const idx = cur ? cur.i : -1;
     if (force || idx !== S.sim.lastCall) {
@@ -1777,7 +1884,7 @@ const RouteChartUI = (() => {
       S.sim.finalShown = null;
     }
     /* on final: the banner moves on to the final call and its reply */
-    if (cur && cur.kind === 'circuit' && !force && S.sim.playing && S.analysis && S.sim.s >= S.analysis.total - 0.6 && S.sim.finalShown !== idx) { S.sim.finalShown = idx; radioToast(cur); }
+    if (cur && cur.kind === 'circuit' && !S.tail && !force && S.sim.playing && S.analysis && S.sim.s >= S.analysis.total - 0.6 && S.sim.finalShown !== idx) { S.sim.finalShown = idx; radioToast(cur); }
     simNavState();
   }
   const UTN = { ATC: 'an air traffic control unit (Approach, Radar or Zone)', TWR: 'an air traffic control Tower', AFIS: 'an aerodrome flight information service (AFIS, callsign "Information")', AG: 'an air/ground radio station (callsign "Radio")', SC: 'SafetyCom: blind calls on 135.480 MHz, no ground station and no reply' };
@@ -1870,7 +1977,7 @@ const RouteChartUI = (() => {
     if (!el) return;
     let me = (c.pilot || [])[0] || '', atc = (c.reply || [])[0] || '';
     /* in the circuit: on final, show the final call and its reply (cleared to land / land at your discretion / wind) */
-    if (c.kind === 'circuit' && c.x && S.sim && S.analysis && S.sim.s >= S.analysis.total - 0.6) {
+    if (c.kind === 'circuit' && c.x && !S.tail && S.sim && S.analysis && S.sim.s >= S.analysis.total - 0.6) {
       const mes = c.x.filter(e => e[0] === 'me'), i = c.x.indexOf(mes[mes.length - 1]);
       if (i >= 0) { me = c.x[i][1]; const nx = c.x.slice(i + 1).find(e => e[0] === 'atc'); atc = nx ? nx[1] : ''; }
     }
@@ -2299,6 +2406,11 @@ const RouteChartUI = (() => {
       const b = document.getElementById('rc-speak'); if (b) { b.classList.toggle('on', S.sim.speak); b.setAttribute('aria-pressed', S.sim.speak ? 'true' : 'false'); b.textContent = S.sim.speak ? '🔊 Sound on' : '🔇 Sound off'; }
       if (!S.sim.speak) { try { window.RadioVoice ? window.RadioVoice.cancel() : window.speechSynthesis && window.speechSynthesis.cancel(); } catch (_) {} } else { try { window.RadioVoice && window.RadioVoice.unlock(); } catch (_) {} }
     });
+    const jr = document.getElementById('rc-joinrow');
+    if (jr) {
+      jr.addEventListener('click', ev => { const b = ev.target.closest('[data-rc-join]'); if (!b) return; const sel = document.getElementById('rc-joinrwy'); setJoin(sel ? sel.value : '', b.getAttribute('data-rc-join')); });
+      jr.addEventListener('change', ev => { if (ev.target.id !== 'rc-joinrwy') return; const jc = joinChoice(); if (jc) setJoin(ev.target.value, jc.type); });
+    }
     const sc = document.getElementById('rc-scrub');
     if (sc) {
       sc.addEventListener('input', () => { S.sim.dragging = true; simPause(); simSeek(Number(sc.value) / 1000 * S.sim.total); });

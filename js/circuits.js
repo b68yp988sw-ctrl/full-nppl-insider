@@ -80,7 +80,7 @@
         const words = ds.map(d => r.des[d[0]] + ' ' + handShort(d[1]));
         const hts = [...new Set(ds.map(d => heightFor(info, r.des[d[0]])).filter(Boolean))];
         loops.push({ variable: false, des: r.des.slice(), dashed: false, rings: [[G.D, G.A, G.B, G.C, G.D]],
-          dirs: ds.map(d => ({ des: r.des[d[0]], hand: d[1], i: d[0], legs: legs(r, d[0], d[1]).legs })),
+          dirs: ds.map(d => { const Lg = legs(r, d[0], d[1]); return { des: r.des[d[0]], hand: d[1], i: d[0], legs: Lg.legs, geo: Lg, len: lenOf(r) }; }),
           arrows: ds.length === 1 ? legs(r, ds[0][0], ds[0][1]).legs : null,
           tags: [{ ll: mid(G.B, G.C), t: 'RWY ' + words.join(' · ') }], height: hts.length === 1 ? hts[0] : hts.join(' / ') || null });
       });
@@ -94,5 +94,43 @@
     p.loops.forEach(l => l.dirs.forEach(d => out.push(Object.assign({ height: l.height }, d))));
     return out;
   }
-  return { OFF, EXT, NOTE, VAR_TXT, NONE_TXT, plan, legs, directions, dest, brgOf, handWord, handShort, heightFor };
+  /* v70: the path the sim plane flies for a chosen join, from P0 (a point on the route about 2 NM out) to the end of the landing roll.
+     All illustrative (the generic rectangle above): overhead = cross the middle of the runway, descend on the dead side,
+     cross the upwind end and join crosswind; downwind = a 45-degree entry to the start of downwind; straight-in = a 2 NM final.
+     -> { pts: [[lat, lon]...], cum: [metres], len, marks: { overhead?, downwind?, final, landed } (metres along the path) } */
+  const JOIN_TYPES = ['overhead', 'downwind', 'straight'];
+  function distM(p, q) { const y = (q[1] - p[1]) * Math.cos(p[0] * DEG) * 111320, x = (q[0] - p[0]) * 111320; return Math.hypot(x, y); }
+  function joinTail(dir, type, P0) {
+    if (!dir || !dir.geo || JOIN_TYPES.indexOf(type) < 0 || !P0) return null;
+    const g = dir.geo, h = g.hdg, dead = g.side + 180;
+    const roll = dest(g.T, h, Math.min(400, (dir.len || 800) * 0.5));
+    const O = mid(g.T, g.F);
+    let pts, keys, phase;
+    if (type === 'overhead') {
+      const DS1 = dest(O, dead, OFF * 0.7), DS2 = dest(g.A, dead, OFF * 0.5);
+      pts = [P0, O, DS1, DS2, g.A, g.B, g.C, g.D, g.T, roll]; keys = { overhead: 1, downwind: 5, final: 7, landed: 9 };
+      phase = ['joining overhead', 'descending dead side', 'descending dead side', 'crossing the upwind end', 'crosswind', 'downwind', 'base', 'final', 'landing roll'];
+    } else if (type === 'downwind') {
+      const E = dest(dest(g.B, g.side, OFF * 0.6), h, OFF * 0.6);
+      pts = [P0, E, g.B, g.C, g.D, g.T, roll]; keys = { downwind: 2, final: 4, landed: 6 };
+      phase = ['joining downwind', 'joining downwind', 'downwind', 'base', 'final', 'landing roll'];
+    } else {
+      const Fi = dest(g.T, h + 180, 3704);
+      pts = [P0, Fi, g.T, roll]; keys = { final: 1, landed: 3 };
+      phase = ['to a 2 NM final', 'straight-in final', 'landing roll'];
+    }
+    const cum = [0]; for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + distM(pts[k - 1], pts[k]));
+    const marks = {};
+    Object.keys(keys).forEach(k => { const j = keys[k]; marks[k] = cum[j]; });
+    if (marks.downwind != null) { const j = keys.downwind; marks.downwind = cum[j] + 0.3 * (cum[j + 1] - cum[j]); } /* "downwind" called a little way along the leg */
+    return { type, pts, cum, phase, len: cum[cum.length - 1], marks };
+  }
+  /* a point on the tail at m metres -> { ll, track } */
+  function tailAt(t, m) {
+    const c = t.cum, n = c.length; m = Math.max(0, Math.min(t.len, m));
+    let k = 1; while (k < n - 1 && c[k] <= m) k++;
+    const f = c[k] > c[k - 1] ? (m - c[k - 1]) / (c[k] - c[k - 1]) : 0, p = t.pts[k - 1], q = t.pts[k];
+    return { ll: [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f], track: brgOf(p, q), phase: t.phase ? t.phase[k - 1] : '' };
+  }
+  return { OFF, EXT, NOTE, VAR_TXT, NONE_TXT, JOIN_TYPES, plan, legs, directions, joinTail, tailAt, dest, brgOf, distM, handWord, handShort, heightFor };
 });

@@ -4189,3 +4189,13 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 /* v69: SafetyCom blind calls: no ground station */
 .rc-scr-sc{margin:4px 0 6px;padding:6px 9px;border-left:3px solid #e0b030;background:rgba(224,176,48,.12);border-radius:6px;font-size:.82rem;line-height:1.35}
 .rc-scr-sc b{color:#ffd35a}
+/* v71: circuit join chooser in the radio sim */
+.rc-joinrow { margin: 8px 0 2px; padding: 8px 10px; border: 1px solid #334155; border-radius: 10px; background: #0f172a; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: #e2e8f0; font-size: 13px; }
+.rc-joinrow[hidden] { display: none; }
+.rc-joinh { font-weight: 700; }
+.rc-joinrow select { min-height: 36px; max-width: 100%; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #f8fafc; font: inherit; padding: 4px 8px; }
+.rc-joinchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-joinchips .rc-chip { min-height: 36px; }
+.rc-joinchips .rc-chip.on { background: #c2410c; border-color: #c2410c; color: #fff; }
+.rc-joinnote { flex-basis: 100%; color: #cbd5e1; font-size: 12px; line-height: 1.35; }
+.rc-joinnone { color: #fcd34d; }
