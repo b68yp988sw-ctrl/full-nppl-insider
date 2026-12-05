@@ -207,6 +207,12 @@ if os.path.isdir(AIP_DIR):
             u = ENR22_UNITS.get(key + ' ATZ')
             if u:
                 a['s'] = [u[0], u[1], 'AIP', 'MATZ unit = ' + key.title() + ' ATZ unit in UK AIP ENR 2.2' + ('; ' + MIL_AIP[key] if key in MIL_AIP else '')]
+    # v62: the MATZ controlling unit from the UK AIP ENR 2.2 para 2.4 table itself (server/uk_aip_matz.py). It is not
+    # always the ATZ unit: Middle Wallop MATZ -> Boscombe Zone 126.705 (CMATZ), Merryfield MATZ -> Yeovil Radar 127.355.
+    _mj = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'uk_aip_matz_units.json')
+    if os.path.exists(_mj):
+        import uk_aip_matz
+        print('MATZ units from ENR 2.2 para 2.4 changed:', uk_aip_matz.apply(asp, json.load(open(_mj))))
     print('ATZ from UK AIP:', len(new), 'replaced', len(ATZ_REPORT['replaced']), 'added', len(ATZ_REPORT['added']), 'kept openAIP', ATZ_REPORT['kept_openaip'])
 
 # ---- control zone (CTR) boundaries straight from the UK AIP AD 2.17 (arcs built on the WGS84 ellipsoid); the

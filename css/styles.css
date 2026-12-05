@@ -4151,3 +4151,8 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
   outline: 2px solid #fde68a;
   outline-offset: 1px;
 }
+/* v62: radio call timing: distance to the boundary in the sim, and the call point in the script */
+.rc-simbnd { margin:4px 0 6px; padding:7px 10px; border-left:4px solid #38bdf8; background:#0b2233; border-radius:8px; color:#e0f2fe; font-size:14px; line-height:1.35; }
+.rc-simbnd b { color:#7dd3fc; }
+.rc-simrule { display:block; margin-top:3px; color:#bae6fd; font-size:12.5px; }
+.rc-scr-when { margin:6px 0 2px; padding:6px 9px; border-left:3px solid #38bdf8; background:rgba(56,189,248,.10); border-radius:6px; font-size:13px; line-height:1.35; }

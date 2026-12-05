@@ -375,6 +375,25 @@ with sync_playwright() as p:
     pg.click('#rc-prevcall'); pg.wait_for_timeout(250)
     check('Previous call goes back one call', S("S.sim.s") < seen[-1][2] - 0.05 and not pg.locator('#rc-nextcall').is_disabled())
     check('the call panel shows a Next line', 'Next:' in pg.inner_text('#rc-radio'))
+    # v62: the MATZ call fires at the same point at every sim speed, 15 NM before the boundary, and the panel shows the distance
+    S("(()=>{const T=RouteChartUI._t;const w=['EGTB','EGHP','EGKA'].map((q,i)=>Object.assign({},T.searchAirfields(q)[0],{stop:i===1}));T.S.route.wps=w;T.S.route.legAlts=[];T.clearRoute();T.undo();return 0})()")
+    pg.wait_for_timeout(600)
+    m = S("(()=>{const c=S.calls.find(c=>c.engType==='matz'&&c.phase==='call');return c?[c.s,c.bnd,c.i]:null})()")
+    check('v62: the route has a MATZ call 15 NM before the MATZ boundary', bool(m) and abs((m[1] - m[0]) - 15) < 0.05, m)
+    if m:
+        hits = {}
+        for sp in (30, 60, 180):
+            S("(RouteChartUI._t.simJump(%f),S.sim.speak=false,S.sim.speed=%d,0)" % (m[0] - 0.8, sp))
+            S("(()=>{window.__hit=null;const idx=%d;RouteChartUI._t.simPlay();(function f(){if(S.sim.lastCall===idx&&window.__hit==null)window.__hit=S.sim.s;if(window.__hit==null&&S.sim.playing)requestAnimationFrame(f)})();return 0})()" % m[2])
+            try:
+                pg.wait_for_function("()=>window.__hit!=null", timeout=20000)
+            except Exception:
+                pass
+            hits[sp] = S("window.__hit"); S("(RouteChartUI._t.simPause(),0)")
+        check('v62: the MATZ call fires at its point at x30, x60 and x180', all(h is not None and m[0] - 1e-6 <= h < m[0] + 0.1 for h in hits.values()), (m[0], hits))
+        S("(RouteChartUI._t.simJump(%f),0)" % (m[0] + 0.01)); pg.wait_for_timeout(200)
+        bt = pg.inner_text('#rc-simbnd') if pg.locator('#rc-simbnd').count() else ''
+        check('v62: the sim shows the distance to the MATZ boundary and the rule', 'MATZ boundary' in bt and 'NM ahead' in bt and '15.0 NM before it' in bt and 'ENR 2.2' in bt, bt)
     pg.click('[data-rc-tab="caa"]'); pg.wait_for_timeout(500)
     check('no page errors', not errs, errs)
     b.close()

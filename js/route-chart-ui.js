@@ -1646,7 +1646,7 @@ const RouteChartUI = (() => {
   function simPanel(c) {
     const head = `<div class="rc-cs-row"><label for="rc-cs">Your call sign</label><input id="rc-cs" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"><span class="rc-train">Training aid · C42</span></div>`;
     const now = !c ? 'Press Play: the calls are spoken as the plane reaches each point. You can also drag the plane along the route.' : c.warn ? '⚠ ' + c.title : '📻 ' + (c.unit || '') + (c.f ? ' ' + c.f : '') + ' · ' + c.title;
-    return head + `<p class="rc-simnow">${esc(now)}</p><p class="rc-simnext-l" id="rc-nextline">${nextLineHtml()}</p><p class="rc-simhint">Full written script, grouped by unit: <button type="button" class="rc-linkbtn" data-rc-gotab="script">Radio script tab</button></p>`;
+    return head + `<p class="rc-simnow">${esc(now)}</p><p class="rc-simbnd" id="rc-simbnd"${bndLineHtml() ? '' : ' hidden'}>${bndLineHtml()}</p><p class="rc-simnext-l" id="rc-nextline">${nextLineHtml()}</p><p class="rc-simhint">Full written script, grouped by unit: <button type="button" class="rc-linkbtn" data-rc-gotab="script">Radio script tab</button></p>`;
   }
   function phaseLabel(c) { return (c.phase === 'call' && c.handed ? 'First call after handover' : c.phase === 'call' && c.kind === 'depzone' ? 'Departure report' : ({ call: 'Initial call', clear: 'Clearance', enter: 'Entering', leave: 'Leaving / handover' })[c.phase]) || c.title; }
   function renderScript() {
@@ -1678,10 +1678,11 @@ const RouteChartUI = (() => {
       else {
         const s0 = g.calls[0].s, s1 = g.calls[g.calls.length - 1].s;
         body += `<section class="rc-scr-g"><header class="rc-scr-u"><b>${esc(g.unit || '')}</b>${g.f ? `<span class="rc-freq">${esc(g.f)} MHz</span>` : '<span class="rc-scr-nof">frequency: check AIP</span>'}<small>NM ${s0.toFixed(1)}${s1 > s0 + 0.05 ? '–' + s1.toFixed(1) : ''}</small></header>
-          ${g.why ? `<p class="rc-scr-src">${esc(g.src === 'openAIP' ? 'openAIP: confirm in the UK AIP' : g.why)}</p>` : ''}
+          ${g.why || g.src === 'openAIP' ? `<p class="rc-scr-src">${esc(g.src === 'openAIP' ? (g.why || 'openAIP: confirm in the UK AIP') : g.why)}</p>` : ''}
           ${g.calls.map(c => `<div class="rc-scr-c"><p class="rc-scr-t"><button type="button" class="rc-linkbtn" data-rc-fly="${c.s.toFixed(2)}" title="Fly from here in the Radio sim">NM ${c.s.toFixed(1)}</button> ${esc(c.phase ? phaseLabel(c) : c.title)}${c.phase ? ` <small>${esc(c.title)}</small>` : ''}</p>
             ${(c.x || []).map(e => `<p class="rc-scr-l rc-scr-${e[0]}"><span>${esc(who(e) || (g.unit || 'ATC'))}</span>${esc(e[1])}</p>`).join('')}
-            ${c.note ? `<p class="rc-scr-n">${esc(c.note)}</p>` : ''}</div>`).join('')}
+            ${c.timing ? `<p class="rc-scr-when">📍 ${esc(c.timing)}</p>` : ''}
+            ${c.note && c.note !== c.timing ? `<p class="rc-scr-n">${esc(c.timing ? c.note.replace(c.timing, '').trim() : c.note)}</p>` : ''}</div>`).join('')}
         </section>`;
       }
     });
@@ -1821,8 +1822,23 @@ const RouteChartUI = (() => {
     const t = nx ? '📻 ' + (nx.unit || '') + (nx.f ? ' ' + nx.f : '') + ' · ' + nx.title + ' (in ' + Math.max(0, nx.s - (S.sim.s || 0)).toFixed(1) + ' NM)' : 'No more radio calls on this route';
     return '<b>Next:</b> ' + esc(t);
   }
+  /* v62: how far the plane is from the boundary the current call is about (MATZ, zone, ATZ, arrival), and the rule */
+  function bndLineHtml() {
+    if (!S || !S.analysis || !S.sim) return '';
+    const cur = C().callAt(S.calls || [], S.sim.s || 0);
+    if (!cur || cur.warn || cur.bnd == null) return '';
+    const d = cur.bnd - (S.sim.s || 0);
+    if (d < -0.05) return '';
+    const L_ = S.analysis.legs || [], mins = C().minutesAt(L_, cur.bnd, GS_KT) - C().minutesAt(L_, S.sim.s || 0, GS_KT);
+    const what = cur.bndWhat || (cur.engType === 'matz' ? 'MATZ boundary' : cur.engType === 'atz' ? 'ATZ boundary' : cur.engType === 'rmz' ? 'RMZ boundary' : cur.engType === 'arrzone' ? 'control zone boundary' : 'controlled airspace boundary');
+    const nm = cur.kind === 'join' ? '' : C().titleCase(String(cur.engName || '').split('/')[0]) + ' ';
+    const head = d > 0.05 ? `<b>${esc(nm + what)}:</b> ${d.toFixed(1)} NM ahead (about ${Math.max(1, Math.round(mins))} min)` : `<b>${esc(nm + what)}:</b> here`;
+    const first = (S.calls || []).find(c => c.eng != null && c.eng === cur.eng && c.phase === 'call') || (cur.kind === 'join' ? cur : null);
+    return head + (first && first.rule ? `<span class="rc-simrule">Called ${Math.max(0, first.bnd - first.s).toFixed(1)} NM before it. Rule: ${esc(first.rule)}</span>` : '');
+  }
   function simNavState() {
     const nl = document.getElementById('rc-nextline'); if (nl && S && S.analysis) nl.innerHTML = nextLineHtml();
+    const bl = document.getElementById('rc-simbnd'); if (bl) { const h = bndLineHtml(); bl.innerHTML = h; bl.hidden = !h; }
     const n = document.getElementById('rc-nextcall'), p = document.getElementById('rc-prevcall');
     if (n) { n.disabled = !S || !S.analysis || !simNextCall(); }
     if (p) { p.disabled = !S || !S.analysis || !(simPrevCall() || (S.sim.s || 0) > 0.05); }

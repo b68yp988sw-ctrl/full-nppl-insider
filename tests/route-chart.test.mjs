@@ -387,10 +387,11 @@ test('radio v4: every crossed unit gives call, squawk + read-back (radar), enter
     assert.ok(/^\[(code|pressure|height|designator|runway designator|left\/right|parking position|number|sequence|direction|speed|reported traffic|traffic information)\]$/.test(t), 'placeholder ' + t + ' in ' + e[1])));
 });
 test('radio v4: MATZ: 15 NM / 5 min call, full message with heading, "MATZ penetration approved ... QFE ... hectopascals", report entering and leaving; CMATZ and ATZ notes', () => {
-  const r = { wps: [W, { lat: 51, lon: 1.5, name: 'Far' }], alt: 2000, legAlts: [], tas: 80 };
+  /* v62: the 5 minutes use the planned groundspeed of the leg (true airspeed and wind), not a fixed fallback speed */
+  const r = { wps: [W, { lat: 51, lon: 1.5, name: 'Far' }], alt: 2000, legAlts: [], tas: 240, wind: { dir: 0, kt: 0, ref: 'T' } };
   const m = box('ALPHA/BRAVO', 'MATZ', 'G', [0, 'SFC'], [3000, 'ALT'], 0.9, 51, 0.08); m.s = ['Alpha Zone', '131.000', 'AIP'];
   const A = C.analyse(r, [m]);
-  const calls = C.radioSequence(r, A, { groundspeedKt: 240 }); /* 240 kt: 5 minutes = 20 NM, sooner than 15 NM */
+  const calls = C.radioSequence(r, A, { groundspeedKt: 80 }); /* 240 kt: 5 minutes = 20 NM, greater than 15 NM (UK AIP ENR 2.2 para 2.2.1) */
   const g = engs(calls)[0], mIn = A.airspace[0].sIn;
   assert.ok(Math.abs((mIn - g[0].s) - 20) < 0.7, '5 minutes (20 NM at 240 kt) before, got ' + (mIn - g[0].s));
   assert.equal(g[0].x[0][1], 'Alpha Zone, G-XXXX, request Basic Service and MATZ penetration.');
@@ -885,6 +886,175 @@ test('v61: Stop-off 1 (and later stop-offs) use the same amber as the + Stop-off
   assert.ok(/\.rc-stop-row \.rc-x[\s\S]*?width: 44px[\s\S]*?height: 44px[\s\S]*?border: 2px solid #f59e0b/.test(block), 'remove button is 44 px and amber-bordered');
   assert.ok(/#rc-stop-search/.test(block), 'the add-a-stop search field matches too');
   assert.ok(!/\.rc-wp-n\.stop \{[^}]*#f59e0b/.test(css) && /\.rc-wp-n\.stop \{ background: #0e7490; \}/.test(css), 'A/S1/B list badges are unchanged');
+});
+
+/* ---------- v62: radio calls at realistic, sourced trigger points; AIP call signs ---------- */
+function v62Real(icaos, extra) {
+  globalThis.window = globalThis.window || {};
+  require('../data/uk-chart-data.js');
+  const U = globalThis.window.UK_CHART, ap = i => U.apt.find(x => x[0] === i);
+  const wps = icaos.map((i, k) => { const p = ap(i); return { lat: p[2], lon: p[3], name: p[1], short: p[1], icao: p[0], stop: k > 0 && k < icaos.length - 1 }; });
+  const r = Object.assign({ wps, alt: 2000, legAlts: [], tas: 80, wind: { dir: 230, kt: 15, ref: 'T' } }, extra || {});
+  const svcFor = x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null;
+  const An = C.analyse(r, U.asp, { svcFor });
+  const calls = C.radioSequence(r, An, { groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp, svcFor,
+    places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
+    depUnit: C.airfieldUnit(wps[0], null, U.asp, U.ad), arrUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad, 'join'),
+    arrCircuitUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad) });
+  return { r, An, calls, U };
+}
+test('v62: MATZ initial call 15 NM before the boundary (5 minutes at 80 kt is only 6.7 NM: the greater, 15 NM, applies)', () => {
+  const r = { wps: [W, { lat: 51, lon: 1.5, name: 'Far' }], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  const m = box('ALPHA', 'MATZ', 'G', [0, 'SFC'], [3000, 'ALT'], 0.9, 51, 0.08); m.s = ['Alpha Zone', '131.000', 'AIP'];
+  const A = C.analyse(r, [m]);
+  const calls = C.radioSequence(r, A, {});
+  const c = calls.find(x => x.engType === 'matz' && x.phase === 'call'), mIn = A.airspace[0].sIn;
+  assert.ok(Math.abs((mIn - c.s) - 15) < 0.05, 'call 15 NM before, got ' + (mIn - c.s));
+  assert.equal(c.bnd, mIn);
+  assert.match(c.timing, /^Call point: 15\.0 NM \(about 11 min\) before the MATZ boundary at NM \d+\.\d\. Rule: 15 NM or 5 minutes flying time before the MATZ boundary, whichever is greater \(UK AIP ENR 2\.2 para 2\.2\.1; CAP 413 para 10\.73\)\.$/);
+  const clr = calls.find(x => x.engType === 'matz' && x.phase === 'clear'), ent = calls.find(x => x.engType === 'matz' && x.phase === 'enter');
+  assert.ok(clr.s < mIn && clr.s > c.s, 'approval between the call and the boundary');
+  assert.ok(Math.abs(ent.s - mIn) < 0.05, 'entering report at the boundary');
+  assert.ok(/whichever is greater \(UK AIP ENR 2\.2 para 2\.2\.1\)/.test(c.note), 'note cites the AIP rule');
+  /* a slow aircraft into wind: 5 minutes is even less, still 15 NM */
+  const slow = Object.assign({}, r, { tas: 60, wind: { dir: 90, kt: 25, ref: 'T' } });
+  const c2 = C.radioSequence(slow, C.analyse(slow, [m]), {}).find(x => x.engType === 'matz' && x.phase === 'call');
+  assert.ok(Math.abs((mIn - c2.s) - 15) < 0.05, 'slow: 15 NM, got ' + (mIn - c2.s));
+  /* fast: 5 minutes at 300 kt = 25 NM */
+  const fast = Object.assign({}, r, { tas: 300 });
+  const c3 = C.radioSequence(fast, C.analyse(fast, [m]), {}).find(x => x.engType === 'matz' && x.phase === 'call');
+  assert.ok(Math.abs((mIn - c3.s) - 25) < 0.3, 'fast: 25 NM, got ' + (mIn - c3.s));
+});
+test('v62: zone transit call about 10 minutes before the boundary at the planned groundspeed (CAA SSL 22)', () => {
+  const mk = tas => ({ wps: [W, { lat: 51, lon: 1.5, name: 'Far' }], alt: 2000, legAlts: [], tas, wind: { dir: 0, kt: 0, ref: 'T' } });
+  const z = box('ZED CTR', 'CTR', 'D', [0, 'SFC'], [2500, 'ALT'], 0.9, 51, 0.08); z.s = ['Zed Radar', '125.000', 'AIP'];
+  [60, 80, 100].forEach(tas => {
+    const r = mk(tas), A = C.analyse(r, [z]);
+    const c = C.radioSequence(r, A, {}).find(x => x.engType === 'transit' && x.phase === 'call');
+    const want = tas * 10 / 60;
+    assert.ok(Math.abs((A.airspace[0].sIn - c.s) - want) < 0.3, tas + ' kt: ' + want.toFixed(1) + ' NM, got ' + (A.airspace[0].sIn - c.s));
+    assert.match(c.timing, /Rule: about 10 minutes flying time before the controlled airspace boundary \(CAA SSL 22/);
+  });
+});
+test('v62: arrival join: approach unit 15 NM / 5 min from the ATZ boundary (SSL 22); air/ground within 10 NM of the aerodrome (CAP 413 para 2.6)', () => {
+  const far = { lat: 51, lon: 0.5, name: 'Dest', icao: 'EGDD' };
+  const r = { wps: [{ lat: 51, lon: -0.6, name: 'Start' }, far], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  const atz = box('DEST ATZ', 'ATZ', 'G', [0, 'SFC'], [2000, 'ALT'], 0.5, 51, 0.033); atz.s = ['Dest Tower', '120.100', 'AIP'];
+  const A = C.analyse(r, [atz]), aIn = A.airspace.find(x => x.kind === 'ATZ').sIn;
+  const app = C.radioSequence(r, A, { arrUnit: { cs: 'Dest Approach', f: '120.500', src: 'AIP', svc: 'APP' }, arrCircuitUnit: { cs: 'Dest Tower', f: '120.100', src: 'AIP', svc: 'TWR' } }).find(c => c.kind === 'join');
+  assert.ok(Math.abs((aIn - app.s) - 15) < 0.05, 'approach: 15 NM before the ATZ, got ' + (aIn - app.s));
+  assert.match(app.timing, /before the ATZ boundary .* Rule: 15 NM or 5 minutes flying time from the ATZ boundary, whichever is greater \(CAA SSL 22, Arrival\)/);
+  const ag = C.radioSequence(r, A, { arrUnit: { cs: 'Dest Radio', f: '120.100', src: 'AIP', svc: 'A/G' } }).find(c => c.kind === 'join');
+  assert.ok(Math.abs((A.total - ag.s) - 10) < 0.05, 'air/ground: 10 NM from the aerodrome, got ' + (A.total - ag.s));
+});
+test('v62: real routes: no en-route call before leaving the departure ATZ, every first call and clearance before its boundary, never earlier than its rule', () => {
+  [['EGTB', 'EGHP', 'EGKA'], ['EGTB', 'EGKA'], ['EGHP', 'EGHH'], ['EGHA', 'EGHP'], ['EGTB', 'EGTK'], ['EGTB', 'EGBJ'], ['EGHO', 'EGTK']].forEach(ic => {
+    const { calls, An } = v62Real(ic);
+    const name = ic.join('-');
+    const depAtz = An.airspace.find(x => x.kind === 'ATZ' && x.startsInside);
+    const GROUND = ['departure', 'depclr', 'takeoff', 'dep-handover', 'leave-atz'];
+    calls.filter(c => c.leg == null || c.leg === 1).forEach(c => {
+      if (depAtz && !GROUND.includes(c.kind) && !c.warn) assert.ok(c.s >= depAtz.sOut - 0.3, name + ': ' + c.title + ' at ' + c.s.toFixed(2) + ' before leaving the departure ATZ');
+    });
+    calls.filter(c => c.bnd != null && (c.phase === 'call' || c.phase === 'clear') && c.engType !== 'depzone').forEach(c => {
+      if (c.short && c.bnd <= c.s) return; /* boundary inside the departure ATZ: flagged "arrange before take-off" */
+      assert.ok(c.s < c.bnd, name + ': ' + c.title + ' (' + c.unit + ') at NM ' + c.s.toFixed(2) + ' is not before its boundary at ' + c.bnd.toFixed(2));
+    });
+    calls.filter(c => c.phase === 'call' && c.bnd != null && !c.handed && c.engType === 'matz').forEach(c => {
+      assert.ok(c.bnd - c.s <= 25 + 0.05, name + ': MATZ call ' + (c.bnd - c.s).toFixed(1) + ' NM out is too early');
+      assert.ok(c.short || Math.abs((c.bnd - c.s) - 15) < 0.7, name + ': MATZ call should be 15 NM out, got ' + (c.bnd - c.s).toFixed(1));
+    });
+    /* nothing more than 15 NM (or 10 minutes) ahead of its boundary */
+    calls.filter(c => c.timing && c.toBoundary != null).forEach(c => {
+      const mins = C.minutesAt(An.legs, c.bnd, 80) - C.minutesAt(An.legs, c.s, 80);
+      assert.ok(c.toBoundary <= 15.05 || mins <= 10.1, name + ': ' + c.title + ' ' + c.toBoundary.toFixed(1) + ' NM / ' + mins.toFixed(1) + ' min ahead');
+    });
+  });
+});
+test('v62: Booker -> Popham -> Shoreham (the reported route): Odiham MATZ call at NM 9.1, 15.0 NM before the boundary at NM 24.1, after leaving the Wycombe ATZ', () => {
+  const { calls } = v62Real(['EGTB', 'EGHP', 'EGKA']);
+  const lv = calls.find(c => c.kind === 'leave-atz');
+  const m = calls.find(c => c.engType === 'matz' && c.phase === 'call');
+  assert.equal(m.unit, 'Odiham Approach'); assert.equal(m.f, '131.305');
+  assert.ok(m.s > lv.s, 'after leaving the ATZ');
+  assert.ok(Math.abs(m.bnd - m.s - 15) < 0.05, 'got ' + (m.bnd - m.s));
+  assert.match(m.timing, /^Call point: 15\.0 NM \(about \d+ min\) before the MATZ boundary at NM 24\.1\./);
+  assert.ok(/Farnborough on Frequency 125\.250/.test(m.why), 'Odiham: AIP remark on weekend cover by Farnborough: ' + m.why);
+  /* leg 2: the radar service outside controlled airspace is Farnborough LARS West = Farnborough Radar 125.250 (EGLF AD 2.18), not the 133.440 transit-request line */
+  const b = calls.find(c => c.leg === 2 && c.engType === 'basic' && c.phase === 'call');
+  assert.equal(b.unit, 'Farnborough Radar'); assert.equal(b.f, '125.250');
+  const j = calls.filter(c => c.kind === 'join').pop();
+  assert.equal(j.unit, 'Shoreham Approach'); assert.equal(j.f, '123.155');
+  assert.match(j.timing, /before the ATZ boundary at NM 69\.3\. Rule: 15 NM or 5 minutes/);
+});
+test('v62: call signs: MATZ controlling units follow UK AIP ENR 2.2 para 2.4 (AIRAC 2612), not the ATZ unit', () => {
+  globalThis.window = globalThis.window || {};
+  require('../data/uk-chart-data.js');
+  const U = globalThis.window.UK_CHART;
+  const MZ = JSON.parse(require('node:fs').readFileSync(new URL('../server/uk_aip_matz_units.json', import.meta.url), 'utf8'));
+  assert.match(MZ.source, /ENR 2\.2 para 2\.4 \(MATZ\), AIRAC 2612/);
+  const unit = n => (U.asp.find(a => a.k === 'MATZ' && a.n === n) || {}).s;
+  assert.deepEqual(unit('MIDDLE WALLOP').slice(0, 2), ['Boscombe Zone', '126.705']);
+  assert.deepEqual(unit('MERRYFIELD').slice(0, 2), ['Yeovil Radar', '127.355']);
+  assert.deepEqual(unit('BENSON').slice(0, 2), ['Southern Mil', '120.905']);
+  assert.deepEqual(unit('ODIHAM').slice(0, 2), ['Odiham Approach', '131.305']);
+  assert.deepEqual(unit('BOSCOMBE DOWN/MIDDLE WALLOP').slice(0, 2), ['Boscombe Zone', '126.705']);
+  /* every MATZ named in the AIP table carries the AIP unit */
+  U.asp.filter(a => a.k === 'MATZ').forEach(a => {
+    const parts = a.n.replace(/\s*(MATZ|CMATZ).*$/, '').split('/').map(x => x.trim());
+    const key = parts.concat(parts.map(p => p.split(' ')[0])).find(p => MZ.matz[p]);
+    if (!key) return;
+    assert.deepEqual(a.s.slice(0, 2), [MZ.matz[key].cs, MZ.matz[key].f], a.n);
+  });
+  /* aerodromes: UK AIP AD 2.18 */
+  const w = { lat: 51.6117, lon: -0.8083, icao: 'EGTB', name: 'Booker' }, sh = { lat: 50.8356, lon: -0.2972, icao: 'EGKA', name: 'Shoreham' };
+  const wu = C.airfieldUnit(w, null, U.asp, U.ad);
+  assert.deepEqual([wu.cs, wu.f, wu.svc], ['Wycombe Radio', '126.555', 'A/G']);
+  assert.deepEqual([C.airfieldUnit(sh, null, U.asp, U.ad, 'join').cs, C.airfieldUnit(sh, null, U.asp, U.ad).cs], ['Shoreham Approach', 'Shoreham Tower']);
+  /* Popham is not in the UK AIP: no unit is invented; the openAIP name is only a hint marked Check with airfield */
+  const ph = { lat: 51.1939, lon: -1.2347, icao: 'EGHP', name: 'Popham' };
+  assert.equal(C.airfieldUnit(ph, null, U.asp, U.ad), null);
+  assert.deepEqual(C.airfieldHint(ph, U.asp), { cs: 'Popham Radio', f: '129.805' });
+});
+test('v62: an ATZ inside a MATZ: one call, "request Basic Service and MATZ and ATZ penetration" (ENR 2.2 para 2.2.1 / 2.2.3)', () => {
+  const r = { wps: [W, { lat: 51, lon: 1.5, name: 'Far' }], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  const m = box('BIG', 'MATZ', 'G', [0, 'SFC'], [3000, 'ALT'], 0.9, 51, 0.08); m.s = ['Big Zone', '131.000', 'AIP'];
+  const atz = box('SMALL ATZ', 'ATZ', 'G', [0, 'SFC'], [2500, 'ALT'], 0.9, 51, 0.03); atz.s = ['Small Tower', '122.000', 'AIP'];
+  const calls = C.radioSequence(r, C.analyse(r, [m, atz]), {});
+  assert.ok(!calls.some(c => c.engType === 'atz'), 'no separate ATZ call');
+  const c = calls.find(x => x.engType === 'matz' && x.phase === 'call');
+  assert.equal(c.x[0][1], 'Big Zone, G-XXXX, request Basic Service and MATZ and ATZ penetration.');
+  assert.match(c.x[2][1], /request penetration of the Big MATZ and the Small ATZ\.$/);
+  assert.match(calls.find(x => x.engType === 'matz' && x.phase === 'clear').x[0][1], /MATZ and ATZ penetration approved/);
+});
+test('v62: two pieces of the same MATZ with a gap: one penetration request, not two', () => {
+  const r = { wps: [W, { lat: 51, lon: 1.5, name: 'Far' }], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  const m1 = box('ONE', 'MATZ', 'G', [0, 'SFC'], [3000, 'ALT'], 0.7, 51, 0.04); m1.s = ['One Zone', '126.705', 'AIP'];
+  const m2 = box('ONE/TWO', 'MATZ', 'G', [0, 'SFC'], [3000, 'ALT'], 0.95, 51, 0.04); m2.s = ['One Zone', '126.705', 'AIP'];
+  const calls = C.radioSequence(r, C.analyse(r, [m1, m2]), {});
+  assert.equal(calls.filter(c => c.engType === 'matz' && c.phase === 'call').length, 1);
+});
+test('v62: LARS is asked for where the route enters the unit\'s service radius, with the AIP callsign on that frequency', () => {
+  const r = { wps: [{ lat: 51, lon: -1.5, name: 'A' }, { lat: 51, lon: 0.5, name: 'B' }], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+  const tma = box('BOX', 'CTR', 'D', [0, 'SFC'], [2000, 'ALT'], 5, 40); tma.s = ['Far Radar', '120.000', 'AIP']; /* far away: no engagement */
+  const lars = [{ u: 'Testford', f: '125.555', p: [51, 0.2], r: 20 }];
+  const named = { n: 'TESTFORD MATZ', k: 'MATZ', c: 'G', lo: [0, 'SFC'], hi: [3000, 'ALT'], g: [40, 5, 40.1, 5, 40.1, 5.1], s: ['Testford Zone', '125.555', 'AIP'] };
+  const A = C.analyse(r, []);
+  const calls = C.radioSequence(r, A, { lars, airspaces: [named] });
+  const c = calls.find(x => x.engType === 'lars' && x.phase === 'call');
+  assert.ok(c, 'LARS call');
+  assert.equal(c.unit, 'Testford Zone');
+  const p = C.pointAt(r, c.s), d = C.distNm(p, { lat: 51, lon: 0.2 });
+  assert.ok(d <= 20.01 && d > 19, 'called at the 20 NM service radius, got ' + d.toFixed(2));
+  const c2 = C.radioSequence(r, A, { lars, airspaces: [] }).find(x => x.engType === 'lars' && x.phase === 'call');
+  assert.equal(c2.unit, 'Testford [callsign: Check with airfield]');
+});
+test('v62: stop-off route: call points and boundaries are measured along the whole route', () => {
+  const { calls } = v62Real(['EGTB', 'EGHP', 'EGKA']);
+  calls.filter(c => c.bnd != null && c.timing).forEach(c => {
+    const m = c.timing.match(/at NM (\d+\.\d)/);
+    if (m) assert.equal(m[1], c.bnd.toFixed(1), c.title + ' ' + c.timing);
+  });
 });
 
 console.log(`\n${pass} passed`);

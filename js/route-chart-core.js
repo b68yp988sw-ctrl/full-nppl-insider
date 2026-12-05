@@ -487,7 +487,22 @@
     var depName = placeName(dep), arrName = placeName(arr);
     var depUnit = opts.depUnit || null, arrUnit = opts.arrUnit || null, cctUnit = opts.arrCircuitUnit || opts.arrUnit || null;
     var alt0 = legAlt(route, 0);
-    var five = gs * 5 / 60; /* NM flown in 5 minutes */
+    var five = gs * 5 / 60; /* NM flown in 5 minutes (fallback groundspeed; trigger points use nmBefore below) */
+    /* v62: distance flown in `min` minutes before route point sB, walking back over the planned legs with each leg's
+       own groundspeed (true airspeed and wind), so a "5 minutes" or "10 minutes" rule gives the right distance for
+       this aircraft on this day, at every sim speed (the sim only moves the plane along these fixed distances). */
+    function nmBefore(sB, min) {
+      var t = min / 60, sx = sB, d = 0, Lg = (A.legs || []);
+      for (var k = Lg.length - 1; k >= 0 && t > 1e-9; k--) {
+        var l = Lg[k]; if (l.start >= sx - 1e-9) continue;
+        var g = l.gs > 0 ? l.gs : gs, seg = Math.min(sx, l.end) - l.start, need = g * t;
+        if (need <= seg) { d += need; t = 0; break; }
+        d += seg; t -= seg / g; sx = l.start;
+      }
+      if (t > 1e-9) d += gs * t;
+      return d;
+    }
+    function gsAt(s) { var l = (A.legs || []).find(function (q) { return s >= q.start - 1e-6 && s <= q.end + 1e-6; }); return l && l.gs > 0 ? l.gs : gs; }
     function U(u) { return u ? u.cs : '[controlling unit]'; }
     function AU(u) { return u ? u.cs : '[airfield radio]'; }
     function F(u) { return u && u.f ? u.f : null; }
@@ -507,6 +522,7 @@
       return compass16((trackDeg(a, b) + 180) % 360);
     }
     var flt = cs + ', ' + type + ', ' + depName + ' to ' + arrName;
+    function hintText(wp) { var h = airfieldHint(wp, opts.airspaces || []); return h ? ' openAIP lists "' + h.cs + '" on ' + h.f + ' for this airfield; it is not in the UK AIP, so Check with airfield before you use it.' : ''; }
     function X(c) { /* fill the older fields from the exchange so every view and test reads the same words */
       var me = c.x.filter(function (e) { return e[0] === 'me'; }), atc = c.x.filter(function (e) { return e[0] === 'atc'; });
       c.pilot = me.slice(0, 1).map(function (e) { return e[1]; }); c.reply = atc.slice(0, 1).map(function (e) { return e[1]; });
@@ -593,7 +609,7 @@
         ['atc', cs + ', taxi holding point [designator] runway [designator]' + (dT === 'AFIS' ? ', [left/right]-hand circuit' : '') + ', QNH [pressure].'],
         ['rb', 'Taxi holding point [designator] runway [designator], QNH [pressure], ' + cs + '.']
       ],
-      note: 'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level.' + (depUnit ? '' : ' Check the departure airfield\'s radio service and frequency in the UK AIP or with the airfield.')
+      note: 'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level.' + (depUnit ? '' : ' Check the departure airfield\'s radio service and frequency in the UK AIP or with the airfield.' + hintText(dep))
     }));
     var firstCtrl = A.airspace.find(function (x) { return (x.kind === 'CTR' || x.kind === 'CTA' || x.kind === 'TMA') && x.vertical === 'inside' && /[ABCD]/.test(x.cls) &&
       !(dzOn && x.startsInside && x.svc && x.svc.cs === dzU.cs) && !(azOn && x.endsInside && x.svc && x.svc.cs === azU.cs); });
@@ -656,9 +672,45 @@
     function addEng(e) {
       /* the same unit for adjoining pieces (a CTR and its CTA, MATZ stubs): one engagement */
       var prev = E.find(function (p) { return p.unit === e.unit && p.type === e.type && e.sIn <= p.sOut + 0.5; });
+      /* v62: the same MATZ controller again within the 15 NM call distance (a CMATZ or a MATZ and its stub with a gap):
+         you stay on that frequency (UK AIP ENR 2.2 para 2.2.1: "maintain a listening watch ... until the aircraft is
+         clear of the MATZ/ATZ"), so it is one engagement, not a second penetration request */
+      if (!prev && e.type === 'matz') prev = E.find(function (p) {
+        return p.unit === e.unit && p.type === 'matz' && e.sIn <= p.sOut + 15 &&
+          !E.some(function (o) { return o !== p && o.type !== 'atz' && o.sIn > p.sOut - 0.01 && o.sIn < e.sIn; });
+      });
       if (prev) { prev.sOut = Math.max(prev.sOut, e.sOut); prev.parts.push(e.x); return prev; }
       e.parts = [e.x]; E.push(e); return e;
     }
+    /* v62: Lower Airspace Radar Service (LARS) units (UK AIP ENR 1.6 para 4.1.6: position and service radius, or the
+       Farnborough LARS areas). LARS is for flights outside controlled airspace (ENR 1.6 para 4.1.1.1). */
+    var LARS = (opts.lars || []).filter(function (l) { return l && l.f && l.p; });
+    function larsCovers(l, p) {
+      if (l.g && l.g.length >= 6) {
+        var pj = projector(p.lat), P = [];
+        for (var k = 0; k + 1 < l.g.length; k += 2) P.push(pj.fwd(l.g[k], l.g[k + 1]));
+        var q = pj.fwd(p.lat, p.lon); return inPoly(q[0], q[1], P);
+      }
+      return distNm(p, { lat: l.p[0], lon: l.p[1] }) <= (l.r || 30);
+    }
+    /* the LARS callsign: the UK AIP unit that publishes the same frequency (for example Farnborough LARS West 125.250 =
+       "Farnborough Radar", EGLF AD 2.18; Boscombe Down 126.705 = "Boscombe Zone", ENR 2.2); otherwise Check with airfield */
+    function larsUnit(l) {
+      var nm = String(l.u).replace(/\s+LARS.*$/i, '').replace(/\s*\(.*\)\s*$/, '').trim(), first = nm.split(' ')[0].toLowerCase(), hit = null;
+      (opts.airspaces || []).some(function (a) { if (a.s && a.s[1] === l.f && String(a.s[0]).toLowerCase().indexOf(first) === 0) { hit = { cs: a.s[0], why: 'callsign from the UK AIP unit on the same frequency' }; return true; } return false; });
+      if (!hit) Object.keys(ADM).some(function (k) { var d = ADM[k]; return [d.aero, d.app].some(function (u) { if (u && u[1] === l.f && String(u[0]).toLowerCase().indexOf(first) === 0) { hit = { cs: u[0], why: 'UK AIP AD 2.18 ' + k }; return true; } return false; }); });
+      var cs = hit ? hit.cs : nm + ' [callsign: Check with airfield]';
+      return { cs: cs, f: l.f, src: 'AIP', svc: 'LARS', why: 'UK AIP ENR 1.6 para 4.1.6 LARS: ' + l.u + ' ' + l.f + (l.h ? ' (hours ' + l.h + ')' : '') + (hit ? '; ' + hit.why : '; callsign not confirmed in this app\'s AIP data: Check with airfield') };
+    }
+    function larsAt(s) { var p = pointAt(route, s), best = null; LARS.forEach(function (l) { if (larsCovers(l, p)) { var d = distNm(p, { lat: l.p[0], lon: l.p[1] }); if (!best || d < best.d) best = { d: d, l: l }; } }); return best ? best.l : null; }
+    /* v62 arrival join point. To an approach/radar unit: 15 NM or 5 minutes flying time from the ATZ boundary, whichever
+       is greater (CAA Safety Sense Leaflet 22, CAP 3275 July 2026, "Arrival"). To a Tower, AFIS or air/ground station:
+       within 10 NM of the aerodrome (CAP 413 Edition 24 para 2.6: those frequencies are used "in any event within 10 NM
+       and 3,000 ft"; SSL 22's AFIS example calls "10 NM south of Duxford"). */
+    var arrAtzR = A.airspace.find(function (x) { return x.kind === 'ATZ' && x.endsInside; });
+    var arrIsApp = !!(arrUnit && (arrUnit.svc === 'APP' || /(Approach|Radar|Director)$/.test(arrUnit.cs || '')));
+    var sJoinRule = arrIsApp ? (arrAtzR ? arrAtzR.sIn : total) - Math.max(15, nmBefore(arrAtzR ? arrAtzR.sIn : total, 5)) : total - 10;
+    var joinRule = arrIsApp ? '15 NM or 5 minutes flying time from the ATZ boundary, whichever is greater (CAA SSL 22, Arrival)' : 'within 10 NM of the aerodrome (CAP 413 para 2.6)';
     var basicDone = false;
     A.airspace.forEach(function (x) {
       if (x.startsInside && x.kind === 'ATZ') return;
@@ -675,7 +727,13 @@
       if (x.vertical !== 'inside') {
         if (!basicDone && ctrl && x.vertical === 'below' && /[CD]/.test(x.cls) && u) {
           basicDone = true;
-          addEng({ type: 'basic', unit: U(u), u: u, x: x, sIn: Math.max(0.5, x.sIn - 3), sOut: x.sOut, name: x.name });
+          /* v62: below controlled airspace, a radar service outside CAS comes from the LARS unit where one covers you
+             (UK AIP ENR 1.6 para 4.1); the zone's own frequency can be a transit-request line only (for example Farnborough
+             133.440 "Dedicated VFR/SVFR transit request frequency", EGLF AD 2.18) */
+          var sB0 = Math.max(0.5, x.sIn - 3), lb0 = null;
+          for (var sb = sB0; sb <= x.sOut && !lb0; sb += 0.5) { lb0 = larsAt(sb); if (lb0) sB0 = sb; }
+          var bu = lb0 ? larsUnit(lb0) : u;
+          addEng({ type: 'basic', unit: U(bu), u: bu, x: x, sIn: lb0 ? sB0 : Math.max(0.5, x.sIn - 3), sOut: x.sOut, name: x.name, ctaUnit: U(u) });
         }
         if (x.vertical === 'below' && x.margin <= 500 && (ctrl || x.kind === 'D' || x.kind === 'R' || x.kind === 'P')) {
           calls.push({ s: Math.max(0.3, x.sIn - 1), kind: 'warn', title: 'Airspace base close above', warn: true, ref: x,
@@ -708,22 +766,32 @@
       }
     });
     /* en route with nobody to talk to: a Basic Service from a Lower Airspace Radar Service (LARS) unit in range */
-    var sJoin0 = Math.max(0.5, ((A.airspace.find(function (x) { return x.kind === 'ATZ' && x.endsInside; }) || {}).sIn || total) - 10);
+    var sJoin0 = Math.max(0.5, sJoinRule);
     if (!E.some(function (e) { return e.type !== 'atz'; }) && opts.lars && opts.lars.length && total > 15) {
       var mid = pointAt(route, total / 2), lb = null;
-      opts.lars.forEach(function (l) { var d = distNm(mid, { lat: l.p[0], lon: l.p[1] }); if (d <= (l.r || 30) && (!lb || d < lb.d)) lb = { d: d, l: l }; });
+      LARS.forEach(function (l) { var d = distNm(mid, { lat: l.p[0], lon: l.p[1] }); if (larsCovers(l, mid) && (!lb || d < lb.d)) lb = { d: d, l: l }; });
+      /* none covers the middle of the route: the first unit whose service area the route enters */
+      if (!lb) { var sF = null; LARS.forEach(function (l) { for (var sq = floorS + 0.6; sq < sJoin0 - 1 && (sF == null || sq < sF); sq += 0.25) { if (larsCovers(l, pointAt(route, sq))) { sF = sq; lb = { d: 0, l: l }; break; } } }); }
       if (lb) {
-        var lu = { cs: lb.l.u + (/ (Radar|Approach|Zone|Mil)$/.test(lb.l.u) ? '' : ' [Radar/Approach: check AIP]'), f: lb.l.f, src: 'AIP', why: 'UK AIP ENR 1.6 LARS: ' + lb.l.u + ' ' + lb.l.f + (lb.l.h ? ' (hours ' + lb.l.h + ')' : '') };
-        E.push({ type: 'lars', unit: lu.cs, u: lu, x: null, sIn: floorS + 1.5, sOut: sJoin0 - 0.5, name: 'LARS', parts: [] });
+        var lu = larsUnit(lb.l);
+        /* v62: request it when you are inside that unit's published service radius or area (UK AIP ENR 1.6 para 4.1.6),
+           not on take-off */
+        var sL = null;
+        for (var sq = floorS + 0.6; sq < sJoin0 - 1; sq += 0.25) { if (larsCovers(lb.l, pointAt(route, sq))) { sL = sq; break; } }
+        if (sL != null) E.push({ type: 'lars', unit: lu.cs, u: lu, x: null, sIn: sL, sOut: sJoin0 - 0.5, name: 'LARS', parts: [] });
       }
     }
-    E = E.filter(function (e) { return e.type !== 'basic' || !E.some(function (o) { return o !== e && o.type !== 'basic' && o.unit === e.unit; }); });
+    E = E.filter(function (e) { return e.type !== 'basic' || !E.some(function (o) { return o !== e && o.type !== 'basic' && (o.unit === e.unit || o.unit === e.ctaUnit); }); });
     E.sort(function (a, b) { return a.sIn - b.sIn; });
     /* an ATZ inside a zone you are transiting: you are on the zone controller's frequency, so no separate call is
        voiced; the honest advice is to route clear of it or ask the controller (check AIP for local procedures) */
     E = E.filter(function (e) {
       if (e.type !== 'atz') return true;
       var host = E.find(function (t) { return (t.type === 'transit' || t.type === 'depzone' || t.type === 'arrzone') && t.sIn <= e.sIn + 0.05 && t.sOut >= e.sOut - 0.05; });
+      /* v62: an ATZ inside a MATZ you are crossing: one call to the MATZ controller, "request MATZ (and ATZ) penetration"
+         (UK AIP ENR 2.2 para 2.2.1); the controller can get the ATZ permission for you (ENR 2.2 para 2.2.3) */
+      var mh = !host && E.find(function (t) { return t.type === 'matz' && t.sIn <= e.sIn + 0.05 && t.sOut >= e.sOut - 0.05; });
+      if (mh) { (mh.atzs = mh.atzs || []).push(e); return false; }
       if (!host) return true;
       calls.push({ s: Math.max(0.3, e.sIn - 1.5), kind: 'warn', title: 'ATZ inside the ' + titleCase(host.name), warn: true, ref: e.x,
         note: 'Your line clips the ' + titleCase(e.name) + ' (' + e.unit + fq(e.u) + ') while you are in the ' + titleCase(host.name) + ' with ' + host.unit + '. Rule 11 still applies to the ATZ. Simplest: adjust the route to stay clear of it. Otherwise ask ' + host.unit + ' before the ATZ (check AIP for any local arrangement).' });
@@ -732,8 +800,26 @@
     /* when each engagement's first call is made */
     E.forEach(function (e) {
       if (e.type === 'depzone') { e.sCall = sDH + 0.4; e.handed = dzSame ? null : 'tower'; return; }
-      var lead = e.type === 'transit' || e.type === 'arrzone' ? tenMin : e.type === 'matz' ? Math.max(15, five) : e.type === 'lars' ? 0 : e.type === 'basic' ? 0 : 5;
+      /* v62 trigger points, measured back along the route from where the line crosses the boundary:
+         MATZ: 15 NM or 5 minutes flying time, whichever is greater (UK AIP ENR 2.2 para 2.2.1, AIRAC 2612; CAP 413
+           Edition 24 para 10.73 says "whichever is the sooner": the same point, the one you reach first).
+         Control zone / area transit and zone entry: about 10 minutes flying time before the boundary (CAA SSL 22,
+           "Transit of Controlled Airspace": "request a transit around 10 minutes flying time from the airspace boundary").
+         ATZ transit and RMZ: 5 NM before the boundary, inside the CAP 413 para 2.6 range for Tower, AFIS and air/ground
+           frequencies (within 10 NM of the aerodrome) and before entry (Rule 11; CAP 413 para 9.50 for an RMZ).
+         LARS: where the route enters the unit's service area (ENR 1.6 para 4.1.6). Basic Service below a CTA: 3 NM before.
+         Never before you have left the departure ATZ; never after the boundary. */
+      var lead = e.type === 'matz' ? Math.max(15, nmBefore(e.sIn, 5)) : e.type === 'transit' || e.type === 'arrzone' ? nmBefore(e.sIn, 10) : e.type === 'lars' || e.type === 'basic' ? 0 : 5;
+      e.lead = lead;
+      e.rule = e.type === 'matz' ? '15 NM or 5 minutes flying time before the MATZ boundary, whichever is greater (UK AIP ENR 2.2 para 2.2.1; CAP 413 para 10.73)'
+        : e.type === 'transit' ? 'about 10 minutes flying time before the controlled airspace boundary (CAA SSL 22, Transit of Controlled Airspace)'
+        : e.type === 'arrzone' ? 'about 10 minutes flying time before the control zone boundary (CAA SSL 22)'
+        : e.type === 'atz' ? '5 NM before the ATZ boundary, within 10 NM of the aerodrome (CAP 413 para 2.6; Rule 11)'
+        : e.type === 'rmz' ? '5 NM before the RMZ boundary: two-way contact before entering (CAP 413 para 9.50)'
+        : e.type === 'lars' ? 'once inside the LARS unit\'s service area (UK AIP ENR 1.6 para 4.1.6)'
+        : 'a Basic Service is optional; asked for 3 NM before passing under the controlled airspace';
       e.sCall = Math.max(floorS + 0.6, 0.3, e.sIn - lead);
+      e.short = e.type !== 'lars' && e.type !== 'basic' && e.sIn - lead < floorS + 0.6 - 0.05;
     });
     var arrEng = azOn ? { type: 'arrival', unit: AU(cctUnit), u: cctUnit, sCall: total - 0.5 } : { type: 'arrival', unit: AU(arrUnit), u: arrUnit, sCall: Math.min(sJoin0, total - 0.5) };
     var arrAtz0 = A.airspace.find(function (x) { return x.kind === 'ATZ' && x.endsInside; });
@@ -758,16 +844,26 @@
       var name = titleCase(e.name), zn = e.type === 'transit' ? (e.x.kind === 'CTR' ? 'zone' : 'controlled airspace') : e.type === 'matz' ? 'MATZ' : e.type === 'atz' ? 'ATZ' : e.type === 'rmz' ? 'RMZ' : '';
       var cmatz = e.type === 'matz' && /\//.test(e.name);
       var base = { unit: e.unit, f: F(u), src: S(u), why: u && u.why, ref: e.x, ut: radar ? 'ATC' : ut, eng: i, engType: e.type, engName: e.name };
-      function push(o) { calls.push(X(Object.assign({}, base, o))); }
+      if (e.type !== 'lars' && e.type !== 'basic' && e.type !== 'depzone') base.bnd = e.sIn;
+      function push(o) {
+        var c = Object.assign({}, base, o);
+        /* v62: the initial call and the clearance always come before the boundary (when there is room after departure) */
+        if (base.bnd != null && (c.phase === 'call' || c.phase === 'clear') && e.sIn > floorS + 0.8) c.capS = e.sIn - (c.phase === 'call' ? 0.45 : 0.2);
+        if (c.phase === 'call' || c.phase === 'clear') c.short = !!e.short;
+        if (c.phase === 'call') c.rule = e.rule;
+        calls.push(X(c));
+      }
+      var atzs = e.type === 'matz' && e.atzs && e.atzs.length ? e.atzs : null;
+      var atzNames = atzs ? atzs.map(function (a) { return titleCase(String(a.name).replace(/\s*ATZ$/i, '')); }).join(' and ') : '';
       var ent = e.type === 'transit' || e.type === 'matz' || e.type === 'atz' || e.type === 'rmz' ? pointName(e.sIn) : null;
       var ext = ent ? pointName(e.sOut) : null;
       var altE = e.x ? sayAlt(e.x.alt) : sayAlt(altAt(route, e.sCall));
       /* 1. initial call, message, squawk */
-      var req = e.type === 'transit' ? 'request Basic Service and zone transit' : e.type === 'matz' ? 'request Basic Service and MATZ penetration'
+      var req = e.type === 'transit' ? 'request Basic Service and zone transit' : e.type === 'matz' ? 'request Basic Service and MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration'
         : e.type === 'atz' ? 'request ATZ transit' : 'request Basic Service';
       var msg = flt + ', ' + posAt(e.sCall) + ', altitude ' + altE + ', QNH [pressure], VFR, ' +
         (e.type === 'transit' ? 'request transit of the ' + name + ' entering ' + ent + ', leaving ' + ext :
-          e.type === 'matz' ? 'heading ' + hdgAt(e.sCall) + ' degrees, request penetration of the ' + name + ' MATZ' + (cmatz ? ' (combined MATZ)' : '') :
+          e.type === 'matz' ? 'heading ' + hdgAt(e.sCall) + ' degrees, request penetration of the ' + name + ' MATZ' + (cmatz ? ' (combined MATZ)' : '') + (atzs ? ' and the ' + atzNames + ' ATZ' : '') :
           e.type === 'atz' ? 'request transit of your ATZ' :
           e.type === 'rmz' ? 'tracking ' + arrName + ', will enter the ' + name + ' ' + ent :
           'tracking ' + arrName) + '.';
@@ -821,13 +917,14 @@
         note: handNote + (e.type === 'depzone' ? 'Departure report to ' + U(u) + ' (CAP 413 Figure 25). You are still inside the ' + titleCase(depZone.name) + ' under your departure clearance: stay on it until you pass the zone boundary ' + (dzVrp ? 'at ' + dzVrp.name : '(' + CHK + ')') + '.'
           : e.type === 'arrzone' ? 'Class ' + e.x.cls + ' control zone around ' + arrName + ', boundary at NM ' + e.sIn.toFixed(1) + '. Call about 10 minutes before the boundary and stay outside until you hear "cleared to enter". ' + (atisA ? 'Listen to ' + atisA[0] + ' ' + atisA[1] + ' (ATIS, UK AIP AD 2.18 ' + arr.icao + ') first and give the information letter. ' : '') + (azVrp ? 'Entry VRP ' + azVrp.name + ' (NATS AIS VRP list for ' + arr.icao + ') is the published point nearest where your line enters the zone; ATC may route you differently. ' : 'No published VRP lies near where your line enters the zone: Check with airfield for the entry route. ') + (arrAd && arrAd.vfr ? 'UK AIP AD 2.22 ' + arr.icao + ': "' + arrAd.vfr + '"' : '')
           : e.type === 'transit' ? 'Class ' + e.x.cls + ' ' + e.x.kindName + ' from ' + limitText(e.x.lo) + ' to ' + limitText(e.x.hi) + ', boundary at NM ' + e.sIn.toFixed(1) + (e.handed ? '. ' : '. Call about 10 minutes before the boundary (CAA SSL 22). ') + 'Remain outside until you hear "cleared to cross". Plan B: route around, or below the base if the base allows.'
-          : e.type === 'matz' ? (e.handed ? '' : 'Call ' + U(u) + ' at least 15 NM or 5 minutes before the MATZ boundary, whichever is sooner (UK AIP ENR 2.2). ') + 'A MATZ is not controlled airspace for civil pilots, but a penetration service is strongly recommended.' + (cmatz ? ' This is a combined MATZ (CMATZ): one call to the controlling unit published in ENR 2.2 covers the whole CMATZ.' : '') + ' The ATZ inside the MATZ is separate: MATZ penetration approval does not include it; you need permission to enter the ATZ itself.'
+          : e.type === 'matz' ? (e.handed ? '' : 'Call ' + U(u) + ' when 15 NM or 5 minutes flying time from the MATZ boundary, whichever is greater (UK AIP ENR 2.2 para 2.2.1). ') + (atzs ? 'The ' + atzNames + ' ATZ lies inside this MATZ: ask for MATZ and ATZ penetration in the same call; the controller can get the ATZ permission for you (UK AIP ENR 2.2 para 2.2.3). ' : '') + 'A MATZ is not controlled airspace for civil pilots, but a penetration service is strongly recommended.' + (cmatz ? ' This is a combined MATZ (CMATZ): one call to the controlling unit published in ENR 2.2 covers the whole CMATZ.' : '') + ' The ATZ inside the MATZ is separate: MATZ penetration approval does not include it; you need permission to enter the ATZ itself.'
           : e.type === 'atz' ? 'Rule 11: ATC permission, or AFIS/air-ground information, before entering the ATZ in its hours.'
           : e.type === 'rmz' ? 'Radio Mandatory Zone (RMZ): two-way contact before entering, and keep listening while inside.'
           : e.type === 'lars' ? 'Lower Airspace Radar Service (LARS): optional Basic Service en route. ' + (u && u.why ? u.why : '')
           : 'Below ' + e.name + ' (base ' + limitText(e.x.lo) + '). A Basic Service is optional in Class G.') });
       /* 2. identified + clearance / approval (a short while later, as the controller works it) */
       var sClr = Math.min(Math.max(e.sCall + 1.2, e.sIn - 3), Math.max(e.sCall + 0.6, e.sIn - 0.8));
+      if (e.sIn > e.sCall + 0.35) sClr = Math.max(e.sCall + 0.15, Math.min(sClr, e.sIn - 0.2)); /* v62: cleared before the boundary */
       if (e.type === 'transit') {
         var clr = 'cleared to cross the ' + zn + ', VFR, not above altitude ' + altE + ', QNH [pressure]';
         push({ s: sClr, kind: 'transit', phase: 'clear', title: 'Clearance', x: [
@@ -837,8 +934,8 @@
       } else if (e.type === 'matz') {
         var ad = titleCase(e.name.split('/')[0]);
         push({ s: sClr, kind: 'matz', phase: 'clear', title: 'MATZ penetration approved', x: [
-          ['atc', cs + (e.handed ? '' : ', identified ' + posAt(sClr)) + ', MATZ penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, report entering the MATZ.'],
-          ['rb', 'MATZ penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, wilco, ' + cs + '.']],
+          ['atc', cs + (e.handed ? '' : ', identified ' + posAt(sClr)) + ', MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, report entering the MATZ.'],
+          ['rb', 'MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, wilco, ' + cs + '.']],
           note: 'Set the QFE you are given (height above the military aerodrome) and fly the height approved. Wording from CAA SSL 22 (CAP 3275).' });
       } else if (e.type === 'arrzone') {
         var aclr = 'cleared to enter ' + (azWords === 'controlled airspace' ? '' : 'the ') + azWords + ' ' + azVia + ', VFR, not above altitude ' + altE + ', QNH [pressure]';
@@ -907,7 +1004,7 @@
     });
     /* Arrival */
     var arrAtz = A.airspace.find(function (x) { return x.kind === 'ATZ' && x.endsInside; });
-    var sJ = Math.max(0.5, (arrAtz ? arrAtz.sIn : total) - 10);
+    var sJ = Math.max(0.5, sJoinRule);
     if (total > 1) {
       var jT = UT(arrUnit), jN = AU(arrUnit), sJ2 = Math.min(sJ, total - 0.5), jAlt = sayAlt(legAlt(route, (w.length - 2)));
       var jx = jT === 'AG' ? [
@@ -941,6 +1038,7 @@
           (jP === 'QNH' ? 'Circuits here are flown on altitude (QNH): UK AIP AD 2.22 ' + arr.icao + '. ' : '');
       }
       calls.push(X({ s: sJ2, kind: 'join', title: 'Arrival: joining', unit: jN, f: F(jU), src: S(jU), why: jU && jU.why, ut: jT, x: jx, handed: !!jNote,
+        bnd: arrAtz ? arrAtz.sIn : total, bndWhat: arrAtz ? 'ATZ boundary' : 'aerodrome', rule: jNote ? null : joinRule,
         note: jNote + (jP === 'QNH' ? '' : 'QFE = the pressure setting that makes your altimeter read height above the airfield. ') + (azOn ? '' : arrUnit ? 'Join as instructed and as published for the airfield.' + (arrUnit.svc === 'APP' && cctUnit && cctUnit.cs !== arrUnit.cs ? ' If ' + arrUnit.cs + ' is not open (check the AIP and the airfield: approach services are not always available), call ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' instead.' : '') : 'Check the arrival airfield\'s radio service, frequency and joining procedure in the UK AIP or with the airfield.') }));
       var cT = UT(cctUnit), cN = AU(cctUnit);
       var downwind, finX, landX;
@@ -959,7 +1057,7 @@
       }
       var cNote = (!azOn && cctUnit && arrUnit && cctUnit.cs !== arrUnit.cs ? (cctUnit.f && cctUnit.f === arrUnit.f ? 'In the circuit you are talking to ' + cctUnit.cs + ' on the same frequency (' + cctUnit.f + '). ' : 'When ' + arrUnit.cs + ' tells you, change to ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' for the circuit. ') : '') +
           (cT === 'AFIS' ? '"Land at your discretion" is not a clearance: you decide whether the runway is clear and it is safe to land.' : cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' + (!cctUnit ? ' Check with airfield.' : '') : 'Do not land without "cleared to land". If you do not get it, go around.');
-      var landNote = !cctUnit ? 'The airfield has no published radio unit in this app\'s UK AIP data. Use the generic air/ground or SafetyCom-style calls (CAP 413 and CAA Safety Sense Leaflet 22). Check with airfield for the frequency and the joining procedure. Do not assume SafetyCom 135.480 unless the airfield publishes it.' : (cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : '');
+      var landNote = !cctUnit ? 'The airfield has no published radio unit in this app\'s UK AIP data. Use the generic air/ground or SafetyCom-style calls (CAP 413 and CAA Safety Sense Leaflet 22). Check with airfield for the frequency and the joining procedure. Do not assume SafetyCom 135.480 unless the airfield publishes it.' + hintText(arr) : (cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : '');
       var sCct = Math.max(total - 1.5, sJ2 + 0.15);
       var sFin = Math.max(total - 0.8, sCct + 0.15);
       var sLand = Math.max(total - 0.3, sFin + 0.15);
@@ -992,11 +1090,28 @@
     });
     for (var g = 1; g < calls.length; g++) {
       if (calls[g].zone === 'dep' && calls[g].kind !== 'dep-handover') continue; /* taxi, clearance and take-off all happen on the ground */
-      if (calls[g].s < calls[g - 1].s + 0.6) calls[g].s = Math.min(Math.max(calls[g - 1].s + 0.6, calls[g].s), Math.max(calls[g - 1].s + 0.05, total - 0.1));
+      if (calls[g].s < calls[g - 1].s + 0.6) {
+        var want = Math.min(Math.max(calls[g - 1].s + 0.6, calls[g].s), Math.max(calls[g - 1].s + 0.05, total - 0.1));
+        /* v62: spacing never pushes an initial call or a clearance past its boundary */
+        if (calls[g].capS != null) want = Math.max(calls[g].s, Math.min(want, Math.max(calls[g].capS, calls[g - 1].s + 0.05)));
+        calls[g].s = want;
+      }
     }
     ensureArrivalOrder(calls, total);
     calls.sort(function (x, y) { return x.s - y.s || (x.eng != null && x.eng === y.eng ? PH[x.phase] - PH[y.phase] : prio(x) - prio(y)); });
     calls.forEach(function (c, i) { c.i = i; c.etaMin = minutesAt(A.legs, c.s, gs); });
+    /* v62: say where each first call is made relative to its boundary, and why there */
+    calls.forEach(function (c) {
+      if (c.bnd == null || !(c.phase === 'call' || c.kind === 'join') || c.handed) return;
+      var d = c.bnd - c.s, mins = minutesAt(A.legs, c.bnd, gs) - minutesAt(A.legs, c.s, gs);
+      var what = c.bndWhat || (c.engType === 'matz' ? 'MATZ boundary' : c.engType === 'atz' ? 'ATZ boundary' : c.engType === 'rmz' ? 'RMZ boundary' : c.engType === 'arrzone' ? 'control zone boundary' : 'controlled airspace boundary');
+      c.toBoundary = d; c.bndWhat = what;
+      var t = d > 0.05 ? 'Call point: ' + d.toFixed(1) + ' NM (about ' + Math.max(1, Math.round(mins)) + ' min) before the ' + what + ' at NM ' + c.bnd.toFixed(1) + '.' : 'Call point: at the ' + what + ' (NM ' + c.bnd.toFixed(1) + ').';
+      if (c.rule) t += ' Rule: ' + c.rule + '.';
+      if (c.short) t += c.bnd <= c.s + 0.05 ? ' The boundary comes before you can call en route (you are still leaving the departure ATZ): arrange this before take-off. Check with airfield.' : ' The boundary is closer to your departure than that, so call as soon as you leave the departure ATZ.';
+      c.timing = t;
+      c.note = t + (c.note ? ' ' + c.note : '');
+    });
     return calls;
   }
   /* Join, then circuit (downwind), then final, then landed. A late "leave" or the 0.6 NM spacing
@@ -1037,6 +1152,13 @@
       });
       radioSequenceOne(sub, An, subOpts).forEach(function (c) {
         var copy = Object.assign({}, c, { s: c.s + sec.s0, leg: k + 1, legTitle: sec.title });
+        if (c.bnd != null) {
+          copy.bnd = c.bnd + sec.s0;
+          if (c.capS != null) copy.capS = c.capS + sec.s0;
+          /* the call-point text names the boundary by its distance along the whole route */
+          var o1 = 'NM ' + c.bnd.toFixed(1), n1 = 'NM ' + copy.bnd.toFixed(1);
+          if (c.timing) { copy.timing = c.timing.split(o1).join(n1); copy.note = String(c.note || '').split(c.timing).join(copy.timing); }
+        }
         out.push(copy);
       });
     });
@@ -1082,8 +1204,23 @@
     return hit;
   }
 
+  /* v62: an unlicensed airfield (not in the UK AIP), such as Popham: the radio name and frequency on its openAIP airfield
+     area, given only as a hint to check (never used as the unit in the calls) */
+  function airfieldHint(wp, airspaces) {
+    if (!wp) return null;
+    var hit = null;
+    (airspaces || []).some(function (a) {
+      if (a.k !== 'SPORT' || !a.s || !a.s[1]) return false;
+      var ring = ringOf(a);
+      if (wp.lat < a._bb[0] || wp.lat > a._bb[2] || wp.lon < a._bb[1] || wp.lon > a._bb[3]) return false;
+      var pj = projector(wp.lat), P = ring.map(function (p) { return pj.fwd(p.lat, p.lon); }), q = pj.fwd(wp.lat, wp.lon);
+      if (inPoly(q[0], q[1], P)) { hit = { cs: a.s[0], f: a.s[1] }; return true; }
+      return false;
+    });
+    return hit;
+  }
   var api = {
-    airfieldUnit: airfieldUnit,
+    airfieldUnit: airfieldUnit, airfieldHint: airfieldHint,
     distNm: distNm, trackDeg: trackDeg, legs: legs, legAlt: legAlt, totalNm: totalNm, pointAt: pointAt, altAt: altAt,
     limitFt: limitFt, limitText: limitText, verticalStatus: verticalStatus, crossings: crossings, closest: closest,
     nearestOnRoute: nearestOnRoute, analyse: analyse, proceduresFor: proceduresFor, notamsAlong: notamsAlong,
