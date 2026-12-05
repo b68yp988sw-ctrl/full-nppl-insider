@@ -4110,3 +4110,44 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 /* v60: lessons / Help block, same card as Settings > Help & terms */
 .rc-learn { margin: 14px 0 8px; }
 .rc-learn .ht-row-2 { border-top: 1px solid var(--border); }
+
+/* v61: Stop-off rows match the amber + Stop-off button */
+.rc-stop-row,
+.rc-ends > #rc-stop-search {
+  background: #2a2108;
+  border: 2px solid #f59e0b;
+  border-radius: 14px;
+  padding: 8px 8px 8px 10px;
+  margin: 0 0 8px;
+  box-sizing: border-box;
+}
+.rc-stop-row { align-items: flex-end; }
+.rc-stop-row > .rc-search > label,
+.rc-ends > #rc-stop-search > label {
+  color: #fcd34d;
+  font-weight: 800;
+}
+.rc-stop-row .rc-q,
+.rc-ends > #rc-stop-search .rc-q {
+  border: 2px solid #fcd34d;
+  background: #1c1506;
+  color: #fff7ed;
+}
+.rc-stop-row .rc-q:focus,
+.rc-ends > #rc-stop-search .rc-q:focus {
+  outline: 2px solid #fde68a;
+  outline-offset: 1px;
+}
+.rc-stop-row .rc-x {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 1px;
+  border: 2px solid #f59e0b;
+  background: #3a2d0c;
+  color: #fecaca;
+  border-radius: 11px;
+}
+.rc-stop-row .rc-x:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 1px;
+}

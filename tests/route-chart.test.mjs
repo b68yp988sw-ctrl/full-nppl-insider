@@ -824,7 +824,7 @@ test('v59: Settings has a Help & terms row, a route, a parent screen and the scr
   assert.ok(/case 'help-terms': html = viewHelpTerms\(\)/.test(app) && /'help-terms': 'home'/.test(app) && /if \(n === 'help-terms'\) return \{ name: 'settings' \}/.test(app), 'route, tab and back target');
   assert.ok(/js\/help-terms\.js/.test(rdf('index.html')) && /\.\/js\/help-terms\.js/.test(rdf('sw.js')), 'script loaded and precached');
   assert.ok(/data-go="help-terms"/.test(rdf('js/route-chart-ui.js')), 'the chart links to Help & terms');
-  assert.ok(!/id="app-build-gone"/.test(app) && /v60-20261205-radio-drag/.test(app));
+  assert.ok(!/id="app-build-gone"/.test(app) && /v\d+-20\d{6}-/.test(app), 'app still shows a build string');
 });
 
 /* ---------- v60: radio sim plane drag and skip, layout ---------- */
@@ -873,6 +873,18 @@ test('v60: Route check sections have clear titles and cards; the lessons block m
   assert.ok(/\.rc-sec-t \{[^}]*font-size: 18px; font-weight: 800/.test(css) && /\.rc-sec \{[^}]*border-top: 4px solid/.test(css));
   assert.ok(/class="card ht-row-card rc-learn"/.test(ui) && /data-go="help-terms"/.test(ui) && /data-go="chart"/.test(ui) && /Chart legend lessons and quiz/.test(ui), 'same card and rows as Settings');
   assert.ok(!/class="rc-btn" data-go="chart"/.test(ui), 'old left-aligned button gone');
+});
+
+test('v61: Stop-off 1 (and later stop-offs) use the same amber as the + Stop-off button', () => {
+  const css = rdf('css/styles.css');
+  const block = css.split('v61: Stop-off rows')[1] || '';
+  assert.ok(block, 'v61 stop-off colour block is in the stylesheet');
+  assert.ok(/\.rc-stop-row,[\s\S]*?border: 2px solid #f59e0b/.test(block) && /background: #2a2108/.test(block), 'amber border and tinted background on the row');
+  assert.ok(/\.rc-stop-row > \.rc-search > label[\s\S]*?color: #fcd34d/.test(block), 'amber Stop-off 1 label');
+  assert.ok(/\.rc-stop-row \.rc-q[\s\S]*?border: 2px solid #fcd34d/.test(block) && /color: #fff7ed/.test(block), 'amber input border, light readable text');
+  assert.ok(/\.rc-stop-row \.rc-x[\s\S]*?width: 44px[\s\S]*?height: 44px[\s\S]*?border: 2px solid #f59e0b/.test(block), 'remove button is 44 px and amber-bordered');
+  assert.ok(/#rc-stop-search/.test(block), 'the add-a-stop search field matches too');
+  assert.ok(!/\.rc-wp-n\.stop \{[^}]*#f59e0b/.test(css) && /\.rc-wp-n\.stop \{ background: #0e7490; \}/.test(css), 'A/S1/B list badges are unchanged');
 });
 
 console.log(`\n${pass} passed`);

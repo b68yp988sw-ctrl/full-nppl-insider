@@ -278,6 +278,21 @@ with sync_playwright() as p:
     pg.fill('#rc-q-stop', 'Popham'); pg.wait_for_timeout(400)
     check('search results include Popham', pg.locator('#rc-suggest-stop .rc-sug').count() >= 1 and 'Popham' in pg.inner_text('#rc-suggest-stop'))
     pg.locator('#rc-suggest-stop .rc-sug').first.click(); pg.wait_for_timeout(900)
+    st = pg.evaluate("""()=>{
+      const row=document.querySelector('.rc-stop-row'); if(!row) return null;
+      const cs=getComputedStyle(row), lab=getComputedStyle(row.querySelector('label')), inp=getComputedStyle(row.querySelector('.rc-q'));
+      const xb=row.querySelector('.rc-x').getBoundingClientRect(), btn=getComputedStyle(document.getElementById('rc-addstop'));
+      const nums=s=>(s.replace(/[^0-9.]+/g,' ').trim().split(' ').map(Number));
+      const close=(a,b,t=12)=>a.length>=3 && b.length>=3 && [0,1,2].every(i=>Math.abs(a[i]-b[i])<=t);
+      const lum=c=>c && c.length>=3 && 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+      return {rowBg:cs.backgroundColor,rowBd:cs.borderTopColor,lab:lab.color,inpBd:inp.borderTopColor,inpFg:inp.color,xW:xb.width,xH:xb.height,btnBg:btn.backgroundColor,
+        okBd:close(nums(cs.borderTopColor),nums(btn.backgroundColor))||close(nums(cs.borderTopColor),[245,158,11]),
+        labLum:lum(nums(lab.color)),inpLum:lum(nums(inp.color)),rowLum:lum(nums(cs.backgroundColor))};
+    }""")
+    check('Stop-off 1 row is amber like the + Stop-off button', st and st['okBd'] and st['rowBg'] not in ('rgba(0, 0, 0, 0)', 'rgb(11, 16, 32)'), st)
+    check('Stop-off 1 label is amber or yellow (brighter than the tinted row)', st and st['labLum'] is not None and st['labLum'] > 140, st)
+    check('Stop-off 1 field text is light and readable', st and st['inpLum'] is not None and st['inpLum'] > 160, st)
+    check('Stop-off 1 remove button is at least 44 px', st and st['xW'] >= 44 and st['xH'] >= 44, st)
     check('stop-off added as a landing between A and B', S("S.route.wps.length>=3 && S.route.wps.filter(p=>p.stop).length===1 && S.route.wps.find(p=>p.stop).icao==='EGHP' && S.route.wps[0].icao==='EGTB' && S.route.wps[S.route.wps.length-1].icao==='EGKA'"))
     check('two trip legs in the summary', 'Leg 1:' in pg.inner_text('#rc-summary') and 'Popham' in pg.inner_text('#rc-summary') and 'Leg 2:' in pg.inner_text('#rc-summary') and pg.locator('.rc-sector').count() == 2)
     pg.click('[data-rc-tab="script"]'); pg.wait_for_timeout(800)
