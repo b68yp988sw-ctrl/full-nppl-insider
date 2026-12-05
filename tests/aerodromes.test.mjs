@@ -7,9 +7,10 @@ const ctx = { window: {}, console };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 const load = f => vm.runInContext(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ctx);
-load('data/uk-aerodromes.js'); load('data/uk-windsocks.js'); load('data/uk-runways.js'); load('js/airfield-layout.js'); load('js/aerodromes.js');
+load('data/uk-aerodromes.js'); load('data/uk-windsocks.js'); load('data/uk-airstrips.js'); load('data/uk-runways.js'); load('js/airfield-layout.js'); load('js/aerodromes.js');
 const AE = ctx.window.AerodromeLayout, AL = ctx.window.AirfieldLayout, D = ctx.window.UK_AERODROMES, W = ctx.window.UK_WINDSOCKS;
 const chart = (() => { const s = fs.readFileSync(new URL('../data/uk-chart-data.js', import.meta.url), 'utf8'); return JSON.parse(s.slice(s.indexOf('{'), s.trimEnd().replace(/;$/, '').lastIndexOf('}') + 1)); })();
+const allApt = chart.apt.concat(ctx.window.UK_AIRSTRIPS.apt);   /* v68: the OpenStreetMap-only strips are chart aerodromes too */
 const apt = icao => chart.apt.find(a => a[0] === icao);
 const same = (x, y) => assert.equal(JSON.stringify(x), JSON.stringify(y));
 let pass = 0;
@@ -19,17 +20,18 @@ test('data file: marked OpenStreetMap, not official; compact enough for offline 
   assert.match(D.meta.source, /OpenStreetMap/); assert.match(D.meta.source, /Not official: Check with airfield/); assert.match(D.meta.source, /ODbL/);
   const n = fs.statSync(new URL('../data/uk-aerodromes.js', import.meta.url)).size;
   assert.ok(n < 700 * 1024, 'size ' + n);
-  assert.ok(Object.keys(D.ad).length >= 300);
+  assert.ok(Object.keys(D.ad).length >= 500, 'sites with a layout ' + Object.keys(D.ad).length);
 });
 test('every entry belongs to a chart aerodrome, and its origin is that aerodrome (within 1 m)', () => {
-  const keyed = new Map(chart.apt.map(a => [AL.key(a), a]));
+  const keyed = new Map(allApt.map(a => [AL.key(a), a]));
   for (const [k, e] of Object.entries(D.ad)) {
     const a = keyed.get(k); assert.ok(a, 'unknown aerodrome ' + k);
     assert.ok(AL.distM([e.o[0] / 1e5, e.o[1] / 1e5], [a[2], a[3]]) < 1.2, k);
   }
 });
 test('the key is the same as the runway key (ICAO code, or name and position)', () => {
-  for (const a of chart.apt) assert.equal(AE.key(a), AL.key(a));
+  for (const a of allApt) assert.equal(AE.key(a), AL.key(a));
+  assert.equal(new Set(allApt.map(a => AE.key(a))).size, allApt.length, 'keys are unique across the chart and the strips');
 });
 test('decode: delta-encoded integers back to degrees', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(AE.coords([10, 20, 5, -5, 0, 1], [5100000, -80000]))), [[51.0001, -0.7998], [51.00015, -0.79985], [51.00015, -0.79984]]);
@@ -106,8 +108,8 @@ test('the chart code loads the data lazily, draws under the runways, and says "n
   assert.match(sw, /\.\/data\/uk-windsocks\.js/);
   assert.match(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /js\/aerodromes\.js/);
 });
-test('version v56 in all three places', () => {
-  const v = 'v67-20261205-radio-fixes', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+test('version in all three places', () => {
+  const v = 'v68-20261205-strip-layouts', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   assert.ok(rd('sw.js').includes("CACHE_VERSION = CACHE_PREFIX + '" + v + "'")); assert.ok(rd('js/app.js').includes('<b>' + v + '</b>')); assert.ok(rd('js/pwa.js').includes('sw.js?v=' + v));
 });
 
@@ -116,11 +118,12 @@ test('windsocks: OpenStreetMap nodes only, marked not official, compact', () => 
   assert.match(W.meta.source, /Precise point positions only/);
   const n = Object.values(W.ad).reduce((a, w) => a + w.length, 0);
   assert.ok(Object.keys(W.ad).length >= 80 && n >= 100);
+  assert.ok(n >= 205);
   const bytes = fs.statSync(new URL('../data/uk-windsocks.js', import.meta.url)).size;
   assert.ok(bytes < 40 * 1024, 'size ' + bytes);
 });
 test('every windsock belongs to a chart aerodrome and is a precise lat, lon, OpenStreetMap id', () => {
-  const keyed = new Map(chart.apt.map(a => [AL.key(a), a]));
+  const keyed = new Map(allApt.map(a => [AL.key(a), a]));
   for (const [k, ws] of Object.entries(W.ad)) {
     assert.ok(keyed.has(k), 'unknown ' + k);
     for (const w of ws) {

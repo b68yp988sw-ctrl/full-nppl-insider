@@ -11,7 +11,8 @@ ctx.globalThis = ctx;
 vm.createContext(ctx);
 const rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const load = f => vm.runInContext(rd(f), ctx);
-load('data/uk-airstrips.js'); load('data/uk-chart-data.js'); load('data/uk-runways.js'); load('js/airfield-layout.js');
+load('data/uk-airstrips.js'); load('data/uk-aerodromes.js'); load('data/uk-windsocks.js'); load('js/aerodromes.js'); load('data/uk-chart-data.js'); load('data/uk-runways.js'); load('js/airfield-layout.js');
+const AE = ctx.window.AerodromeLayout, LAY = ctx.window.UK_AERODROMES, SOCK = ctx.window.UK_WINDSOCKS;
 const X = ctx.window.UK_AIRSTRIPS, U = ctx.window.UK_CHART, AL = ctx.window.AirfieldLayout;
 let pass = 0;
 const test = (name, fn) => { try { fn(); pass++; console.log('ok  ', name); } catch (e) { console.error('FAIL', name, '\n', e.stack || e.message); process.exitCode = 1; } };
@@ -102,6 +103,49 @@ test('radio: a frequency only as a hint, and only where OpenStreetMap states it 
   const first = calls.find(c => c.zone === 'dep' && c.unknownSvc);
   assert.match(first.note, new RegExp('OpenStreetMap lists ' + h[8].f.replace('.', '\\.') + '.*only a hint'));
   assert.equal(first.f, null, 'never used as the unit frequency');
+});
+
+/* ---- v68: buildings, boundaries, aprons, taxiways and windsocks for the strips ---- */
+const strip = n => X.apt.find(r => r[1] === n);
+test('v68: hundreds of strips now have a layout (boundary, taxiways, aprons, buildings) from OpenStreetMap', () => {
+  const have = X.apt.filter(r => AE.hasLayout(r));
+  assert.ok(have.length >= 190, 'strips with a layout ' + have.length);
+  const sum = k => have.reduce((n, r) => n + (LAY.ad[AL.key(r)][k] || []).length, 0);
+  assert.ok(sum('t') >= 100 && sum('a') >= 30 && sum('b') >= 60 && sum('h') >= 150, JSON.stringify(['t', 'a', 'b', 'h'].map(sum)));
+});
+test('v68: Spence, a strip with an outline, taxiways and buildings, draws them all close to the strip', () => {
+  const r = strip('Spence'), d = AE.layout(r);
+  assert.ok(d.b.length >= 1 && d.t.length >= 5 && d.h.length >= 5);
+  const km = p => Math.hypot((p[0] - r[2]) * 111.32, (p[1] - r[3]) * 111.32 * Math.cos(r[2] * Math.PI / 180));
+  d.t.forEach(t => t.p.forEach(p => assert.ok(km(p) < 1.5, 'taxiway ' + km(p))));
+  d.h.forEach(h => h.forEach(p => assert.ok(km(p) < 1.5, 'building ' + km(p))));
+});
+test('v68: a strip beside a big airport takes nothing of the airport (Vallance Byways next to Gatwick)', () => {
+  const v = strip('Vallance Byways'), g = U.apt.find(a => a[0] === 'EGKK'), d = AE.layout(v);
+  assert.ok(AE.layout(g).t.length > 100, 'Gatwick keeps its taxiways');
+  assert.ok(d.t.length <= 5 && d.t.length >= 1);
+  d.t.forEach(t => t.p.forEach(p => assert.ok(Math.hypot((p[0] - v[2]) * 111.32, (p[1] - v[3]) * 111.32 * 0.62) < 1.0, 'only the strip\'s own taxiways')));
+});
+test('v68: no houses: every building drawn for a strip is a hangar, a farm / industrial building or inside its mapped outline', () => {
+  /* the rule itself is tested in tests/py/test_uk_osm_airstrips_layout.py; here the data: Cliffe (houses beside the runway end) shows none */
+  const c = strip('Cliffe'); assert.ok(!c || !AE.layout(c) || (AE.layout(c).h || []).length === 0);
+  const g = strip('Garforth'); assert.ok(!g || !AE.layout(g) || (AE.layout(g).h || []).length < 10, 'no polytunnel / caravan rows');
+});
+test('v68: windsocks on strips: only five, each checked on the photograph; the rest left out', () => {
+  const on = X.apt.filter(r => (SOCK.ad[AL.key(r)] || []).length);
+  assert.equal(on.length, 5, on.map(r => r[1]).join(', '));
+  const ids = on.flatMap(r => SOCK.ad[AL.key(r)].map(w => w[2]));
+  assert.equal(JSON.stringify(ids.sort((a, b) => a - b)), '[1868670045,7839665549,9945399558,11048472065,12886649085]');
+  assert.match(fs.readFileSync(new URL('../server/uk_osm_windsocks.py', import.meta.url), 'utf8'), /V68_EXCLUDED/);
+});
+test('v68: the original aerodromes keep their windsocks (Booker, Shoreham, Popham)', () => {
+  assert.equal(AE.windsocks(U.apt.find(a => a[0] === 'EGTB')).length, 1);
+  assert.equal(AE.windsocks(U.apt.find(a => a[0] === 'EGKA')).length, 1);
+  assert.equal(AE.windsocks(U.apt.find(a => a[0] === 'EGHP')).length, 3);
+});
+test('v68: Help & terms describes what is drawn for strips and what is left out', () => {
+  const h = rd('js/help-terms.js');
+  assert.match(h, /aprons, taxiways, hangars and other airfield buildings/); assert.match(h, /plain building=yes/); assert.match(h, /checked on the satellite photograph/);
 });
 
 console.log(`\n${pass} passed`);

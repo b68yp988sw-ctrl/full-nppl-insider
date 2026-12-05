@@ -3656,7 +3656,7 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-fab { position: absolute; z-index: 1100; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1.5px solid rgba(255,255,255,.75); background: rgba(13,12,30,.9); color: #fff; font: 800 13.5px/1 var(--font); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .rc-expand { top: 10px; right: 10px; }
 /* one row at the bottom left: Tap adds point, then Clear and Undo, on the inline map and in full screen */
-.rc-moderow { position: absolute; z-index: 1100; bottom: 22px; left: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; flex-wrap: nowrap; max-width: calc(100% - 64px); }
+.rc-moderow { position: absolute; z-index: 1100; bottom: 38px; left: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; flex-wrap: nowrap; max-width: calc(100% - 64px); }
 .rc-moderow > .rc-fab { position: static; pointer-events: auto; }
 .rc-mode.on { background: #065f46; border-color: #6ee7b7; }
 .rc-fscluster { display: none; }
@@ -3874,13 +3874,13 @@ html.rc-map-open, html.rc-map-open body { overflow: hidden; }
 .rc-stage.rc-full .rc-expand { top: 6px; right: 6px; min-height: 50px; padding: 0 14px; background: #b91c1c; border-color: #fff; font-size: 15px; }
 .rc-stage.rc-full .rc-keybtn { top: 64px; right: 6px; min-height: 44px; }
 .rc-stage.rc-full .rc-stamp { top: 64px; left: 6px; right: 70px; }
-.rc-stage.rc-full .rc-fscluster { display: flex; position: absolute; left: 8px; bottom: 74px; z-index: 1100; align-items: center; gap: 6px; }
+.rc-stage.rc-full .rc-fscluster { display: flex; position: absolute; left: 8px; bottom: 90px; z-index: 1100; align-items: center; gap: 6px; }
 .rc-stage.rc-full .rc-fsalt { display: flex; position: static; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(13,12,30,.9); border: 1.5px solid rgba(255,255,255,.6); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .rc-stage.rc-full .rc-fsclear:not([hidden]), .rc-stage.rc-full .rc-fsundo:not([hidden]) { display: inline-flex; min-height: 44px; padding: 0 9px; font-size: 13px; gap: 4px; }
 .rc-stage.rc-full .rc-fsclear.armed:not([hidden]) { padding: 0 8px; }
 .rc-fsstep { width: 44px; height: 44px; border-radius: 9px; border: 0; background: #334155; color: #fff; font: 800 22px/1 var(--font); cursor: pointer; }
 .rc-fsalt-v { min-width: 76px; text-align: center; color: #fff; font: 800 14px/1 var(--font); }
-.rc-stage.rc-full .rc-moderow { bottom: 22px; left: 8px; }
+.rc-stage.rc-full .rc-moderow { bottom: 38px; left: 8px; }
 .rc-stage.rc-full .rc-mode { min-height: 44px; }
 .rc-mid { background: none; border: 0; }
 .rc-mid span { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: 11px; border-radius: 50%; background: #fff; color: #111; border: 2px solid #111; font: 900 16px/1 var(--font); box-shadow: 0 1px 5px rgba(0,0,0,.45); }

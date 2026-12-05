@@ -44,6 +44,9 @@ with sync_playwright() as p:
     check('zoomed in: not official / PPR likely / Check with airfield', 'OpenStreetMap, not official' in t and 'PPR likely: Check with airfield' in t)
     for tab in ('caa', 'sat', 'simple'):
         view(tab, 52.3, -2.7, 9.6)
+        pg.evaluate("()=>document.getElementById('rc-map').scrollIntoView({block:'center'})")
+        o = pg.evaluate("()=>{const a=document.querySelector('#rc-map .leaflet-control-attribution').getBoundingClientRect(), m=document.getElementById('rc-moderow').getBoundingClientRect(); return !(m.top < a.bottom && m.bottom > a.top && m.left < a.right && m.right > a.left)}")
+        check('v68: the Tap adds point / Undo row is clear of the map credits (%s)' % tab, o)
         k = pg.evaluate("()=>{const k=document.getElementById('rc-key');k.hidden=false;const t=k.innerText;k.hidden=true;return t}")
         check('Key (%s) explains the dashed ring and the label' % tab, 'Dashed ring, S:' in k and 'PPR (prior permission required) likely' in k)
     pg.evaluate("()=>RouteChartUI._t.setExpanded(false)"); pg.wait_for_timeout(600)

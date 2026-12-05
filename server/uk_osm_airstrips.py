@@ -64,7 +64,15 @@ def similar(n1, n2):
     return bool(a & b) or any(x.startswith(y) or y.startswith(x) for x in a for y in b if min(len(x), len(y)) >= 4)
 
 
-def key_of(a): return a[0] or ('@%s@%.3f,%.3f' % (a[1], a[2], a[3]))  # same key as build-uk-runways.py / js/aerodromes.js
+def fixed3(x):
+    """x to 3 decimals the way JavaScript's Number.toFixed(3) does it (an exact tie rounds away from zero, Python's % rounds to even):
+    the key must be identical in the data builders and in js/airfield-layout.js"""
+    from decimal import Decimal, ROUND_HALF_UP
+    q = Decimal(abs(x)).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+    return ('-' if x < 0 else '') + str(q)
+
+
+def key_of(a): return a[0] or ('@%s@%s,%s' % (a[1], fixed3(a[2]), fixed3(a[3])))  # same key as build-uk-runways.py / js/aerodromes.js
 
 
 def ele_ft(t):

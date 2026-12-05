@@ -57,6 +57,54 @@ class T(unittest.TestCase):
         data, _ = U.build(APT, U.extract([way(1, {'building': 'hangar'}, tiny)]))
         self.assertEqual(data['ad'], {})
 
+    # ---- v68: strips, uncertain features, buildings ----
+    def test_key_matches_javascript_toFixed_on_an_exact_tie(self):
+        # Crossmaglen Airstrip is at 54.0625: JavaScript's toFixed(3) gives 54.063, Python's %.3f gives 54.062 (round to even)
+        self.assertEqual(U.fixed3(54.0625), '54.063'); self.assertEqual(U.fixed3(-6.5593), '-6.559'); self.assertEqual(U.fixed3(-0.0003), '-0.000')
+        self.assertEqual(U.key_of([None, 'Crossmaglen Airstrip', 54.0625, -6.5593]), '@Crossmaglen Airstrip@54.063,-6.559')
+
+    def test_unsure_features_are_left_out(self):
+        for t in ({'disused': 'yes'}, {'abandoned:aeroway': 'taxiway'}, {'construction': 'yes'}, {'proposed:aeroway': 'apron'}, {'fixme': 'position approximate'}):
+            self.assertTrue(U.unsure(t), t)
+        self.assertFalse(U.unsure({'aeroway': 'taxiway', 'ref': 'A', 'surface': 'asphalt'}))
+        self.assertIsNone(U.classify({'tags': {'aeroway': 'taxiway', 'disused': 'yes'}}))
+
+    def test_an_outline_flagged_check_boundary_still_counts_but_a_disused_one_does_not(self):
+        self.assertFalse(U.unsure_boundary({'aeroway': 'aerodrome', 'fixme': 'check boundary'}))
+        self.assertTrue(U.unsure_boundary({'aeroway': 'aerodrome', 'disused': 'yes'}))
+
+    def test_a_house_beside_the_runway_is_not_an_airfield_building(self):
+        ring = [(51.0001, -1.0), (51.0001, -0.9995), (51.0004, -0.9995), (51.0004, -1.0), (51.0001, -1.0)]   # about 35 m x 33 m, 25 m from the line
+        rwy = [((51.0, -1.001), (51.0, -0.998))]
+        self.assertFalse(U.building_ok({'building': 'house'}, ring, [], rwy))
+        self.assertFalse(U.building_ok({'building': 'yes'}, ring, [], rwy), 'a plain building=yes with no outline is usually a house')
+        self.assertFalse(U.building_ok({'building': 'barn', 'addr:housenumber': '4'}, ring, [], rwy))
+        self.assertTrue(U.building_ok({'building': 'hangar'}, ring, [], rwy))
+        self.assertTrue(U.building_ok({'building': 'barn'}, ring, [], rwy))
+        self.assertFalse(U.building_ok({'building': 'barn'}, ring, [], []), 'no outline and no runway line: nothing generic')
+        far = [((51.01, -1.001), (51.01, -0.998))]
+        self.assertFalse(U.building_ok({'building': 'barn'}, ring, [], far), 'more than 120 m from the runway')
+
+    def test_inside_the_mapped_outline_a_plain_building_counts_if_big_enough(self):
+        ring = [(51.0001, -1.0), (51.0001, -0.9995), (51.0004, -0.9995), (51.0004, -1.0), (51.0001, -1.0)]
+        outline = [[(50.999, -1.002), (50.999, -0.997), (51.001, -0.997), (51.001, -1.002), (50.999, -1.002)]]
+        self.assertTrue(U.building_ok({'building': 'yes'}, ring, outline, []))
+        tiny = [(51.0001, -1.0), (51.0001, -0.99995), (51.00012, -0.99995), (51.00012, -1.0), (51.0001, -1.0)]
+        self.assertFalse(U.building_ok({'building': 'yes'}, tiny, outline, []))
+
+    def test_extract_buildings_skips_disused_and_unclosed(self):
+        els = [way(1, {'building': 'yes'}, SQ), way(2, {'building': 'yes', 'disused': 'yes'}, SQ), way(3, {'building': 'yes'}, SQ[:3]), way(4, {'highway': 'service'}, SQ)]
+        self.assertEqual([b['id'] for b in U.extract_buildings(els)], ['w1'])
+
+    def test_a_strip_beside_a_big_airport_takes_none_of_the_airports_features(self):
+        apts = [['EGXX', 'Testfield', 51.0, -1.0, 'large', 90, 100, 0], [None, 'Glebe Farm', 51.0, -0.98, 'strip', 0, 0, 0]]   # about 1.4 km apart
+        tw = way(9, {'aeroway': 'taxiway', 'ref': 'A'}, [(51.0, -0.99), (51.0, -0.9895)])      # 750 m from the strip, 700 m from the airport
+        data, _ = U.build(apts, U.extract([tw]), strip_keys=[U.key_of(apts[1])])
+        self.assertNotIn(U.key_of(apts[1]), data['ad']); self.assertIn('EGXX', data['ad'])
+
+    def test_seg_distance(self):
+        self.assertAlmostEqual(U.seg_dist_m((51.0, -1.0), (51.001, -1.001), (51.001, -0.999)), 111.32, delta=1)
+
     def test_generated_file_is_marked_not_official(self):
         p = os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'uk-aerodromes.js')
         head = open(p, encoding='utf-8').read(700)

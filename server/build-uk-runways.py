@@ -32,7 +32,15 @@ OSM_SURF = {'grass': 'grass', 'asphalt': 'paved', 'paved': 'paved', 'concrete': 
 def r7(x): return round(x, 6)
 
 
-def key_of(a): return a[0] or ('@%s@%.3f,%.3f' % (a[1], a[2], a[3]))  # two strips share a name (Glebe Farm)
+def fixed3(x):
+    """x to 3 decimals the way JavaScript's Number.toFixed(3) does it (an exact tie rounds away from zero, Python's % rounds to even):
+    the key must be identical in the data builders and in js/airfield-layout.js"""
+    from decimal import Decimal, ROUND_HALF_UP
+    q = Decimal(abs(x)).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+    return ('-' if x < 0 else '') + str(q)
+
+
+def key_of(a): return a[0] or ('@%s@%s,%s' % (a[1], fixed3(a[2]), fixed3(a[3])))  # two strips share a name (Glebe Farm)
 
 
 def axis(b):  # direction without sense, 0-180

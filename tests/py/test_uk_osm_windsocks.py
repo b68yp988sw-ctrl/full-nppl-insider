@@ -65,5 +65,16 @@ class T(unittest.TestCase):
         self.assertIn('Check with airfield', head)
 
 
+    def test_v68_excluded_ids_stay_out_and_the_key_matches_javascript(self):
+        self.assertEqual(len(U.V68_EXCLUDED), 21)
+        self.assertTrue(set(U.V68_EXCLUDED) <= set(U.EXCLUDE_IDS))
+        self.assertEqual(U.key_of([None, 'Crossmaglen Airstrip', 54.0625, -6.5593]), '@Crossmaglen Airstrip@54.063,-6.559')
+
+    def test_uncertain_windsock_tags_are_left_out(self):
+        for t in ({'fixme': 'move'}, {'note': 'approximate position'}, {'disused': 'yes'}):
+            self.assertTrue(U.uncertain(dict(t, aeroway='windsock')), t)
+        self.assertFalse(U.uncertain({'aeroway': 'windsock'}))
+
+
 if __name__ == '__main__':
     unittest.main()
