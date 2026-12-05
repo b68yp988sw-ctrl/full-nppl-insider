@@ -595,22 +595,68 @@
       calls.push(X({ s: 0.03, kind: 'takeoff', title: 'Take-off', unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit && depUnit.why, ut: dT, zone: 'dep',
         x: [['me', cs + ', ready for departure.'], ['atc', cs + ', runway [designator], cleared for take-off, surface wind [direction] degrees [speed] knots.'], ['rb', 'Runway [designator], cleared for take-off, ' + cs + '.']],
         note: 'Say "departure", not "take-off", until you are cleared for take-off (CAP 413 Figure 24).' }));
-    } else
-    calls.push(X({
-      s: 0, kind: 'departure', title: 'Before departure', unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit && depUnit.why, ut: dT,
-      x: dT === 'AG' ? [
-        ['me', dN + ', ' + cs + ', radio check ' + (F(depUnit) || '[frequency]') + '.'],
-        ['atc', cs + ', ' + dN + ', readability five.'],
-        ['me', cs + ', ' + type + ' at [parking position], VFR to ' + arrName + ', [number] POB, request departure information.'],
-        ['atc', cs + ', runway [designator], [left/right]-hand, surface wind [direction] degrees [speed] knots, QNH [pressure].'],
-        ['rb', 'Runway [designator], QNH [pressure], ' + cs + '.']
-      ] : [
-        ['me', dN + ', ' + cs + ', ' + type + ' at [parking position], request taxi for VFR flight to ' + arrName + ', [number] POB.'],
-        ['atc', cs + ', taxi holding point [designator] runway [designator]' + (dT === 'AFIS' ? ', [left/right]-hand circuit' : '') + ', QNH [pressure].'],
-        ['rb', 'Taxi holding point [designator] runway [designator], QNH [pressure], ' + cs + '.']
-      ],
-      note: 'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level.' + (depUnit ? '' : ' Check the departure airfield\'s radio service and frequency in the UK AIP or with the airfield.' + hintText(dep))
-    }));
+    } else if (!depUnit) {
+      /* v63: an airfield that is not in the UK AIP (for example Popham): the service type is NOT guessed */
+      var hh = airfieldHint(dep, opts.airspaces || []);
+      calls.push(X({
+        s: 0, kind: 'departure', title: 'Before departure: Check with airfield', unit: dN, f: null, src: null, why: null, ut: 'AG', zone: 'dep', unknownSvc: true,
+        x: [['me', dN + ', ' + cs + ', ' + type + ' at [parking position], VFR to ' + arrName + ', [number] POB, [your request: Check with airfield].']],
+        note: 'Check with airfield: this airfield is not in the UK AIP data held here, so the radio service (air/ground "Radio", flight information "Information", air traffic control "Tower", or none), the call sign and the frequency are not known. ' +
+          'Ask the airfield before you fly, then use the matching calls: "Radio": radio check and taxi information; "Information": request taxi; "Tower": request taxi, with read-back. ' +
+          'If the airfield publishes no frequency but publishes SAFETYCOM (135.480 MHz, UK AIP GEN 3.4), make blind calls addressed "' + depName + ' Traffic": "' + depName + ' Traffic, ' + cs + ', taxiing for runway [designator], ' + depName + '" and "' + depName + ' Traffic, ' + cs + ', lining up for departure runway [designator], ' + depName + '" (CAP 413 para 4.182 and 4.192-4.193); no reply is expected, and SAFETYCOM is not an air traffic service. ' +
+          (hh ? 'openAIP lists "' + hh.cs + '" on ' + hh.f + ' for this airfield; it is not in the UK AIP, so that is only a hint. ' : '') +
+          'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level.'
+      }));
+      calls.push({ s: 0.03, kind: 'warn', title: 'Take-off and departure calls: Check with airfield', warn: true, zone: 'dep', grpDep: true,
+        note: 'Which calls to make at the holding point, on take-off and when leaving depend on the airfield\'s service (CAP 413 Chapter 4). That is not known for ' + depName + ': Check with airfield.' });
+    } else {
+      /* v63: apron, holding point and take-off calls by service type (AIP AD 2.18 service of the departure unit):
+           A/G "Radio" (AGCS): CAP 413 Chapter 4 Table 3 and para 4.153, CAA SSL 22 "Air/Ground Communication Service":
+             radio check and taxi information, then ready for departure: information only, never "cleared" and never "at your discretion".
+           AFIS "Information": CAA SSL 22 "Aerodrome Flight Information Service" (Departure); CAP 413 para 4.80-4.83 Table 1:
+             request taxi (FISO may instruct on the ground), report ready for departure, "take-off at your discretion".
+           ATC "Tower": CAA SSL 22 "Departure" (ATC) and CAP 413 Figure 24: request taxi, taxi holding point, ready for
+             departure, "cleared for take-off", each read back. */
+      var atisN = depAd && depAd.atis, isAtc = dT === 'TWR' || dT === 'ATC', atisBit = atisN && (isAtc || dT === 'AFIS') ? ', information [letter], QNH [pressure]' : '';
+      var atisNote = atisN && (isAtc || dT === 'AFIS') ? 'Before this call, listen to ' + atisN[0] + ' ' + atisN[1] + ' (the ATIS, automatic terminal information service; UK AIP AD 2.18 ' + dep.icao + ') and include the information letter and the QNH in your first call (CAA SSL 22). ' : '';
+      var common = 'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level. Where you are not given a value here it is shown in [brackets]: you are given it on the day. ';
+      var sepGround = ' If the AIP lists a separate Ground frequency for ' + (dep.icao || 'this airfield') + ' (UK AIP AD 2.18), make the taxi request to Ground instead.';
+      var firstX, firstTitle, firstNote, toX, toTitle, toNote;
+      if (dT === 'AG') {
+        firstTitle = 'On the apron: radio check and taxi information';
+        firstX = [
+          ['me', dN + ', ' + cs + ', ' + type + ' at [parking position], VFR to ' + arrName + ', [number] POB, radio check ' + (F(depUnit) || '[frequency: Check with airfield]') + ' and request taxi information.'],
+          ['atc', cs + ', ' + dN + ', readability five, runway [designator] [left/right]-hand circuit, QNH [pressure] hectopascals.'],
+          ['me', cs + ', readability five also, taxiing for runway [designator], QNH [pressure].'],
+          ['atc', cs + ', roger.']];
+        firstNote = 'Air/Ground Communication Service (AGCS, call sign "Radio"): the operator passes information only. There is no taxi clearance and no "at your discretion": you decide when it is safe to move (CAP 413 Chapter 4 Table 3 and para 4.153; CAA SSL 22). The operator\'s traffic information comes from other pilots\' reports and may be incomplete.';
+        toTitle = 'Holding point: ready for departure';
+        toX = [['me', cs + ', ready for departure.'], ['atc', cs + ', roger. No reported traffic, surface wind [direction] degrees [speed] knots.'], ['me', 'Roger, taking off, ' + cs + '.']];
+        toNote = 'Information only: "No reported traffic" means none has been reported to the operator, so keep your own look-out. You decide when to take off (CAP 413 para 4.153).';
+      } else if (dT === 'AFIS') {
+        firstTitle = 'On the apron: request taxi';
+        firstX = [
+          ['me', dN + ', ' + cs + ', ' + type + ' at [parking position]' + atisBit + ', request taxi for VFR flight to ' + arrName + ', [number] POB.'],
+          ['atc', cs + ', ' + dN + ', taxi holding point [designator] for runway [designator], [left/right]-hand circuit' + (atisN ? '' : ', QNH [pressure]') + '.'],
+          ['rb', 'Taxi holding point [designator] runway [designator]' + (atisN ? '' : ', QNH [pressure]') + ', ' + cs + '.']];
+        firstNote = atisNote + 'Aerodrome Flight Information Service (AFIS, call sign "Information"): in the UK a flight information service officer (FISO) may give taxi instructions to aircraft on the ground up to the runway holding point, but not to aircraft in the air (CAA SSL 22; CAP 413 para 4.76-4.79). Do not ask for "instructions" or "clearance".';
+        toTitle = 'Holding point: ready for departure';
+        toX = [['me', cs + ', holding point [designator], ready for departure.'], ['atc', cs + ', roger, no reported traffic, take-off at your discretion, surface wind [direction] degrees [speed] knots.'], ['me', 'Taking off runway [designator], ' + cs + '.']];
+        toNote = 'Say "ready for departure", not "ready for take-off". "Take-off at your discretion" means the FISO is no longer giving you instructions: it is not a clearance and you decide whether it is safe (CAA SSL 22; CAP 413 Chapter 4 Table 1).';
+      } else {
+        firstTitle = 'On the apron: request taxi';
+        firstX = [
+          ['me', dN + ', ' + cs + ', ' + type + ' at [parking position]' + atisBit + ', request taxi for VFR flight to ' + arrName + ', [number] POB.'],
+          ['atc', cs + ', taxi holding point [designator] runway [designator]' + (atisN ? '' : ', QNH [pressure]') + '.'],
+          ['rb', 'Taxi holding point [designator] runway [designator]' + (atisN ? '' : ', QNH [pressure]') + ', ' + cs + '.']];
+        firstNote = atisNote + 'Air traffic control (ATC): the taxi instruction has a clearance limit, normally the holding point of the runway in use. Read back the taxi instruction (CAA SSL 22 "Departure"; CAP 413 Chapter 4).' + sepGround;
+        toTitle = 'Holding point: ready for departure, take-off clearance';
+        toX = [['me', cs + ', ready for departure.'], ['atc', cs + ', runway [designator], cleared for take-off, surface wind [direction] degrees [speed] knots.'], ['rb', 'Runway [designator], cleared for take-off, ' + cs + '.']];
+        toNote = 'Say "ready for departure", never "take-off", until you have the clearance. Do not enter the runway without it (CAA SSL 22; CAP 413 Figure 24).';
+      }
+      calls.push(X({ s: 0, kind: 'departure', title: firstTitle, unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit.why, ut: dT, zone: 'dep', svcType: dT, x: firstX, note: common + firstNote }));
+      calls.push(X({ s: 0.03, kind: 'takeoff', title: toTitle, unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit.why, ut: dT, zone: 'dep', svcType: dT, x: toX, note: toNote }));
+    }
     var firstCtrl = A.airspace.find(function (x) { return (x.kind === 'CTR' || x.kind === 'CTA' || x.kind === 'TMA') && x.vertical === 'inside' && /[ABCD]/.test(x.cls) &&
       !(dzOn && x.startsInside && x.svc && x.svc.cs === dzU.cs) && !(azOn && x.endsInside && x.svc && x.svc.cs === azU.cs); });
     if (firstCtrl && !dzOn) {
@@ -631,7 +677,10 @@
         x: [['atc', cs + ', contact ' + dzU.cs + ' on ' + (dzU.f || '[frequency: Check with airfield]') + '.'], ['rb', dzU.cs + ' ' + (dzU.f || '[frequency]') + ', ' + cs + '.']],
         note: 'Keep the squawk you were given. The Tower hands you to ' + dzU.cs + ', which controls the ' + titleCase(depZone.name) + (dzU.why ? ' (' + dzU.why + ')' : '') + '.' }));
     } else if (depAtz) {
-      calls.push(X({ s: Math.max(0.2, depAtz.sOut - 0.3), kind: 'leave-atz', title: 'Leaving the ATZ', unit: AU(depUnit), f: F(depUnit), src: S(depUnit), why: depUnit && depUnit.why, ut: UT(depUnit),
+      calls.push(X({ s: Math.max(0.2, depAtz.sOut - 0.3), kind: 'leave-atz', title: 'Leaving the ATZ and the frequency', unit: AU(depUnit), f: F(depUnit), src: S(depUnit), why: depUnit && depUnit.why, ut: UT(depUnit),
+        note: !depUnit ? 'Check with airfield: which service you are leaving is not known here.' :
+          'Report leaving the ATZ with your position and height (Rule 11, Rules of the Air Regulations 2015; CAA SSL 22), and say which frequency you are changing to (CAA SSL 22: good practice). ' +
+          (UT(depUnit) === 'AG' ? 'An air/ground operator only acknowledges: "roger" (CAP 413 Table 3; example "leaving the circuit").' : UT(depUnit) === 'AFIS' ? 'The FISO gives no instructions to aircraft in the air: "roger" (CAA SSL 22).' : 'ATC approves the change: "frequency change approved".'),
         x: [['me', cs + ', leaving the ATZ to the ' + compass16(trackDeg(dep, pointAt(route, depAtz.sOut))) + ', ' + sayAlt(alt0) + ', changing to [next frequency].'],
           ['atc', UT(depUnit) === 'AG' || UT(depUnit) === 'AFIS' ? cs + ', roger.' : cs + ', frequency change approved.']] }));
     }
@@ -1140,6 +1189,7 @@
     var secs = sectors(route);
     if (secs.length <= 1) return radioSequenceOne(route, analysis, opts);
     var out = [];
+    var DEPGROUND = { departure: 1, depclr: 1, takeoff: 1 };
     var KIND_ORD = { join: 1, circuit: 2, final: 3, landed: 4, 'leave-atz': 5, leave: 5, handover: 5, departure: 6, depclr: 7, takeoff: 8, 'dep-handover': 9, depzone: 10 };
     secs.forEach(function (sec, k) {
       var sub = { wps: sec.wps, alt: route.alt, legAlts: (route.legAlts || []).slice(sec.i0, sec.i1), tas: route.tas, wind: route.wind };
@@ -1151,7 +1201,10 @@
         arrCircuitUnit: airfieldUnit(arrWp, opts.detail || null, opts.airspaces || [], opts.ad || {})
       });
       radioSequenceOne(sub, An, subOpts).forEach(function (c) {
-        var copy = Object.assign({}, c, { s: c.s + sec.s0, leg: k + 1, legTitle: sec.title });
+        /* v63: at a stop-off the next leg's apron and take-off calls come just after the landing call, so the sim and Skip
+           reach every one of them in order (two calls at exactly the same distance would be passed as one) */
+        var dOff = k > 0 && (DEPGROUND[c.kind] || c.grpDep) ? 0.12 : 0;
+        var copy = Object.assign({}, c, { s: c.s + sec.s0 + dOff, leg: k + 1, legTitle: sec.title });
         if (c.bnd != null) {
           copy.bnd = c.bnd + sec.s0;
           if (c.capS != null) copy.capS = c.capS + sec.s0;

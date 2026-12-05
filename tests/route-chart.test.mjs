@@ -150,7 +150,7 @@ test('radio: departure first, joining and circuit last, all in distance order', 
   const calls = C.radioSequence(r, C.analyse(r, asp), { callsign: 'G-ABCD', depUnit: { cs: 'West Radio', f: '122.000', src: 'AIP' }, arrUnit: { cs: 'East Information', f: '123.000', src: 'AIP' } });
   assert.equal(calls[0].kind, 'departure');
   assert.equal(calls[0].s, 0);
-  assert.match(calls[0].pilot[0], /^West Radio, G-ABCD, radio check/);
+  assert.match(calls[0].pilot[0], /^West Radio, G-ABCD, .*radio check 122\.000 and request taxi information\.$/);
   assert.deepEqual(calls.slice(-4).map(c => c.kind), ['join', 'circuit', 'final', 'landed']);
   for (let i = 1; i < calls.length; i++) assert.ok(calls[i].s >= calls[i - 1].s, 'sorted');
 });
@@ -312,8 +312,8 @@ test('radio v3: Tower circuit is the real exchange (downwind, number, report fin
   const j = calls.find(c => c.kind === 'join');
   assert.equal(j.x[3][1], 'G-XXXX, join [left/right]-hand downwind runway [designator], QFE [pressure].');
   const d = calls[0];
-  assert.equal(d.x[0][1], 'West Radio, G-XXXX, radio check 126.555.');
-  assert.equal(d.x[1][1], 'G-XXXX, West Radio, readability five.');
+  assert.equal(d.x[0][1], 'West Radio, G-XXXX, C42 at [parking position], VFR to East, [number] POB, radio check 126.555 and request taxi information.');
+  assert.match(d.x[1][1], /^G-XXXX, West Radio, readability five, runway \[designator\]/);
   allLines(calls).forEach(t => assert.ok(!META.test(t), 'no description text: ' + t));
 });
 test('radio v3: AFIS circuit uses "land at your discretion"; air/ground gives wind only, never a clearance', () => {
@@ -487,7 +487,9 @@ test('radio v5: departure airfield inside a zone with only air/ground radio: hon
   const calls = C.radioSequence(r, C.analyse(r, [ctr, atz], { svcFor }), { depUnit: { cs: 'In Radio', f: '118.205', src: 'AIP', svc: 'A/G' } });
   const w = calls.find(c => c.warn && /inside the IN CTR/i.test(c.title));
   assert.ok(w && /Check with airfield/.test(w.note));
-  assert.ok(!calls.some(c => c.kind === 'depclr' || c.kind === 'takeoff'));
+  assert.ok(!calls.some(c => c.kind === 'depclr'));
+  const tk = calls.find(c => c.kind === 'takeoff');
+  assert.ok(tk && !/cleared|discretion/i.test(tk.x.map(e => e[1]).join(' ')), 'air/ground gives information, never a clearance');
 });
 test('radio v5: arrival into a control zone (mirrored): zone entry request, entry clearance via VRP, VRP report, Radar to Tower, short first call to Tower, QNH circuit', () => {
   const { ctr, atz, ad } = zoneRoute();
@@ -1055,6 +1057,120 @@ test('v62: stop-off route: call points and boundaries are measured along the who
     const m = c.timing.match(/at NM (\d+\.\d)/);
     if (m) assert.equal(m[1], c.bnd.toFixed(1), c.title + ' ' + c.timing);
   });
+});
+
+/* ---------- v63: apron, holding point and take-off calls by service type (CAP 413 Ch 4, CAA SSL 22, UK AIP AD 2.18) ---------- */
+const textOf = c => (c.x || []).map(e => e[1]).join(' | ');
+const depCalls = (calls, leg) => calls.filter(c => (leg == null || c.leg === leg || c.leg == null) && ['departure', 'takeoff', 'leave-atz'].includes(c.kind));
+test('v63: Wycombe (air/ground "Radio"): radio check + taxi information, information only, no clearance, no "at your discretion"', () => {
+  const { calls, U } = v62Real(['EGTB', 'EGKA']);
+  assert.equal(U.ad.EGTB.aero[2], 'A/G');
+  const d = calls.find(c => c.kind === 'departure'), t = calls.find(c => c.kind === 'takeoff');
+  assert.equal(d.unit, 'Wycombe Radio'); assert.equal(d.f, '126.555'); assert.equal(d.ut, 'AG');
+  assert.equal(d.title, 'On the apron: radio check and taxi information');
+  assert.match(d.x[0][1], /^Wycombe Radio, G-XXXX, C42 at \[parking position\], VFR to .*, radio check 126\.555 and request taxi information\.$/);
+  assert.match(d.x[1][1], /^G-XXXX, Wycombe Radio, readability five, runway \[designator\] \[left\/right\]-hand circuit, QNH \[pressure\] hectopascals\.$/);
+  assert.match(d.x[2][1], /^G-XXXX, readability five also, taxiing for runway \[designator\], QNH \[pressure\]\.$/);
+  assert.equal(t.unit, 'Wycombe Radio');
+  assert.equal(t.x[0][1], 'G-XXXX, ready for departure.');
+  assert.match(t.x[1][1], /No reported traffic, surface wind \[direction\] degrees \[speed\] knots\.$/);
+  assert.match(t.x[2][1], /^Roger, taking off, G-XXXX\.$/);
+  assert.ok(!/clear|discretion|taxi (to|holding)|hold short/i.test(textOf(t) + ' ' + d.x.slice(1).map(e => e[1]).join(' ')), 'an air/ground operator never clears or instructs');
+  assert.ok(/no taxi clearance/.test(d.note));
+  assert.ok(d.s === 0 && t.s > d.s && t.s < 0.5, 'apron call first, take-off call at the runway');
+});
+test('v63: Shoreham (ATC "Tower"): ATIS letter + QNH, taxi holding point read back, ready for departure, cleared for take-off read back', () => {
+  const { calls, U } = v62Real(['EGKA', 'EGHR']);
+  assert.equal(U.ad.EGKA.aero[2], 'TWR');
+  const d = calls.find(c => c.kind === 'departure'), t = calls.find(c => c.kind === 'takeoff');
+  assert.equal(d.unit, 'Shoreham Tower'); assert.equal(d.f, '123.155'); assert.equal(d.ut, 'TWR');
+  assert.equal(d.title, 'On the apron: request taxi');
+  assert.match(d.x[0][1], /^Shoreham Tower, G-XXXX, C42 at \[parking position\], information \[letter\], QNH \[pressure\], request taxi for VFR flight to .*, \[number\] POB\.$/);
+  assert.match(d.x[1][1], /^G-XXXX, taxi holding point \[designator\] runway \[designator\]\.$/);
+  assert.equal(d.x[2][0], 'rb'); assert.match(d.x[2][1], /^Taxi holding point \[designator\] runway \[designator\], G-XXXX\.$/);
+  assert.match(d.note, /Shoreham Information 130\.980 \(the ATIS/);
+  assert.equal(t.x[0][1], 'G-XXXX, ready for departure.');
+  assert.match(t.x[1][1], /^G-XXXX, runway \[designator\], cleared for take-off, surface wind/);
+  assert.equal(t.x[2][0], 'rb'); assert.match(t.x[2][1], /^Runway \[designator\], cleared for take-off, G-XXXX\.$/);
+  assert.ok(!/take-?off/i.test(t.x[0][1]), 'say departure, never take-off, before the clearance');
+});
+test('v63: Duxford (AFIS "Information"): request taxi, FISO gives holding point, "take-off at your discretion" (not a clearance), never "cleared"', () => {
+  const { calls, U } = v62Real(['EGSU', 'EGTB']);
+  assert.equal(U.ad.EGSU.aero[2], 'AFIS');
+  const d = calls.find(c => c.kind === 'departure'), t = calls.find(c => c.kind === 'takeoff'), lv = calls.find(c => c.kind === 'leave-atz');
+  assert.equal(d.unit, 'Duxford Information'); assert.equal(d.f, '122.080'); assert.equal(d.ut, 'AFIS');
+  assert.match(d.x[0][1], /^Duxford Information, G-XXXX, C42 at \[parking position\], request taxi for VFR flight to .*, \[number\] POB\.$/);
+  assert.match(d.x[1][1], /^G-XXXX, Duxford Information, taxi holding point \[designator\] for runway \[designator\], \[left\/right\]-hand circuit, QNH \[pressure\]\.$/);
+  assert.match(d.note, /may give taxi instructions to aircraft on the ground/);
+  assert.match(t.x[0][1], /ready for departure\.$/);
+  assert.match(t.x[1][1], /take-off at your discretion, surface wind/);
+  assert.match(t.x[2][1], /^Taking off runway \[designator\], G-XXXX\.$/);
+  assert.ok(!/cleared/i.test(textOf(t)), 'a FISO never clears');
+  assert.ok(!/at my discretion/i.test(textOf(t)));
+  assert.match(lv.x[1][1], /roger\.$/, 'an AFIS gives no instruction to aircraft in the air');
+  assert.match(lv.title, /Leaving the ATZ and the frequency/);
+});
+test('v63: Popham (not in the AIP): the service type is not guessed: Check with airfield, no take-off or clearance wording', () => {
+  const { calls } = v62Real(['EGHP', 'EGKA']);
+  const d = calls.find(c => c.kind === 'departure'), w = calls.find(c => c.warn && /Take-off and departure calls/.test(c.title));
+  assert.equal(d.unit, '[airfield radio]'); assert.equal(d.unknownSvc, true);
+  assert.match(d.title, /Check with airfield/);
+  assert.ok(!d.x.some(e => e[0] === 'atc' || e[0] === 'rb'), 'no invented reply');
+  assert.ok(!calls.some(c => c.kind === 'takeoff' || c.kind === 'depclr'));
+  assert.ok(w && /Check with airfield/.test(w.title + w.note));
+  assert.match(d.note, /SAFETYCOM \(135\.480 MHz, UK AIP GEN 3\.4\)/);
+  assert.match(d.note, /"Popham Traffic, G-XXXX, taxiing for runway \[designator\], Popham"/);
+  assert.ok(!/Popham Radio/.test(textOf(d)), 'no invented call sign');
+});
+test('v63: every AIP aerodrome with a unit gets the wording of its own service type', () => {
+  const { U } = v62Real(['EGTB', 'EGKA']);
+  const mk = icao => {
+    const p = U.apt.find(x => x[0] === icao); if (!p) return null;
+    const a = { lat: p[2], lon: p[3], name: p[1], short: p[1], icao };
+    const b = { lat: p[2] + 0.5, lon: p[3] + 0.5, name: 'Far', short: 'Far', icao: 'EGXX' };
+    const r = { wps: [a, b], alt: 2000, legAlts: [], tas: 80, wind: { dir: 0, kt: 0, ref: 'T' } };
+    return C.radioSequence(r, C.analyse(r, []), { ad: U.ad, airspaces: [], depUnit: C.airfieldUnit(a, null, [], U.ad) });
+  };
+  let n = 0;
+  Object.keys(U.ad).forEach(icao => {
+    const ad = U.ad[icao], u = ad.aero || ad.app; if (!u) return;
+    const calls = mk(icao); if (!calls) return;
+    const d = calls.find(c => c.kind === 'departure'), t = calls.find(c => c.kind === 'takeoff'); if (!d || !t) return;
+    n++;
+    const svc = u[2];
+    if (svc === 'A/G') { assert.match(d.unit, /Radio$/, icao); assert.ok(!/clear|discretion/i.test(textOf(t)), icao); }
+    else if (svc === 'AFIS') { assert.match(d.unit, /Information$/, icao); assert.match(textOf(t), /take-off at your discretion/, icao); assert.ok(!/cleared/i.test(textOf(t)), icao); }
+    else { assert.match(textOf(t), /cleared for take-off/, icao); assert.equal(t.x[2][0], 'rb', icao); }
+    assert.equal(d.unit, u[0], icao); assert.equal(d.f, u[1], icao);
+  });
+  assert.ok(n > 60, 'checked ' + n);
+});
+test('v63: stop-off: each departure has its own apron and take-off calls for that airfield, after the landing call, in order', () => {
+  const { calls } = v62Real(['EGTB', 'EGKA', 'EGHR']);
+  const dep = calls.filter(c => c.kind === 'departure'), tk = calls.filter(c => c.kind === 'takeoff');
+  assert.equal(dep.length, 2); assert.equal(tk.length, 2);
+  assert.equal(dep[0].unit, 'Wycombe Radio'); assert.equal(dep[1].unit, 'Shoreham Tower');
+  assert.equal(tk[0].unit, 'Wycombe Radio'); assert.equal(tk[1].unit, 'Shoreham Tower');
+  const land = calls.find(c => c.kind === 'landed' && c.leg === 1);
+  assert.ok(land.s < dep[1].s && dep[1].s < tk[1].s, 'landed, then apron, then take-off: ' + [land.s, dep[1].s, tk[1].s].join(' '));
+  assert.ok(tk[1].s - dep[1].s < 0.5 && dep[1].s - land.s < 0.5, 'at the stop-off airfield');
+  for (let i = 1; i < calls.length; i++) assert.ok(calls[i].s >= calls[i - 1].s - 1e-9, 'sorted');
+  assert.equal(new Set(calls.filter(c => !c.warn).map(c => c.s.toFixed(4))).size, calls.filter(c => !c.warn).length, 'no two calls at the same spot: Skip reaches every one');
+});
+test('v63: departure calls are on the ground, before the leaving-the-ATZ call, before every en-route call', () => {
+  ['EGTB', 'EGSU', 'EGKA', 'EGHR'].forEach(a => {
+    const { calls } = v62Real([a, a === 'EGTB' ? 'EGKA' : 'EGTB']);
+    const d = calls.find(c => c.kind === 'departure'), t = calls.find(c => c.kind === 'takeoff'), lv = calls.find(c => c.kind === 'leave-atz');
+    assert.ok(d && t, a);
+    assert.equal(d.s, 0, a);
+    assert.ok(t.s > d.s && t.s <= 0.1, a);
+    if (lv) assert.ok(lv.s > t.s && lv.s < 4, a + ' leaving call a few NM out: ' + lv.s);
+    calls.filter(c => !c.warn && !['departure', 'takeoff', 'leave-atz', 'depclr', 'dep-handover'].includes(c.kind)).forEach(c => assert.ok(c.s > t.s, a + ' ' + c.kind));
+  });
+});
+test('v63: help text describes the departure calls and every service type', () => {
+  const src = require('node:fs').readFileSync(new URL('../js/help-terms.js', import.meta.url), 'utf8');
+  ['Air/Ground Communication Service', 'Aerodrome Flight Information Service', 'cleared for take-off', 'at your discretion', 'SAFETYCOM', 'Check with airfield', 'separate Ground frequency'].forEach(w => assert.ok(src.includes(w), w));
 });
 
 console.log(`\n${pass} passed`);

@@ -375,6 +375,14 @@ with sync_playwright() as p:
     pg.click('#rc-prevcall'); pg.wait_for_timeout(250)
     check('Previous call goes back one call', S("S.sim.s") < seen[-1][2] - 0.05 and not pg.locator('#rc-nextcall').is_disabled())
     check('the call panel shows a Next line', 'Next:' in pg.inner_text('#rc-radio'))
+    # v63: apron call and take-off call come first, in order, and Skip / Previous reach both
+    S("(RouteChartUI._t.simJump(0),0)"); pg.wait_for_timeout(300)
+    first = S("S.calls.filter(c=>!c.warn).slice(0,3).map(c=>[c.kind,c.s,c.unit,c.ut])")
+    check('v63: first calls are the apron call (Wycombe Radio, air/ground) then the take-off call', first[0][0] == 'departure' and first[1][0] == 'takeoff' and first[0][2] == 'Wycombe Radio' and first[0][3] == 'AG' and first[0][1] == 0 and 0 < first[1][1] < 0.2, first)
+    pg.click('#rc-nextcall'); pg.wait_for_timeout(250)
+    check('v63: Skip from the start goes to the take-off call, and the panel shows it', abs(S("S.sim.s") - first[1][1]) < 1e-6 and 'ready for departure' in pg.inner_text('#rc-radio'), pg.inner_text('#rc-radio')[:200])
+    pg.click('#rc-prevcall'); pg.wait_for_timeout(250)
+    check('v63: Previous goes back to the apron call', S("S.sim.s") < 1e-6 and 'radio check' in pg.inner_text('#rc-radio'))
     # v62: the MATZ call fires at the same point at every sim speed, 15 NM before the boundary, and the panel shows the distance
     S("(()=>{const T=RouteChartUI._t;const w=['EGTB','EGHP','EGKA'].map((q,i)=>Object.assign({},T.searchAirfields(q)[0],{stop:i===1}));T.S.route.wps=w;T.S.route.legAlts=[];T.clearRoute();T.undo();return 0})()")
     pg.wait_for_timeout(600)

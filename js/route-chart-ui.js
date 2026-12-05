@@ -1816,7 +1816,7 @@ const RouteChartUI = (() => {
   /* radio calls only (not the airspace warnings), in route order */
   function radioCalls() { return (S && S.calls || []).filter(c => !c.warn); }
   function simNextCall() { if (!S || !S.sim) return null; const s = S.sim.s || 0; return radioCalls().find(c => c.s > s + 1e-6) || null; }
-  function simPrevCall() { if (!S || !S.sim) return null; const s = S.sim.s || 0; const a = radioCalls().filter(c => c.s < s - 0.05); return a.length ? a[a.length - 1] : null; }
+  function simPrevCall() { if (!S || !S.sim) return null; const s = S.sim.s || 0; const a = radioCalls().filter(c => c.s < s - 0.01); return a.length ? a[a.length - 1] : null; }
   function nextLineHtml() {
     const nx = simNextCall();
     const t = nx ? '📻 ' + (nx.unit || '') + (nx.f ? ' ' + nx.f : '') + ' · ' + nx.title + ' (in ' + Math.max(0, nx.s - (S.sim.s || 0)).toFixed(1) + ' NM)' : 'No more radio calls on this route';
