@@ -96,6 +96,7 @@ const SHELL = [
   './data/uk-runways.js',
   './data/uk-aerodromes.js',
   './data/uk-windsocks.js',
+  './data/uk-airstrips.js',
   './data/chart-mef.js',
   './data/chart-obstacles.js',
   './css/fly-check.css',

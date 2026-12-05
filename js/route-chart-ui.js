@@ -56,9 +56,22 @@ const RouteChartUI = (() => {
       .then(() => loadScript('data/uk-runways.js', () => !!window.UK_RUNWAYS).catch(() => null)) /* runway layouts: optional */
       .then(() => loadScript('data/uk-aerodromes.js', () => !!window.UK_AERODROMES).catch(() => null)) /* taxiways, aprons, buildings (OpenStreetMap): optional */
       .then(() => loadScript('data/uk-windsocks.js', () => !!window.UK_WINDSOCKS).catch(() => null)) /* windsock positions (OpenStreetMap nodes only): optional */
-      .then(() => window.UK_CHART).catch(e => { dataP = null; throw e; });
+      .then(() => loadScript('data/uk-airstrips.js', () => !!window.UK_AIRSTRIPS).catch(() => null)) /* farm strips / microlight sites only in OpenStreetMap: optional */
+      .then(() => { mergeAirstrips(); return window.UK_CHART; }).catch(e => { dataP = null; throw e; });
     return dataP;
   }
+  /* v66: add the OpenStreetMap-only strips (data/uk-airstrips.js) to the chart's aerodrome list once, and their runway lines
+     to the runway layouts. Rows keep the UK_CHART.apt layout; row[8] = { s: 'osm', id, f?, sf?, rw? } marks them. */
+  function mergeAirstrips() {
+    const U = window.UK_CHART, X = window.UK_AIRSTRIPS;
+    if (!U || !X || U._airstrips) return;
+    U._airstrips = true;
+    (X.apt || []).forEach(r => U.apt.push(r));
+    const R = window.UK_RUNWAYS;
+    if (R && R.ad && X.rw) Object.keys(X.rw).forEach(k => { if (!R.ad[k]) R.ad[k] = X.rw[k]; });
+  }
+  const isOsmApt = a => !!(a && a[8] && a[8].s === 'osm');
+  const OSM_AD_NOTE = 'openAIP / OpenStreetMap, not official, PPR (prior permission required) likely, Check with airfield';
   function loadNotams() {
     if (notamP) return notamP;
     notamP = fetch('data/uk-notams.json?t=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -114,6 +127,7 @@ const RouteChartUI = (() => {
     const a = U && U.apt && U.apt.find(x => x[0] === icao);
     if (!a) return null;
     const shown = airfieldLabel(a[1]);
+    if (isOsmApt(a)) return Object.assign({ lat: a[2], lon: a[3], name: shown, short: shown, icao, src: 'OpenStreetMap' }, a[8].f ? { osmF: a[8].f } : {});
     return { lat: a[2], lon: a[3], name: shown, short: shown, icao, src: 'openAIP' };
   }
   function searchAirfields(q) {
@@ -137,7 +151,11 @@ const RouteChartUI = (() => {
     if (U && U.apt) U.apt.forEach(a => {
       if (a[0] && seen.has(a[0])) return;
       const sc = score(a[0] || '', a[1], '');
-      if (sc >= 0) { out.push({ sc: sc + 0.5, icao: a[0] || '', name: a[1], short: shortName(a[1]), lat: a[2], lon: a[3], src: 'openAIP' }); if (a[0]) seen.add(a[0]); }
+      if (sc >= 0) {
+        const osm = isOsmApt(a);
+        out.push(Object.assign({ sc: sc + (osm ? 0.7 : 0.5), icao: a[0] || '', name: a[1], short: shortName(a[1]), lat: a[2], lon: a[3], src: osm ? 'OpenStreetMap' : 'openAIP' }, osm && a[8].f ? { osmF: a[8].f } : {}));
+        if (a[0]) seen.add(a[0]);
+      }
     });
     const vrps = (U && U.vrp) || (S && S.data && S.data.vrp) || [];
     vrps.forEach(v => {
@@ -154,7 +172,7 @@ const RouteChartUI = (() => {
       const full = afByIcao(r.icao);
       if (full) return full;
     }
-    return { lat: r.lat, lon: r.lon, name: r.name, short: r.short || shortName(r.name), icao: r.icao || '', src: r.src || '' };
+    return Object.assign({ lat: r.lat, lon: r.lon, name: r.name, short: r.short || shortName(r.name), icao: r.icao || '', src: r.src || '' }, r.osmF ? { osmF: r.osmF } : {});
   }
   function niceName(p) { return (p && (airfieldLabel(p.name) || p.short || p.icao)) || 'point'; }
   /* what a point is called on screen: its name, or "Point N" for a point plotted on the map */
@@ -482,11 +500,18 @@ const RouteChartUI = (() => {
     return a.s ? { cs: a.s[0], f: a.s[1], src: a.s[2], why: a.s[3] || null } : null;
   }
 
+  /* v66: a site only in OpenStreetMap (farm strip, microlight or gliding site; not official) has a dashed ring on every tab */
+  function osmAptBody(t, col, halo, c, r) {
+    const ring = `<circle cx="${c}" cy="${c}" r="${r}" fill="${halo}" stroke="${col}" stroke-width="1.7" stroke-dasharray="2.2 1.6"/>`;
+    if (t === 'glider') return ring + `<path d="M${c - r + 1.5} ${c + 0.5} ${c} ${c - 1}l${r - 1.5} 1.5M${c} ${c - 1}v${r * 0.55}" stroke="${col}" stroke-width="1.3" fill="none"/>`;
+    return ring + `<text x="${c}" y="${c + 2.5}" text-anchor="middle" font-size="7" font-weight="800" font-family="Arial" fill="${col}">${t === 'ul' ? 'M' : 'S'}</text>`;
+  }
   function aptIcon(a, tab) {
     const t = a[4], hdg = a[5];
     const sat = tab === 'sat';
     const col = sat ? '#ffffff' : (t === 'mil' || t === 'heli_mil' ? '#1f5f99' : '#3b3393');
     const halo = sat ? '#000' : '#fff';
+    if (isOsmApt(a)) return `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">${osmAptBody(t, col, halo, 9, 6)}</svg>`;
     let body;
     if (t === 'heli' || t === 'heli_mil') body = `<circle cx="9" cy="9" r="6" fill="${halo}" stroke="${col}" stroke-width="1.6"/><text x="9" y="12.2" text-anchor="middle" font-size="9" font-weight="800" fill="${col}">H</text>`;
     else if (t === 'glider') body = `<circle cx="9" cy="9" r="6" fill="${halo}" stroke="${col}" stroke-width="1.6"/><path d="M3.5 9.5 9 8l5.5 1.5M9 8v3.5" stroke="${col}" stroke-width="1.4" fill="none"/>`;
@@ -503,6 +528,7 @@ const RouteChartUI = (() => {
      with a centre dot, heliport H, glider site, microlight / strip */
   function aptIconChart(a) {
     const t = a[4], navy = '#34338a', mil = '#8a2c5c';
+    if (isOsmApt(a)) return `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">${osmAptBody(t, navy, '#fff', 10, 6.4)}</svg>`;
     let b;
     if (t === 'heli' || t === 'heli_mil') b = `<circle cx="10" cy="10" r="7.2" fill="#fff" stroke="${t === 'heli_mil' ? mil : navy}" stroke-width="2"/><text x="10" y="13.6" text-anchor="middle" font-size="10" font-weight="800" font-family="Arial" fill="${t === 'heli_mil' ? mil : navy}">H</text>`;
     else if (t === 'glider') b = `<circle cx="10" cy="10" r="6.8" fill="#fff" stroke="${navy}" stroke-width="2"/><path d="M4 10.6 10 9l6 1.6M10 9v3.8" stroke="${navy}" stroke-width="1.6" fill="none"/>`;
@@ -515,6 +541,7 @@ const RouteChartUI = (() => {
   /* Simple tab: round airfield symbol with the runway direction, in the style of electronic flight bags */
   function aptIconSky(a) {
     const t = a[4], col = t === 'mil' ? '#2f7d32' : '#3a3f9a';
+    if (isOsmApt(a)) return `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${osmAptBody(t, col, '#fff', 11, 6.5)}</svg>`;
     if (t === 'heli' || t === 'heli_mil') return `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="#fff" stroke="${col}" stroke-width="1.8"/><text x="10" y="13.5" text-anchor="middle" font-size="9.5" font-weight="800" font-family="Arial" fill="${col}">H</text></svg>`;
     const big = ['intl', 'ifr', 'apt', 'mil'].includes(t), r = big ? 8 : 6.5;
     return `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="${r}" fill="#fff" stroke="${col}" stroke-width="1.8"/>` +
@@ -644,8 +671,9 @@ const RouteChartUI = (() => {
     };
     const AL = window.AirfieldLayout, rwz = !!(AL && z >= AL.RWZ);
     S.data.apt.forEach(a0 => {
-      const big = ['intl', 'ifr', 'apt', 'mil'].includes(a0[4]);
+      const big = ['intl', 'ifr', 'apt', 'mil'].includes(a0[4]), osm = isOsmApt(a0);
       if (z < 7 || (z < 8 && !big) || (minimal && z < 9 && !big)) return;
+      if (osm && z < (minimal ? 9.5 : 9)) return; /* OpenStreetMap-only strips: from zoom 9, so the wide views stay readable */
       if (!b.contains([a0[2], a0[3]])) return;
       /* zoomed in: the real runway layout (UK AIP, or OpenStreetMap marked "Check with airfield") instead of the symbol */
       if (rwz) drawAero(g, a0, z, tab, mk); /* taxiways, aprons, buildings (OpenStreetMap), under the runways */
@@ -653,9 +681,9 @@ const RouteChartUI = (() => {
       /* the symbol's runway bar follows the main runway from the same data (openAIP's first runway is not always the main one) */
       const mb = AL ? AL.mainBearing(a0) : null;
       const a = mb == null ? a0 : a0.slice(0, 5).concat([mb], a0.slice(6));
-      if (chart) { const px = z >= 9.5 ? 24 : z >= 8.5 ? 19 : 15; mk([a[2], a[3]], aptIconChart(a).replace('width="20" height="20"', `width="${px}" height="${px}"`), px, px, px / 2, px / 2, true); return; }
-      if (sky) { const px = z >= 9.5 ? 22 : 17; mk([a[2], a[3]], aptIconSky(a).replace('width="22" height="22"', `width="${px}" height="${px}"`), px, px, px / 2, px / 2, true); return; }
-      const showLab = (z >= 9 || (big && z >= 8)) && !(sat && rwz); /* zoomed in on Satellite: the name goes in the placed label */
+      if (chart) { const px = osm ? (z >= 10.5 ? 21 : z >= 9.5 ? 17 : 14) : z >= 9.5 ? 24 : z >= 8.5 ? 19 : 15; mk([a[2], a[3]], aptIconChart(a).replace('width="20" height="20"', `width="${px}" height="${px}"`), px, px, px / 2, px / 2, true); return; }
+      if (sky) { const px = osm ? (z >= 10.5 ? 20 : 16) : z >= 9.5 ? 22 : 17; mk([a[2], a[3]], aptIconSky(a).replace('width="22" height="22"', `width="${px}" height="${px}"`), px, px, px / 2, px / 2, true); return; }
+      const showLab = (z >= (osm ? 10 : 9) || (big && z >= 8)) && !(sat && rwz); /* zoomed in on Satellite: the name goes in the placed label */
       mk([a[2], a[3]], aptIcon(a, tab) + (showLab ? lab(airfieldLabel(shortName(a[1])), 'rc-lab-apt') : ''), 18, 18, 9, 9, sat && rwz);
     });
     if (sky && z >= 9) {
@@ -1112,15 +1140,17 @@ const RouteChartUI = (() => {
     const AL = window.AirfieldLayout, rwz = !!(AL && z >= AL.RWZ);
     if (chart || sky || (sat && rwz)) {
       const big = t => ['intl', 'ifr', 'apt', 'mil'].includes(t);
-      S.data.apt.filter(a => vb.contains([a[2], a[3]]) && (z >= 9.5 || (big(a[4]) && z >= 8.5)))
+      S.data.apt.filter(a => vb.contains([a[2], a[3]]) && (isOsmApt(a) ? z >= (sky ? 10.5 : 10) : (z >= 9.5 || (big(a[4]) && z >= 8.5))))
         .sort((p, q) => (big(q[4]) - big(p[4])) || p[1].localeCompare(q[1])).forEach(a => {
           const c0 = map.latLngToContainerPoint([a[2], a[3]]);
-          const info = rwz ? AL.infoLines(a, chart ? 'caa' : sat ? 'sat' : 'simple') : [];
-          const check = t => /Check with airfield|OpenStreetMap/.test(t);
+          const info0 = rwz ? AL.infoLines(a, chart ? 'caa' : sat ? 'sat' : 'simple') : [];
+          /* OpenStreetMap-only strips: say so, and that prior permission is likely needed */
+          const info = rwz && isOsmApt(a) ? ['OpenStreetMap, not official', 'PPR likely: Check with airfield'].concat(info0.filter(t => !/^Check with airfield$/.test(t)).map(t => t.replace('Runways: OpenStreetMap, not official', 'Runway line: OpenStreetMap'))) : info0;
+          const check = t => /Check with airfield|OpenStreetMap|PPR likely/.test(t);
           const fmtL = (t, k) => k ? (check(t) ? `<i class="rc-apchk">${esc(t)}</i>` : esc(t)) : `<b>${esc(t)}</b>`;
           let lines, html;
           if (chart) {
-            const u = a[0] && S.data.ad && S.data.ad[a[0]], f = u && u.aero && u.aero[1];
+            const u = a[0] && S.data.ad && S.data.ad[a[0]], f = (u && u.aero && u.aero[1]) || (isOsmApt(a) && a[8].f) || '';
             lines = [airfieldLabel(shortName(a[1])).toUpperCase()];
             const ae = AL && AL.aipElev(a);  /* UK AIP AD 2.2 elevation where there is one */
             const el = ae != null ? String(ae) : a[6] > 0 ? String(a[6]) : '';  /* 0 in the source means "not given": left out */
@@ -1299,7 +1329,7 @@ const RouteChartUI = (() => {
     const ol = document.getElementById('rc-wps');
     const tag = (i) => wpTag(i, w);
     if (ol) ol.innerHTML = w.length ? w.map((p, i) => `<li class="rc-wp-row"><span class="rc-wp-n${i === 0 || i === w.length - 1 ? ' end' : ''}${p.stop ? ' stop' : ''}">${tag(i)}</span>
-        <span class="rc-wp-name">${esc(ptLabel(p, i, w))}${p.stop ? ' <small class="rc-stop-lab">stop-off</small>' : ''}${p.icao ? ' <small>' + esc(p.icao) + '</small>' : ''}${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : (p.src === 'Visual reporting point' ? '<small class="rc-chk">Visual reporting point (VRP). Check with airfield.</small>' : '')}</span>
+        <span class="rc-wp-name">${esc(ptLabel(p, i, w))}${p.stop ? ' <small class="rc-stop-lab">stop-off</small>' : ''}${p.icao ? ' <small>' + esc(p.icao) + '</small>' : ''}${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : p.src === 'OpenStreetMap' ? '<small class="rc-chk">' + esc(OSM_AD_NOTE) + '.</small>' : (p.src === 'Visual reporting point' ? '<small class="rc-chk">Visual reporting point (VRP). Check with airfield.</small>' : '')}</span>
         <button type="button" class="rc-x" data-rc-del="${i}" aria-label="Remove ${esc(ptLabel(p, i, w))}">×</button></li>`).join('')
       : '';
     const depTxt = (S.pendingArr || !w.length) ? '' : (w[0].short || ((w[0].name || '') + (w[0].icao ? ' (' + w[0].icao + ')' : '')));
@@ -1529,6 +1559,18 @@ const RouteChartUI = (() => {
       ${adSw('label', 'Taxiway letter (black on yellow, like the airfield signs); yellow dots at the runway edge are holding positions')}
       ${adSw('windsock', 'Windsock: a fixed mast, shown only where OpenStreetMap maps a precise point. The sock is drawn pointing right and does not show the wind. <b>OpenStreetMap, not official / Check with airfield.</b> If no sock is shown, its position is not known for certain')}
       <li class="rc-key-n"><span><b>OpenStreetMap, not official / Check with airfield.</b></span></li>` : '';
+    /* v66: aerodrome symbols, drawn by the same functions as the map */
+    const apSym = r => t === 'caa' && window.Chart500 ? aptIconChart(r) : (t === 'simple' || t === 'sim') && window.Chart500 ? aptIconSky(r) : aptIcon(r, t);
+    const apLi = (r, lab) => `<li class="rc-key-ap"><span class="rc-key-apsym"${t === 'sat' ? ' style="background:#4b5b3a"' : ''}>${apSym(r)}</span><span>${lab}</span></li>`;
+    const osmR = k => ['', '', 0, 0, k, null, 0, 0, { s: 'osm' }];
+    const apKey = `<li class="rc-key-n"><span><b>Aerodromes</b></span></li>
+      ${apLi(['', '', 0, 0, 'civil', 60, 0, 0], 'Aerodrome (UK AIP / openAIP)')}
+      ${apLi(['', '', 0, 0, 'ul', null, 0, 0], 'Microlight site (openAIP)')}
+      ${apLi(['', '', 0, 0, 'glider', null, 0, 0], 'Gliding site (openAIP)')}
+      ${apLi(osmR('strip'), '<b>Dashed ring, S:</b> farm strip or private strip mapped only in OpenStreetMap')}
+      ${apLi(osmR('ul'), '<b>Dashed ring, M:</b> microlight site mapped only in OpenStreetMap')}
+      ${apLi(osmR('glider'), '<b>Dashed ring, glider:</b> gliding site mapped only in OpenStreetMap')}
+      <li class="rc-key-n"><span>Dashed ring: <b>openAIP / OpenStreetMap, not official, PPR (prior permission required) likely, Check with airfield.</b> Shown from closer zoom levels so the wider chart stays clear.</span></li>`;
     const rwKey = AL ? `${rwSw('paved', 'aip', 'Runway, paved (asphalt or concrete): dark strip at its true width, dashed white centreline, white threshold bars, runway numbers painted at each end, arrows where the threshold is displaced')}
       ${rwSw('grass', 'aip', 'Runway, grass: green strip with white edge and corner markers and the runway numbers')}
       ${rwSw('other', 'aip', 'Runway, other surface (for example gravel, sand, or asphalt and grass)')}
@@ -1551,6 +1593,7 @@ const RouteChartUI = (() => {
         ${sw2('TMZ', '', 'Transponder Mandatory Zone (TMZ)')}
         ${sw2('RMZ', '', 'Radio Mandatory Zone (RMZ)')}
         <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#f97316" fill-opacity=".15" stroke="#ea580c" stroke-dasharray="4 3" stroke-width="1.6"/></svg>NOTAM on your route</li>
+        ${apKey}
         ${rwKey}
         ${t === 'caa' ? `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M2 5h30" stroke="#262626" stroke-width="1.2"/><path d="M8 2v6M16 2v6M24 2v6" stroke="#262626"/><path d="M2 12h30" stroke="#d42f38" stroke-width="1.7"/></svg>Railway, main road</li>
         <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><rect x="2" y="2" width="14" height="12" fill="#f2d22a" stroke="#3b3317" stroke-width="1"/><rect x="18" y="2" width="14" height="12" fill="#eed3ac"/></svg>Town, high ground (layer tints from 500 ft)</li>
@@ -1578,7 +1621,8 @@ const RouteChartUI = (() => {
       ${satMef}
       ${t === 'simple' ? '' : t === 'sat' ? '' : `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M13 15 17 2l4 13" fill="none" stroke="${ink}" stroke-width="1.6"/><circle cx="17" cy="11.5" r="1.4" fill="${ink}"/></svg>Obstacle (top, ft AMSL)</li>`}
       ${minimal ? '' : `<li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M17 2.5 22 13H12z" fill="#fff" stroke="#3b3393" stroke-width="1.4"/></svg>Visual reporting point (VRP)</li>
-      <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="#fff" stroke="#3b3393" stroke-width="1.8"/><rect x="15.9" y="2" width="2.2" height="12" fill="#3b3393" transform="rotate(60 17 8)"/></svg>Aerodrome (runway direction)</li>`}
+`}
+      ${apKey}
       ${rwKey}
       <li><svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d="M2 8h30" stroke="#dc2626" stroke-width="3" stroke-dasharray="6 5"/></svg>Route enters airspace to avoid / needing a clearance</li>
       </ul>${minimal ? `<p class="rc-key-n">Only airspace that matters at ${fmtFt(S.route.alt)} is shown: what you are in, or within 1,000 ft above you.</p>` : ''}`;

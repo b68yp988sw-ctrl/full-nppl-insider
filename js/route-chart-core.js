@@ -522,7 +522,7 @@
       return compass16((trackDeg(a, b) + 180) % 360);
     }
     var flt = cs + ', ' + type + ', ' + depName + ' to ' + arrName;
-    function hintText(wp) { var h = airfieldHint(wp, opts.airspaces || []); return h ? ' openAIP lists "' + h.cs + '" on ' + h.f + ' for this airfield; it is not in the UK AIP, so Check with airfield before you use it.' : ''; }
+    function hintText(wp) { var h = airfieldHint(wp, opts.airspaces || []); return h ? ' ' + hintSays(h) + ' for this airfield; it is not in the UK AIP, so Check with airfield before you use it.' : ''; }
     function X(c) { /* fill the older fields from the exchange so every view and test reads the same words */
       var me = c.x.filter(function (e) { return e[0] === 'me'; }), atc = c.x.filter(function (e) { return e[0] === 'atc'; });
       c.pilot = me.slice(0, 1).map(function (e) { return e[1]; }); c.reply = atc.slice(0, 1).map(function (e) { return e[1]; });
@@ -604,7 +604,7 @@
         note: 'Check with airfield: this airfield is not in the UK AIP data held here, so the radio service (air/ground "Radio", flight information "Information", air traffic control "Tower", or none), the call sign and the frequency are not known. ' +
           'Ask the airfield before you fly, then use the matching calls: "Radio": radio check and taxi information; "Information": request taxi; "Tower": request taxi, with read-back. ' +
           'If the airfield publishes no frequency but publishes SAFETYCOM (135.480 MHz, UK AIP GEN 3.4), make blind calls addressed "' + depName + ' Traffic": "' + depName + ' Traffic, ' + cs + ', taxiing for runway [designator], ' + depName + '" and "' + depName + ' Traffic, ' + cs + ', lining up for departure runway [designator], ' + depName + '" (CAP 413 para 4.182 and 4.192-4.193); no reply is expected, and SAFETYCOM is not an air traffic service. ' +
-          (hh ? 'openAIP lists "' + hh.cs + '" on ' + hh.f + ' for this airfield; it is not in the UK AIP, so that is only a hint. ' : '') +
+          (hh ? hintSays(hh) + ' for this airfield; it is not in the UK AIP, so that is only a hint. ' : '') +
           'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level.'
       }));
       calls.push({ s: 0.03, kind: 'warn', title: 'Take-off and departure calls: Check with airfield', warn: true, zone: 'dep', grpDep: true,
@@ -1261,6 +1261,8 @@
      area, given only as a hint to check (never used as the unit in the calls) */
   function airfieldHint(wp, airspaces) {
     if (!wp) return null;
+    /* v66: a strip mapped only in OpenStreetMap whose OSM entry states a radio frequency (for example SAFETYCOM 135.480) */
+    if (wp.osmF) return { cs: null, f: wp.osmF, src: 'OpenStreetMap' };
     var hit = null;
     (airspaces || []).some(function (a) {
       if (a.k !== 'SPORT' || !a.s || !a.s[1]) return false;
@@ -1271,6 +1273,9 @@
       return false;
     });
     return hit;
+  }
+  function hintSays(h) {
+    return (h.src || 'openAIP') + ' lists ' + (h.cs ? '"' + h.cs + '" on ' : '') + h.f + (h.f === '135.480' ? ' (SAFETYCOM)' : '');
   }
   var api = {
     airfieldUnit: airfieldUnit, airfieldHint: airfieldHint,
