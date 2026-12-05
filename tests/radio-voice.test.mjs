@@ -144,5 +144,28 @@ test('v65: QFE is worked out from the runway threshold elevation, so it never co
   assert.ok(q < 1013 && q > 980, t);
   assert.equal(V.spoken('QFE [994]'), 'Q F E niner niner four');
 });
+test('v69: SafetyCom blind calls at every OpenStreetMap strip (arrival and departure, any call sign) are made from the recorded clips', () => {
+  require('../data/uk-airstrips.js');
+  const A = globalThis.window.UK_AIRSTRIPS || globalThis.UK_AIRSTRIPS;
+  const miss = [];
+  for (const cs of ['G-XXXX', 'G-CDEF'])
+    for (const r of A.apt) {
+      if (r[8].f && r[8].f !== '135.480') continue;
+      const me = Object.assign({ lat: r[2], lon: r[3], name: r[1], short: r[1], icao: '', src: 'OpenStreetMap' }, r[8].f ? { osmF: r[8].f } : {});
+      const far = { lat: r[2] - 25 / 60, lon: r[3], name: 'Southpoint', short: 'Southpoint', icao: '' };
+      for (const wps of [[far, me], [me, Object.assign({}, far, { lat: r[2] + 25 / 60 })]]) {
+        const rt = { wps, alt: 2000, legAlts: [] };
+        for (const c of C.radioSequence(rt, C.analyse(rt, [], {}), { callsign: cs, groundspeedKt: 80, airspaces: [], ad: {}, lars: [], places: [], apt: A.apt }))
+          for (const e of (c.x || [])) if (c.sc && !plan(e[1], e[0] === 'atc' ? 'c' : 'p', cs)) miss.push(e[1]);
+      }
+    }
+  assert.equal(miss.length, 0, miss.slice(0, 4).join(' | '));
+});
+test('v69: strip-name respellings (Hykeham, Reston, Kirriemuir ...) and the SafetyCom wording are in the lexicon / dictionary', () => {
+  const rv = fs.readFileSync(new URL('../server/radio-voice/render.py', import.meta.url), 'utf8');
+  for (const w of ['hykeham', 'kirriemuir', 'reston', 'wickhambrook', 'rhoshirwaun']) assert.ok(new RegExp("'" + w + "':").test(rv), w);
+  assert.ok(sets.p.has('lining up for departure'));
+  assert.ok(sets.p.has('runway vacated'));
+});
 
 console.log(`\n${pass} passed`);
