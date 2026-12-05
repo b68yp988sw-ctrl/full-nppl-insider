@@ -54,6 +54,7 @@ const RouteChartUI = (() => {
     if (dataP) return dataP;
     dataP = loadScript('data/uk-chart-data.js', () => !!window.UK_CHART)
       .then(() => loadScript('data/uk-runways.js', () => !!window.UK_RUNWAYS).catch(() => null)) /* runway layouts: optional */
+      .then(() => loadScript('data/uk-circuits.js', () => !!window.UK_CIRCUITS).catch(() => null)) /* published circuit direction per runway: optional */
       .then(() => loadScript('data/uk-aerodromes.js', () => !!window.UK_AERODROMES).catch(() => null)) /* taxiways, aprons, buildings (OpenStreetMap): optional */
       .then(() => loadScript('data/uk-windsocks.js', () => !!window.UK_WINDSOCKS).catch(() => null)) /* windsock positions (OpenStreetMap nodes only): optional */
       .then(() => loadScript('data/uk-airstrips.js', () => !!window.UK_AIRSTRIPS).catch(() => null)) /* farm strips / microlight sites only in OpenStreetMap: optional */
@@ -1007,6 +1008,7 @@ const RouteChartUI = (() => {
     S.notams = (ok && S.notamData) ? C().notamsAlong(route, S.notamData.notams || [], { bufferNm: 5, geomFn: notamGeom }) : null;
     S.calls = ok ? C().radioSequence(route, S.analysis, {
       callsign: callsign(), type: 'C42', groundspeedKt: GS_KT, lars: S.data.lars || [], ad: S.data.ad || {},
+      runways: (window.UK_RUNWAYS && window.UK_RUNWAYS.ad) || {}, circuits: (window.UK_CIRCUITS && window.UK_CIRCUITS.ad) || {}, apt: S.data.apt || [],
       airspaces: S.data.asp || [], detail: detail(), svcFor,
       places: (S.data.vrp || []).map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
       depUnit: C().airfieldUnit(route.wps[0], detail(), S.data.asp, S.data.ad),
@@ -1754,7 +1756,7 @@ const RouteChartUI = (() => {
       <p class="rc-unit">📻 ${esc(c.unit || '')} ${freq}</p>
       ${c.x ? c.x.map(e => bub(e[0], [e[1]])).join('') : bub('me', c.pilot) + bub('atc', c.reply) + bub('me', c.pilot2) + bub('atc', c.reply2) + bub('rb', c.readback)}
       ${c.note ? `<p class="rc-note">${esc(c.note)}</p>` : ''}
-      <p class="rc-src">Phraseology: CAP 413 Radiotelephony Manual and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026), for ${esc(UTN[c.ut] || 'this unit')}. Words in [brackets] are the values you are given on the day.</p></div>` + tl;
+      <p class="rc-src">Phraseology: CAP 413 Radiotelephony Manual and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026), for ${esc(UTN[c.ut] || 'this unit')}. Words and numbers in [brackets] are the values you are given on the day; a number is only an example.</p></div>` + tl;
   }
   let toastT = null;
   function toast(c) {
@@ -1825,7 +1827,7 @@ const RouteChartUI = (() => {
     const vs = RV.voices().filter(v => /^en/i.test(v.lang));
     const cur = k => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
     const opts = k => `<option value="">Automatic${(() => { const v = RV.pickVoice(k === RV.VP_KEY ? 'p' : 'c'); return v ? ' (' + esc(v.name) + ')' : ''; })()}</option>` + vs.map(v => `<option value="${esc(v.name)}"${cur(k) === v.name ? ' selected' : ''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join('');
-    return `<p class="rc-voiceset-p">The radio calls use recorded natural voices: <b class="rc-who-p">you, the pilot: a British man</b>, and <b class="rc-who-c">the controller: a British woman</b>. They are made with the open-source Kokoro text-to-speech voices (Apache 2.0 licence). Values in [brackets] are spoken as examples, such as QNH one zero one three or runway two four.</p>
+    return `<p class="rc-voiceset-p">The radio calls use recorded natural voices: <b class="rc-who-p">you, the pilot: a British man</b>, and <b class="rc-who-c">the controller: a British woman</b>. They are made with the open-source Kokoro text-to-speech voices (Apache 2.0 licence). Values in [brackets] are spoken as examples, such as QNH one zero one three, or the runway the airfield publishes in the UK AIP. Anything the app has no data for says Check with airfield and is not spoken.</p>
       <label class="rc-voiceset-r"><input type="checkbox" id="rc-radiofx"${RV.fxOn() ? ' checked' : ''}> Radio effect (VHF sound and a short squelch at the end of each call)</label>
       <p class="rc-voiceset-p">A line the recordings cannot make (for example an unusual place name) is read by this device's own voice instead. Choose those voices here:</p>
       <label class="rc-voiceset-r">Pilot (device voice) <select id="rc-vp">${opts(RV.VP_KEY)}</select></label>

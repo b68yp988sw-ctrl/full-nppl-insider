@@ -40,11 +40,17 @@ test('spoken: abbreviations are said the radio way', () => {
   assert.equal(V.spoken('QNH, QFE, ATZ, MATZ, VFR, POB, C42'), 'Q N H, Q F E, A T Z, mats, V F R, P O B, C forty-two');
 });
 test('spoken: [bracketed] values are spoken as clear examples; "Check with airfield" values are left out', () => {
-  assert.equal(V.spoken('runway [designator] [left/right]-hand circuit, QNH [pressure] hectopascals.'), 'runway two four right-hand circuit, Q N H one zero one three hectopascals.');
-  assert.equal(V.spoken('taxi holding point [designator] runway [designator].'), 'taxi holding point Alpha one runway two four.');
+  assert.equal(V.spoken('runway [24], [left/right]-hand circuit, QNH [pressure] hectopascals.'), 'runway two four, left-hand circuit, Q N H one zero one three hectopascals.');
+  assert.equal(V.spoken('taxi holding point [Alpha 1] runway [31].'), 'taxi holding point alpha one runway three one.');
+  assert.equal(V.spoken('runway [24R], cleared to land, surface wind [240] degrees [10] knots.'), 'runway two four right, cleared to land, surface wind two four zero degrees one zero knots.');
   assert.equal(V.spoken('squawk [code].'), 'squawk four five two one.');
   assert.equal(V.spoken('Farnborough [callsign: Check with airfield] 123.225'), 'Farnborough one two three decimal two two five');
   assert.ok(!/\[|\]/.test(V.spoken('[parking position], [number] POB, information [letter]')));
+});
+test('spoken: a runway, QFE or circuit that is not held is skipped, never invented', () => {
+  assert.equal(V.spoken('taxiing for runway [designator: Check with airfield], QNH [pressure].'), 'taxiing, Q N H one zero one three.');
+  assert.equal(V.spoken('G-XXXX, runway [designator: Check with airfield], cleared to land, surface wind [direction] degrees [speed] knots.').includes('two four'), false);
+  assert.ok(!/check with|airfield|designator/i.test(V.spoken('join [circuit direction: Check with airfield] downwind runway [designator: Check with airfield], QFE [pressure: Check with airfield].')));
 });
 test('phrases: split at commas, the call sign on its own', () => {
   assert.deepEqual(V.phrases('Wycombe Radio, G-XXXX, radio check 126.555 and request taxi information.'),
@@ -68,7 +74,7 @@ test('manifest: every clip in the manifest exists on disk, named by its hash, an
   assert.equal(head, 'ftyp');
 });
 globalThis.window = globalThis.window || {};
-require('../data/uk-chart-data.js');
+require('../data/uk-chart-data.js'); require('../data/uk-runways.js'); require('../data/uk-circuits.js');
 const U = globalThis.window.UK_CHART;
 const svcFor = x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null;
 require('../data/wx-airfields.js');
@@ -78,7 +84,7 @@ const ap = i => { const p = U.apt.find(x => x[0] === i); return { lat: p[2], lon
 function calls(ids, cs) {
   const wps = ids.map((i, k) => Object.assign(ap(i), k > 0 && k < ids.length - 1 ? { stop: true } : {}));
   const r = { wps, alt: 2000, legAlts: [], tas: 80, wind: { dir: 230, kt: 15, ref: 'T' } };
-  return C.radioSequence(r, C.analyse(r, U.asp, { svcFor }), { callsign: cs, groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp, svcFor, places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
+  return C.radioSequence(r, C.analyse(r, U.asp, { svcFor }), { callsign: cs, groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp, svcFor, places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })), runways: globalThis.window.UK_RUNWAYS.ad, circuits: globalThis.window.UK_CIRCUITS.ad, apt: U.apt,
     depUnit: C.airfieldUnit(wps[0], null, U.asp, U.ad), arrUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad, 'join'), arrCircuitUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad) });
 }
 const lines = cs => [['EGTB', 'EGHP', 'EGKA'], ['EGKA', 'EGHR'], ['EGSU', 'EGTB'], ['EGTB', 'EGKA']].flatMap(r => calls(r, cs)).flatMap(c => c.warn ? [['c', 'Caution. ' + c.title + '.']] : (c.x || []).map(e => [e[0] === 'atc' ? 'c' : 'p', e[1]]));
@@ -107,4 +113,36 @@ test('the sim and the script label who is speaking', () => {
   assert.ok(ui.includes("'Pilot (you)'") && ui.includes('rc-who-c') && ui.includes('data-rc-say'));
   assert.ok(/\.rc-who-p \{ color: #86efac/.test(css) && /\.rc-who-c \{ color: #fcd34d/.test(css));
 });
+
+test('v65: every example runway, circuit and QFE in the script is the airfield\'s own published data, or says Check with airfield', () => {
+  const RW = globalThis.window.UK_RUNWAYS.ad, CI = globalThis.window.UK_CIRCUITS.ad;
+  const sig = ({ 'EGTB': 'Wycombe Air Park (Booker)' });
+  const routes = [['EGKA', 'EGTB'], ['EGTB', 'EGKA'], ['EGSU', 'EGTB'], ['EGTB', 'EGHP', 'EGKA'], ['EGKA', 'EGHR']];
+  let seen = 0;
+  for (const ids of routes) for (const c of calls(ids, 'G-XXXX')) for (const e of (c.x || [])) {
+    for (const m of e[1].matchAll(/runway \[(\d{2}[LRC]?)\]/g)) {
+      seen++;
+      const ok = ids.some(i => RW[i] && RW[i].s === 'aip' && RW[i].r.some(r => String(r[0]).split('/').includes(m[1])));
+      assert.ok(ok, 'runway ' + m[1] + ' is not a published AIP runway of ' + ids + ': ' + e[1]);
+    }
+    assert.ok(!/runway \[designator\]/.test(e[1]), 'unlabelled runway placeholder: ' + e[1]);
+  }
+  assert.ok(seen > 10);
+  /* Wycombe publishes 06/24 and a variable circuit; Shoreham 02/20 and 13/31 */
+  assert.deepEqual(RW.EGTB.r.map(r => r[0]).filter(d => /^06\//.test(d)), ['06/24']);
+  assert.ok(RW.EGKA.r.some(r => r[0] === '13/31') && RW.EGKA.r.some(r => r[0] === '02/20'));
+  assert.deepEqual(CI.EGTB, { '*': 'V' });
+});
+test('v65: Popham is not in the AIP, so its runway, circuit and QFE are never given (Check with airfield, nothing spoken)', () => {
+  const L = calls(['EGKA', 'EGHP'], 'G-XXXX').flatMap(c => (c.x || []).map(e => e[1])).filter(t => /runway|QFE/i.test(t));
+  assert.ok(L.length > 0);
+  assert.ok(calls(['EGKA', 'EGHP'], 'G-XXXX').some(c => (c.x || []).some(e => /runway \[designator: Check with airfield\]/.test(e[1]))));
+});
+test('v65: QFE is worked out from the runway threshold elevation, so it never contradicts the QNH example', () => {
+  const t = calls(['EGKA', 'EGTB'], 'G-XXXX').flatMap(c => (c.x || []).map(e => e[1])).find(x => /QFE \[\d+\]/.test(x));
+  const q = +/QFE \[(\d+)\]/.exec(t)[1];
+  assert.ok(q < 1013 && q > 980, t);
+  assert.equal(V.spoken('QFE [994]'), 'Q F E niner niner four');
+});
+
 console.log(`\n${pass} passed`);

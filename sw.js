@@ -95,6 +95,7 @@ const SHELL = [
   './assets/fonts/RobotoCondensed-var.woff2',
   './data/uk-chart-data.js',
   './data/uk-runways.js',
+  './data/uk-circuits.js',
   './data/uk-aerodromes.js',
   './data/uk-windsocks.js',
   './data/uk-airstrips.js',

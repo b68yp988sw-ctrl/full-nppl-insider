@@ -1,6 +1,6 @@
 const V = require('/workspace/full-nppl-insider-pages/js/radio-voice-text.js');
 const C = require('/workspace/full-nppl-insider-pages/js/route-chart-core.js');
-global.window = global; require('/workspace/full-nppl-insider-pages/data/uk-chart-data.js');
+global.window = global; require('/workspace/full-nppl-insider-pages/data/uk-chart-data.js'); require('/workspace/full-nppl-insider-pages/data/uk-runways.js'); require('/workspace/full-nppl-insider-pages/data/uk-circuits.js');
 const U = global.UK_CHART, fs = require('fs');
 const d = JSON.parse(fs.readFileSync(process.argv[2] || 'dict.json'));
 const sets = { p: new Set(d.p), c: new Set(d.c) };
@@ -28,7 +28,7 @@ for (let n = 0; n < +(process.env.N || 300); n++) {
   const alt = [1500, 2000, 2500, 3000, 3500, 4500][Math.floor(rnd() * 6)];
   const r = { wps, alt, legAlts: [], tas: 80, wind: { dir: 230, kt: 15, ref: 'T' } };
   const An = C.analyse(r, U.asp, { svcFor });
-  const calls = C.radioSequence(r, An, { callsign: cs, groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp, svcFor, places,
+  const calls = C.radioSequence(r, An, { callsign: cs, groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp, svcFor, places, runways: global.UK_RUNWAYS.ad, circuits: global.UK_CIRCUITS.ad, apt: U.apt,
     depUnit: C.airfieldUnit(wps[0], null, U.asp, U.ad), arrUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad, 'join'), arrCircuitUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad) });
   for (const c of calls) {
     const items = c.warn ? [['c', 'Caution. ' + c.title + '.']] : (c.x || []).map(e => [e[0] === 'atc' ? 'c' : 'p', e[1]]);

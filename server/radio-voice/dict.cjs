@@ -1,6 +1,6 @@
 /* Build the phrase dictionary per voice from the corpus lines. */
 const V = require('/workspace/full-nppl-insider-pages/js/radio-voice-text.js');
-global.window = global; require('/workspace/full-nppl-insider-pages/data/uk-chart-data.js');
+global.window = global; require('/workspace/full-nppl-insider-pages/data/uk-chart-data.js'); require('/workspace/full-nppl-insider-pages/data/uk-runways.js');
 const U = global.UK_CHART, fs = require('fs');
 const lines = JSON.parse(fs.readFileSync(process.argv[2] || 'lines.json'));
 const MINC = +(process.env.MINC || 3);
@@ -22,7 +22,11 @@ const byFirst = new Map(); nameList.forEach(n => { const f = n.split(' ')[0]; if
 const DIG = new Set('zero one two three four five six seven eight niner decimal'.split(' '));
 const NUMW = new Set('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty'.split(' '));
 const DIRW = new Set(['north', 'south', 'east', 'west']);
-function span(w, i) { /* a reusable unit starting at i: frequency, "N miles DIR of", or a name */
+const SIDE = new Set(['left', 'right', 'centre']);
+function span(w, i) {
+  /* v65: "runway zero six [left]" and "two four zero degrees" are reusable units */
+  if (w[i] === 'runway' && DIG.has(w[i + 1]) && DIG.has(w[i + 2])) { let j = i + 3; if (SIDE.has(w[j])) j++; return w.slice(i, j); }
+  if (DIG.has(w[i]) && DIG.has(w[i + 1]) && DIG.has(w[i + 2]) && w[i + 3] === 'degrees') return w.slice(i, i + 4); /* a reusable unit starting at i: frequency, "N miles DIR of", or a name */
   if (DIG.has(w[i])) { let j = i; while (j < w.length && DIG.has(w[j])) j++; if (w.slice(i, j).includes('decimal')) return w.slice(i, j); }
   if (NUMW.has(w[i]) || (w[i] === 'twenty' || w[i] === 'thirty')) {
     let j = i + 1; while (j < w.length && NUMW.has(w[j])) j++;
@@ -54,7 +58,13 @@ for (const r of ['p', 'c']) {
   BASEW.forEach(x => D[r].add(x));
   nameList.forEach(x => D[r].add(x));
   ['golf x ray x ray x ray x ray', 'x ray'].forEach(x => D[r].add(x));
+  if (r === 'c') D[r].add('caution'); /* the app reads a warning as "Caution. <title>." */
 }
 console.log('p', D.p.size, 'c', D.c.size, 'names', nameList.length);
+/* every runway designator the AIP data can give, in both voices, so any airfield's example runway is a single clip */
+const desig = new Set(); Object.values(global.UK_RUNWAYS.ad).forEach(r => r.s === 'aip' && r.r.forEach(x => String(x[0]).split('/').forEach(d => /^\d{2}[LRC]?$/.test(d) && desig.add(d))));
+for (const r of ['p', 'c']) desig.forEach(d => { D[r].add(V.norm(V.spoken('runway [' + d + ']'))); const n = parseInt(d, 10); D[r].add(V.norm(V.spoken('[' + ('00' + (n * 10 % 360 || 360)).slice(-3) + '] degrees'))); });
+['p', 'c'].forEach(r => ['one zero knots', 'q f e', 'left hand circuit', 'right hand circuit', 'left hand', 'right hand', 'left hand downwind', 'right hand downwind'].forEach(x => D[r].add(x)));
+console.log('designators', desig.size);
 const finals = r => [...D[r]].filter(k => (fin[r].get(k) || 0) * 2 >= (cnt[r].get(k) || 1) && fin[r].get(k));
 fs.writeFileSync('dict.json', JSON.stringify({ p: [...D.p].sort(), c: [...D.c].sort(), fp: finals('p'), fc: finals('c') }));

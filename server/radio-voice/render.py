@@ -1,7 +1,12 @@
 import json, os, sys, subprocess, numpy as np, re, time
 BR = os.environ.get('BR', '24k')
 VOICE = {'p': ('bm_george', 1.0), 'c': ('bf_emma', 1.07)}
-LEX = {'wycombe': 'wickum', 'hawarden': 'harden', 'yeovil': 'yoh vil', 'a tis': 'ay tiss', 'q n h': 'Q N H', 'q f e': 'Q F E',
+LEX = {'odiham': 'ohdium', 'shoreham': 'shorum', 'bicester': 'bister', 'cirencester': 'sissister', 'boscombe': 'boskum', 'carlisle': 'car lyle',
+       'thame': 'tame', 'colne': 'cone', 'gigha': 'geeya', 'honington': 'hunnington', 'ince': 'inss', 'leuchars': 'lookers', 'llanbedr': 'lanbedda',
+       'coningsby': 'cunningsby', 'conington': 'conning ton', 'scone': 'skoon', 'strathaven': 'strayven', 'tibenham': 'tibbenum', 'upavon': 'uppavon',
+       'abergavenny': 'abber gavenny', 'keswick': 'kezzick', 'alresford': 'awlzford', 'lewes': 'looiss', 'beaulieu': 'bue lee', 'culzean': 'cullane',
+       'kirkcaldy': 'kirkawdy', 'meon': 'mee on', 'sandbach': 'sandbatch', 'woburn': 'wooburn', 'sarum': 'sairum', 'newcastle': 'newcarsle',
+       'wycombe': 'wickum', 'hawarden': 'harden', 'yeovil': 'yoh vil', 'a tis': 'ay tiss', 'q n h': 'Q N H', 'q f e': 'Q F E',
        'x ray': 'x-ray', 'p o b': 'P O B', 'v f r': 'V F R', 'a t z': 'A T Z', 'r m z': 'R M Z', 't m z': 'T M Z', 'v r p': 'V R P', 't m a': 'T M A'}
 def fnv(s):
     h = 0x811c9dc5

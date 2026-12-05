@@ -533,7 +533,8 @@
       var p = pointAt(route, s), best = null;
       [dep, arr].forEach(function (x) { var d = distNm(p, x); if (!best || d < best.d) best = { d: d, x: x }; });
       var brg = trackDeg(best.x, p);
-      return Math.max(1, Math.round(best.d)) + ' miles ' + compass16(brg) + ' of ' + placeName(best.x);
+      var nm = Math.max(1, Math.round(best.d));
+      return nm + (nm === 1 ? ' mile ' : ' miles ') + compass16(brg) + ' of ' + placeName(best.x);
     }
     /* ---- departing from / arriving at an aerodrome inside a control zone (CTR) ----
        CAP 413 (Edition 24, 1 July 2026) para 2.68 example (full read-back of a departure clearance):
@@ -558,6 +559,52 @@
     var depAd = (dep.icao && ADM[dep.icao]) || null, arrAd = (arr.icao && ADM[arr.icao]) || null;
     function isCtl(u) { var t = UT(u); return !!u && (t === 'TWR' || t === 'ATC'); }
     function zoneAt(which) { return A.airspace.find(function (x) { return x[which] && x.kind === 'CTR' && x.vertical === 'inside' && /[BCD]/.test(x.cls || ''); }) || null; }
+    /* ---- v65: examples from each aerodrome's own published data ----
+       Runway designators and thresholds: UK AIP AD 2.12 (data/uk-runways.js, only the "aip" entries; OpenStreetMap runways are
+       never used). The example runway is the published runway end most aligned with the route (first leg for the departure
+       airfield, last leg for the arrival airfield), the longest on a tie. Circuit direction: UK AIP AD 2.20 / 2.22
+       (data/uk-circuits.js). Nothing is invented: with no data the text says "Check with airfield" and the voice skips it. */
+    var RWY = opts.runways || {}, CIRC_DB = opts.circuits || {}, APT_LIST = opts.apt || [];
+    function nameKey(n) { return String(n || '').toLowerCase().replace(/\b(raf|rnas|rn|mod|aerodrome|airfield|airport|air park|atz|matz)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+    function icaoOfName(nm) {
+      var k = nameKey(nm), hit = null; if (!k) return null;
+      APT_LIST.forEach(function (a) { if (!hit && a && a[0] && nameKey(a[1]) === k) hit = a[0]; });
+      if (!hit) APT_LIST.forEach(function (a) { if (!hit && a && a[0] && (nameKey(a[1]).indexOf(k + ' ') === 0 || k.indexOf(nameKey(a[1]) + ' ') === 0)) hit = a[0]; });
+      return hit;
+    }
+    function pickRwy(icao, trk) {
+      var rec = icao && RWY[icao]; if (!rec || rec.s !== 'aip' || !rec.r || !isFinite(trk)) return null;
+      var best = null;
+      rec.r.forEach(function (r) {
+        var ds = String(r[0]).split('/'); if (ds.length !== 2 || !/^\d{2}[LRC]?$/.test(ds[0]) || !/^\d{2}[LRC]?$/.test(ds[1])) return; /* AIP suffixes such as 08G or 20X are not said as a runway */
+        [[ds[0], r[1], r[12]], [ds[1], r[2], r[13]]].forEach(function (e) {
+          var diff = Math.abs(((e[1] - trk + 540) % 360) - 180);
+          if (!best || diff < best.diff - 1e-6 || (Math.abs(diff - best.diff) < 1e-6 && r[3] > best.len)) best = { des: e[0], hdgT: e[1], diff: diff, len: r[3], elev: e[2], icao: icao, pair: r[0] };
+        });
+      });
+      if (best) { best.all = rec.r.map(function (r) { return r[0]; }); best.wd = ('00' + (((parseInt(best.des, 10) || 36) * 10) % 360 || 360)).slice(-3); }
+      return best;
+    }
+    function cvOf(icao, r) { /* 'L' | 'R' | 'V' (variable) | null (not published here) */
+      var m = icao && CIRC_DB[icao]; if (!m) return null;
+      if (r) return m[r.des] || m[String(r.des).replace(/[LRC]$/, '')] || m['*'] || null;
+      return m['*'] || null;
+    }
+    function RW(r) { return r ? '[' + r.des + ']' : '[designator: Check with airfield]'; }
+    function HAND(v) { return v === 'L' ? 'left-hand' : v === 'R' ? 'right-hand' : v === 'V' ? '[left/right]-hand' : '[circuit direction: Check with airfield]'; }
+    function CIRCW(v) { return v ? HAND(v) + ' circuit' : HAND(null); }
+    function WIND(r) { return r ? 'surface wind [' + r.wd + '] degrees [10] knots' : 'surface wind [direction] degrees [speed] knots'; }
+    function QFEV(r) { return r && r.elev != null && isFinite(r.elev) ? '[' + Math.round(1013 - r.elev / 27) + ']' : '[pressure: Check with airfield]'; }
+    function rwNote(wp, r, cv, name) { /* the sourced words behind the bracketed example values */
+      var ic = wp && wp.icao;
+      if (!r) return 'Runway: no UK AIP AD 2.12 runway is held here for ' + name + ': Check with airfield (the voice skips it). ';
+      return 'Example runway [' + r.des + ']: ' + name + ' publishes runway ' + r.pair + ' (UK AIP AD 2.12' + (ic ? ' ' + ic : '') + '); this is the end most aligned with your route. The runway in use is given on the day; a number in [brackets] is only an example. ' +
+        (cv === 'V' ? 'Circuit direction: variable, decided by ATC or the airfield (UK AIP AD 2.22): you are told on the day. ' : cv ? 'Circuit direction runway ' + r.des + ': ' + HAND(cv) + ' (UK AIP AD 2.20 / 2.22). ' : 'Circuit direction: not in the data held here: Check with airfield. ');
+    }
+    var legsA = A.legs || [];
+    var depRw = pickRwy(dep.icao, legsA.length ? legsA[0].track : trackDeg(dep, arr)), arrRw = pickRwy(arr.icao, legsA.length ? legsA[legsA.length - 1].track : trackDeg(dep, arr));
+    var depCv = cvOf(dep.icao, depRw), arrCv = cvOf(arr.icao, arrRw);
+    var depRwNote = rwNote(dep, depRw, depCv, depName), arrRwNote = rwNote(arr, arrRw, arrCv, arrName);
     var depZone = zoneAt('startsInside'), arrZone = zoneAt('endsInside');
     var localZone = depZone && arrZone && depZone.name === arrZone.name;
     var dzOn = !!(depZone && !localZone && depZone.svc && isCtl(depUnit));
@@ -580,10 +627,10 @@
       calls.push(X({ s: 0, kind: 'departure', title: 'Before departure: taxi', unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit && depUnit.why, ut: dT, zone: 'dep',
         x: [
           ['me', dN + ', ' + cs + ', ' + type + ' at [parking position]' + (atisD ? ', information [letter], QNH [pressure]' : '') + ', request taxi for VFR flight to ' + arrName + ', leaving the zone ' + dzVia + ', [number] POB.'],
-          ['atc', cs + ', taxi holding point [designator] runway [designator]' + (atisD ? '' : ', QNH [pressure]') + '.'],
-          ['rb', 'Taxi holding point [designator] runway [designator]' + (atisD ? '' : ', QNH [pressure]') + ', ' + cs + '.']
+          ['atc', cs + ', taxi holding point [Alpha 1] runway ' + RW(depRw) + '' + (atisD ? '' : ', QNH [pressure]') + '.'],
+          ['rb', 'Taxi holding point [Alpha 1] runway ' + RW(depRw) + '' + (atisD ? '' : ', QNH [pressure]') + ', ' + cs + '.']
         ],
-        note: (atisD ? 'Before this call, listen to ' + atisD[0] + ' ' + atisD[1] + ' (the ATIS, automatic terminal information service; UK AIP AD 2.18 ' + dep.icao + ') and note the information letter and QNH: include both in your first call (CAA SSL 22). ' : '') +
+        note: depRwNote + (atisD ? 'Before this call, listen to ' + atisD[0] + ' ' + atisD[1] + ' (the ATIS, automatic terminal information service; UK AIP AD 2.18 ' + dep.icao + ') and note the information letter and QNH: include both in your first call (CAA SSL 22). ' : '') +
           'Your departure airfield is inside the ' + titleCase(depZone.name) + ' (Class ' + depZone.cls + '): you need an air traffic control (ATC) clearance to leave the zone. ' +
           (dzVrp ? 'Exit VRP ' + dzVrp.name + ' (visual reference point, NATS AIS VRP list for ' + dep.icao + ') is the published point nearest where your line leaves the zone; ATC may give a different route. ' : 'No published VRP lies near where your line leaves the zone: Check with airfield for the exit route. ') +
           (depAd && depAd.vfr ? 'UK AIP AD 2.22 ' + dep.icao + ': "' + depAd.vfr + '" ' : '') + 'POB = persons on board.'
@@ -593,7 +640,7 @@
         x: [['atc', cs + ', ' + dzClr + '.'], ['rb', dzClr.charAt(0).toUpperCase() + dzClr.slice(1) + ', ' + cs + '.'], ['atc', cs + ', correct.']],
         note: 'Read back the whole departure clearance: route, VFR, altitude limit, QNH and squawk (CAP 413 para 2.68 and Figure 24). Set the squawk before you line up.' }));
       calls.push(X({ s: 0.03, kind: 'takeoff', title: 'Take-off', unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit && depUnit.why, ut: dT, zone: 'dep',
-        x: [['me', cs + ', ready for departure.'], ['atc', cs + ', runway [designator], cleared for take-off, surface wind [direction] degrees [speed] knots.'], ['rb', 'Runway [designator], cleared for take-off, ' + cs + '.']],
+        x: [['me', cs + ', ready for departure.'], ['atc', cs + ', runway ' + RW(depRw) + ', cleared for take-off, ' + WIND(depRw) + '.'], ['rb', 'Runway ' + RW(depRw) + ', cleared for take-off, ' + cs + '.']],
         note: 'Say "departure", not "take-off", until you are cleared for take-off (CAP 413 Figure 24).' }));
     } else if (!depUnit) {
       /* v63: an airfield that is not in the UK AIP (for example Popham): the service type is NOT guessed */
@@ -603,7 +650,7 @@
         x: [['me', dN + ', ' + cs + ', ' + type + ' at [parking position], VFR to ' + arrName + ', [number] POB, [your request: Check with airfield].']],
         note: 'Check with airfield: this airfield is not in the UK AIP data held here, so the radio service (air/ground "Radio", flight information "Information", air traffic control "Tower", or none), the call sign and the frequency are not known. ' +
           'Ask the airfield before you fly, then use the matching calls: "Radio": radio check and taxi information; "Information": request taxi; "Tower": request taxi, with read-back. ' +
-          'If the airfield publishes no frequency but publishes SAFETYCOM (135.480 MHz, UK AIP GEN 3.4), make blind calls addressed "' + depName + ' Traffic": "' + depName + ' Traffic, ' + cs + ', taxiing for runway [designator], ' + depName + '" and "' + depName + ' Traffic, ' + cs + ', lining up for departure runway [designator], ' + depName + '" (CAP 413 para 4.182 and 4.192-4.193); no reply is expected, and SAFETYCOM is not an air traffic service. ' +
+          'If the airfield publishes no frequency but publishes SAFETYCOM (135.480 MHz, UK AIP GEN 3.4), make blind calls addressed "' + depName + ' Traffic": "' + depName + ' Traffic, ' + cs + ', taxiing for runway ' + RW(depRw) + ', ' + depName + '" and "' + depName + ' Traffic, ' + cs + ', lining up for departure runway ' + RW(depRw) + ', ' + depName + '" (CAP 413 para 4.182 and 4.192-4.193); no reply is expected, and SAFETYCOM is not an air traffic service. ' +
           (hh ? hintSays(hh) + ' for this airfield; it is not in the UK AIP, so that is only a hint. ' : '') +
           'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level.'
       }));
@@ -619,39 +666,39 @@
              departure, "cleared for take-off", each read back. */
       var atisN = depAd && depAd.atis, isAtc = dT === 'TWR' || dT === 'ATC', atisBit = atisN && (isAtc || dT === 'AFIS') ? ', information [letter], QNH [pressure]' : '';
       var atisNote = atisN && (isAtc || dT === 'AFIS') ? 'Before this call, listen to ' + atisN[0] + ' ' + atisN[1] + ' (the ATIS, automatic terminal information service; UK AIP AD 2.18 ' + dep.icao + ') and include the information letter and the QNH in your first call (CAA SSL 22). ' : '';
-      var common = 'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level. Where you are not given a value here it is shown in [brackets]: you are given it on the day. ';
+      var common = 'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level. A value in [brackets] is an example: you are given the real one on the day (the example runway, circuit direction and QFE come from the airfield\'s published data where this app holds it; otherwise it says Check with airfield). ';
       var sepGround = ' If the AIP lists a separate Ground frequency for ' + (dep.icao || 'this airfield') + ' (UK AIP AD 2.18), make the taxi request to Ground instead.';
       var firstX, firstTitle, firstNote, toX, toTitle, toNote;
       if (dT === 'AG') {
         firstTitle = 'On the apron: radio check and taxi information';
         firstX = [
           ['me', dN + ', ' + cs + ', ' + type + ' at [parking position], VFR to ' + arrName + ', [number] POB, radio check ' + (F(depUnit) || '[frequency: Check with airfield]') + ' and request taxi information.'],
-          ['atc', cs + ', ' + dN + ', readability five, runway [designator] [left/right]-hand circuit, QNH [pressure] hectopascals.'],
-          ['me', cs + ', readability five also, taxiing for runway [designator], QNH [pressure].'],
+          ['atc', cs + ', ' + dN + ', readability five, runway ' + RW(depRw) + ', ' + CIRCW(depCv) + ', QNH [pressure] hectopascals.'],
+          ['me', cs + ', readability five also, taxiing for runway ' + RW(depRw) + ', QNH [pressure].'],
           ['atc', cs + ', roger.']];
-        firstNote = 'Air/Ground Communication Service (AGCS, call sign "Radio"): the operator passes information only. There is no taxi clearance and no "at your discretion": you decide when it is safe to move (CAP 413 Chapter 4 Table 3 and para 4.153; CAA SSL 22). The operator\'s traffic information comes from other pilots\' reports and may be incomplete.';
+        firstNote = depRwNote + 'Air/Ground Communication Service (AGCS, call sign "Radio"): the operator passes information only. There is no taxi clearance and no "at your discretion": you decide when it is safe to move (CAP 413 Chapter 4 Table 3 and para 4.153; CAA SSL 22). The operator\'s traffic information comes from other pilots\' reports and may be incomplete.';
         toTitle = 'Holding point: ready for departure';
-        toX = [['me', cs + ', ready for departure.'], ['atc', cs + ', roger. No reported traffic, surface wind [direction] degrees [speed] knots.'], ['me', 'Roger, taking off, ' + cs + '.']];
+        toX = [['me', cs + ', ready for departure.'], ['atc', cs + ', roger. No reported traffic, ' + WIND(depRw) + '.'], ['me', 'Roger, taking off, ' + cs + '.']];
         toNote = 'Information only: "No reported traffic" means none has been reported to the operator, so keep your own look-out. You decide when to take off (CAP 413 para 4.153).';
       } else if (dT === 'AFIS') {
         firstTitle = 'On the apron: request taxi';
         firstX = [
           ['me', dN + ', ' + cs + ', ' + type + ' at [parking position]' + atisBit + ', request taxi for VFR flight to ' + arrName + ', [number] POB.'],
-          ['atc', cs + ', ' + dN + ', taxi holding point [designator] for runway [designator], [left/right]-hand circuit' + (atisN ? '' : ', QNH [pressure]') + '.'],
-          ['rb', 'Taxi holding point [designator] runway [designator]' + (atisN ? '' : ', QNH [pressure]') + ', ' + cs + '.']];
-        firstNote = atisNote + 'Aerodrome Flight Information Service (AFIS, call sign "Information"): in the UK a flight information service officer (FISO) may give taxi instructions to aircraft on the ground up to the runway holding point, but not to aircraft in the air (CAA SSL 22; CAP 413 para 4.76-4.79). Do not ask for "instructions" or "clearance".';
+          ['atc', cs + ', ' + dN + ', taxi holding point [Alpha 1] for runway ' + RW(depRw) + ', ' + CIRCW(depCv) + '' + (atisN ? '' : ', QNH [pressure]') + '.'],
+          ['rb', 'Taxi holding point [Alpha 1] runway ' + RW(depRw) + '' + (atisN ? '' : ', QNH [pressure]') + ', ' + cs + '.']];
+        firstNote = depRwNote + atisNote + 'Aerodrome Flight Information Service (AFIS, call sign "Information"): in the UK a flight information service officer (FISO) may give taxi instructions to aircraft on the ground up to the runway holding point, but not to aircraft in the air (CAA SSL 22; CAP 413 para 4.76-4.79). Do not ask for "instructions" or "clearance".';
         toTitle = 'Holding point: ready for departure';
-        toX = [['me', cs + ', holding point [designator], ready for departure.'], ['atc', cs + ', roger, no reported traffic, take-off at your discretion, surface wind [direction] degrees [speed] knots.'], ['me', 'Taking off runway [designator], ' + cs + '.']];
+        toX = [['me', cs + ', holding point [Alpha 1], ready for departure.'], ['atc', cs + ', roger, no reported traffic, take-off at your discretion, ' + WIND(depRw) + '.'], ['me', 'Taking off runway ' + RW(depRw) + ', ' + cs + '.']];
         toNote = 'Say "ready for departure", not "ready for take-off". "Take-off at your discretion" means the FISO is no longer giving you instructions: it is not a clearance and you decide whether it is safe (CAA SSL 22; CAP 413 Chapter 4 Table 1).';
       } else {
         firstTitle = 'On the apron: request taxi';
         firstX = [
           ['me', dN + ', ' + cs + ', ' + type + ' at [parking position]' + atisBit + ', request taxi for VFR flight to ' + arrName + ', [number] POB.'],
-          ['atc', cs + ', taxi holding point [designator] runway [designator]' + (atisN ? '' : ', QNH [pressure]') + '.'],
-          ['rb', 'Taxi holding point [designator] runway [designator]' + (atisN ? '' : ', QNH [pressure]') + ', ' + cs + '.']];
-        firstNote = atisNote + 'Air traffic control (ATC): the taxi instruction has a clearance limit, normally the holding point of the runway in use. Read back the taxi instruction (CAA SSL 22 "Departure"; CAP 413 Chapter 4).' + sepGround;
+          ['atc', cs + ', taxi holding point [Alpha 1] runway ' + RW(depRw) + '' + (atisN ? '' : ', QNH [pressure]') + '.'],
+          ['rb', 'Taxi holding point [Alpha 1] runway ' + RW(depRw) + '' + (atisN ? '' : ', QNH [pressure]') + ', ' + cs + '.']];
+        firstNote = depRwNote + atisNote + 'Air traffic control (ATC): the taxi instruction has a clearance limit, normally the holding point of the runway in use. Read back the taxi instruction (CAA SSL 22 "Departure"; CAP 413 Chapter 4).' + sepGround;
         toTitle = 'Holding point: ready for departure, take-off clearance';
-        toX = [['me', cs + ', ready for departure.'], ['atc', cs + ', runway [designator], cleared for take-off, surface wind [direction] degrees [speed] knots.'], ['rb', 'Runway [designator], cleared for take-off, ' + cs + '.']];
+        toX = [['me', cs + ', ready for departure.'], ['atc', cs + ', runway ' + RW(depRw) + ', cleared for take-off, ' + WIND(depRw) + '.'], ['rb', 'Runway ' + RW(depRw) + ', cleared for take-off, ' + cs + '.']];
         toNote = 'Say "ready for departure", never "take-off", until you have the clearance. Do not enter the runway without it (CAA SSL 22; CAP 413 Figure 24).';
       }
       calls.push(X({ s: 0, kind: 'departure', title: firstTitle, unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit.why, ut: dT, zone: 'dep', svcType: dT, x: firstX, note: common + firstNote }));
@@ -704,6 +751,9 @@
       var nm = Math.max(1, Math.round(b.d));
       return nm + (nm === 1 ? ' mile ' : ' miles ') + compass16(trackDeg(b.q, p)) + ' of ' + b.q.name;
     }
+    /* v65: a position report says where you are when the call is actually made. The call can be moved after its text is built
+       (spacing, order, handovers), so the position is a token that is filled in from the call's final distance at the end. */
+    var P_AT = '\u2063A\u2063', P_FROM = '\u2063F\u2063';
     function pointName(s) { /* entry / exit point: "at" a VRP or place within 4 NM of the boundary, else a position */
       var b = nearestPlace(pointAt(route, s), 4);
       return b ? 'at ' + b.q.name : posAt(s);
@@ -910,7 +960,7 @@
       /* 1. initial call, message, squawk */
       var req = e.type === 'transit' ? 'request Basic Service and zone transit' : e.type === 'matz' ? 'request Basic Service and MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration'
         : e.type === 'atz' ? 'request ATZ transit' : 'request Basic Service';
-      var msg = flt + ', ' + posAt(e.sCall) + ', altitude ' + altE + ', QNH [pressure], VFR, ' +
+      var msg = flt + ', ' + P_AT + ', altitude ' + altE + ', QNH [pressure], VFR, ' +
         (e.type === 'transit' ? 'request transit of the ' + name + ' entering ' + ent + ', leaving ' + ext :
           e.type === 'matz' ? 'heading ' + hdgAt(e.sCall) + ' degrees, request penetration of the ' + name + ' MATZ' + (cmatz ? ' (combined MATZ)' : '') + (atzs ? ' and the ' + atzNames + ' ATZ' : '') :
           e.type === 'atz' ? 'request transit of your ATZ' :
@@ -925,12 +975,13 @@
       var atisA = arrAd && arrAd.atis;
       if (e.type === 'arrzone') {
         req = 'request Basic Service and zone entry';
-        msg = flt + ', ' + posAt(e.sCall) + ', altitude ' + altE + ', QNH [pressure], VFR' + (atisA ? ', information [letter]' : '') + ', inbound for landing, request zone entry ' + azVia + '.';
+        msg = flt + ', ' + P_AT + ', altitude ' + altE + ', QNH [pressure], VFR' + (atisA ? ', information [letter]' : '') + ', inbound for landing, request zone entry ' + azVia + '.';
       }
+      var xIc = e.type === 'atz' ? icaoOfName(e.name) : null, xRw = xIc ? pickRwy(xIc, (pointAt(route, e.sIn) || {}).track) : null, xCv = cvOf(xIc, xRw);
       var xs = [['me', U(u) + ', ' + cs + ', ' + req + '.'], ['atc', cs + ', ' + U(u) + ', pass your message.'], ['me', msg]];
       var svcConfirm = e.type === 'basic' || e.type === 'lars';
       if (e.type === 'depzone') { /* CAP 413 Figure 25: the departure report to the zone's approach/radar unit */
-        xs = [['me', U(u) + ', ' + cs + ', airborne runway [designator], climbing to altitude ' + sayAlt(alt0) + ', QNH [pressure], en-route ' + (dzVrp ? dzVrp.name : arrName) + '.'],
+        xs = [['me', U(u) + ', ' + cs + ', airborne runway ' + RW(depRw) + ', climbing to altitude ' + sayAlt(alt0) + ', QNH [pressure], en-route ' + (dzVrp ? dzVrp.name : arrName) + '.'],
           ['atc', cs + ', ' + U(u) + ', roger, report at the zone boundary.'], ['rb', 'Wilco, ' + cs + '.']];
       } else if (e.handed) {
         /* Handed over ("contact X on Y" from the previous controller): no new freecall and no new request.
@@ -948,11 +999,11 @@
           ['atc', cs + ', cleared to cross the ATZ, not above altitude ' + altE + ', QNH [pressure], report entering the ATZ.'],
           ['rb', 'Cleared to cross the ATZ, not above altitude ' + altE + ', QNH [pressure], wilco, ' + cs + '.']
         ] : ut === 'AFIS' ? [
-          ['atc', cs + ', runway [designator] in use, QNH [pressure], [traffic information], report entering the ATZ.'],
-          ['rb', 'Runway [designator], QNH [pressure], wilco, ' + cs + '.']
+          ['atc', cs + ', runway ' + RW(xRw) + ' in use, QNH [pressure], [traffic information], report entering the ATZ.'],
+          ['rb', 'Runway ' + RW(xRw) + ', QNH [pressure], wilco, ' + cs + '.']
         ] : [
-          ['atc', cs + ', runway [designator] [left/right]-hand, QNH [pressure], [reported traffic].'],
-          ['rb', 'Runway [designator], QNH [pressure], ' + cs + '.']
+          ['atc', cs + ', runway ' + RW(xRw) + ', ' + CIRCW(xCv) + ', QNH [pressure], [reported traffic].'],
+          ['rb', 'Runway ' + RW(xRw) + ', QNH [pressure], ' + cs + '.']
         ]);
       } else if (radar) {
         xs = xs.concat([['atc', cs + ', roger, Basic Service, squawk [code].'], ['rb', 'Basic Service, squawk [code], ' + cs + '.']]);
@@ -977,28 +1028,29 @@
       if (e.type === 'transit') {
         var clr = 'cleared to cross the ' + zn + ', VFR, not above altitude ' + altE + ', QNH [pressure]';
         push({ s: sClr, kind: 'transit', phase: 'clear', title: 'Clearance', x: [
-          ['atc', cs + (e.handed ? '' : ', identified ' + posAt(sClr)) + ', ' + clr + ', report entering the ' + zn + ' ' + ent + '.'],
+          ['atc', cs + (e.handed ? '' : ', identified ' + P_AT) + ', ' + clr + ', report entering the ' + zn + ' ' + ent + '.'],
           ['rb', titleCase(clr.charAt(0)) + clr.slice(1) + ', wilco, ' + cs + '.']],
           note: 'Read back the clearance in the order given, with any altitude limits. Do not enter until you have it.' });
       } else if (e.type === 'matz') {
-        var ad = titleCase(e.name.split('/')[0]);
+        var ad = titleCase(e.name.split('/')[0]), mIc = icaoOfName(e.name.split('/')[0]), mRw = mIc ? pickRwy(mIc, (pointAt(route, e.sIn) || {}).track) : null;
+        var MQ = mRw && mRw.elev != null ? ' on ' + ad + ' QFE ' + QFEV(mRw) + ' hectopascals' : ', [QFE: Check with airfield]';
         push({ s: sClr, kind: 'matz', phase: 'clear', title: 'MATZ penetration approved', x: [
-          ['atc', cs + (e.handed ? '' : ', identified ' + posAt(sClr)) + ', MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, report entering the MATZ.'],
-          ['rb', 'MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration approved at [height] feet on ' + ad + ' QFE [pressure] hectopascals, wilco, ' + cs + '.']],
+          ['atc', cs + (e.handed ? '' : ', identified ' + P_AT) + ', MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration approved at [height]' + MQ + ', report entering the MATZ.'],
+          ['rb', 'MATZ ' + (atzs ? 'and ATZ ' : '') + 'penetration approved at [height]' + MQ + ', wilco, ' + cs + '.']],
           note: 'Set the QFE you are given (height above the military aerodrome) and fly the height approved. Wording from CAA SSL 22 (CAP 3275).' });
       } else if (e.type === 'arrzone') {
         var aclr = 'cleared to enter ' + (azWords === 'controlled airspace' ? '' : 'the ') + azWords + ' ' + azVia + ', VFR, not above altitude ' + altE + ', QNH [pressure]';
         push({ s: sClr, kind: 'arrzone', phase: 'clear', title: 'Zone entry clearance', x: [
-          ['atc', cs + (e.handed ? '' : ', identified ' + posAt(sClr)) + ', ' + aclr + ', report ' + (azVrp ? 'at ' + azVrp.name : 'entering ' + (azWords === 'controlled airspace' ? 'controlled airspace' : 'the zone')) + '.'],
+          ['atc', cs + (e.handed ? '' : ', identified ' + P_AT) + ', ' + aclr + ', report ' + (azVrp ? 'at ' + azVrp.name : 'entering ' + (azWords === 'controlled airspace' ? 'controlled airspace' : 'the zone')) + '.'],
           ['rb', aclr.charAt(0).toUpperCase() + aclr.slice(1) + ', wilco, ' + cs + '.']],
           note: 'Read back the clearance in full (CAP 413 para 2.69). Do not enter the zone until you have it.' });
       } else if (radar && e.type !== 'atz' && e.type !== 'depzone' && !e.handed) {
-        push({ s: sClr, kind: 'basic', phase: 'clear', title: 'Identified', x: [['atc', cs + ', identified ' + posAt(sClr) + ', Basic Service.'], ['rb', 'Basic Service, ' + cs + '.']] });
+        push({ s: sClr, kind: 'basic', phase: 'clear', title: 'Identified', x: [['atc', cs + ', identified ' + P_AT + ', Basic Service.'], ['rb', 'Basic Service, ' + cs + '.']] });
       }
       /* 3. entering */
       if (e.type === 'arrzone') {
         push({ s: entS, kind: 'arrzone', phase: 'enter', title: 'Entering the zone', x: [
-          ['me', azVrp ? cs + ', ' + azVrp.name + ', altitude ' + altE + '.' : cs + ', entering ' + (azWords === 'controlled airspace' ? 'controlled airspace ' : 'the zone ') + posAt(entS) + ', altitude ' + altE + '.'],
+          ['me', azVrp ? cs + ', ' + azVrp.name + ', altitude ' + altE + '.' : cs + ', entering ' + (azWords === 'controlled airspace' ? 'controlled airspace ' : 'the zone ') + P_AT + ', altitude ' + altE + '.'],
           ['atc', cs + ', roger, report field in sight.'], ['rb', 'Wilco, ' + cs + '.']] });
       }
       if (ent) {
@@ -1022,11 +1074,14 @@
           note: 'Keep your squawk. Stay inside your zone clearance until ' + nx.unit + ' gives you joining instructions.' });
         return;
       }
-      if ((e.type === 'transit' || e.type === 'depzone') && stillIn) {
+      /* v65: a radar controller only hands you to a unit it can coordinate with ("contact"): another radar or Tower unit.
+         An air/ground radio or AFIS unit is not told about you, so you leave with "squawk 7000, frequency change approved" */
+      var nxCoord = !!(nx.u && UT(nx.u) !== 'AG' && UT(nx.u) !== 'AFIS');
+      if ((e.type === 'transit' || e.type === 'depzone') && stillIn && nxCoord) {
         lx = [['atc', cs + ', contact ' + nx.unit + (nx.u && nx.u.f ? ' on ' + nx.u.f : '') + '.'], ['rb', nxt + ', ' + cs + '.']];
       } else if ((ent || e.type === 'depzone') && !stillIn) {
         var leave = e.type === 'depzone' ? ['me', cs + ', passing the zone boundary' + (dzVrp ? ' at ' + dzVrp.name : '') + ', ' + sayAlt(alt0) + '.'] : ['me', cs + ', leaving the ' + zn + (e.type === 'transit' ? ' ' + ext : ' to the ' + compass16(trackDeg(pointAt(route, Math.max(0, e.sOut - 0.2)), pointAt(route, Math.min(total, e.sOut + 0.2))))) + ', ' + altE + '.'];
-        var handNow = nx.sCall <= e.sOut + 2;
+        var handNow = nx.sCall <= e.sOut + 2 && nxCoord;
         lx = [leave].concat(radar ? (handNow && (e.type === 'transit' || e.type === 'depzone')
           ? [['atc', cs + ', roger, contact ' + nx.unit + (nx.u && nx.u.f ? ' on ' + nx.u.f : '') + '.'], ['rb', nxt + ', ' + cs + '.']]
           : [['atc', cs + ', roger, squawk 7000, frequency change approved.'], ['rb', 'Squawk 7000, frequency change approved, ' + cs + '.'], ['me', cs + ', changing to ' + nxt + '.'], ['atc', cs + ', roger.']])
@@ -1057,22 +1112,22 @@
     if (total > 1) {
       var jT = UT(arrUnit), jN = AU(arrUnit), sJ2 = Math.min(sJ, total - 0.5), jAlt = sayAlt(legAlt(route, (w.length - 2)));
       var jx = jT === 'AG' ? [
-        ['me', jN + ', ' + cs + ', ' + posFrom(sJ2) + ', request join.'],
-        ['atc', cs + ', ' + jN + ', runway [designator] [left/right]-hand, QFE [pressure], [reported traffic].'],
-        ['rb', 'Roger, runway [designator] [left/right]-hand circuit, QFE [pressure], ' + cs + '.']
+        ['me', jN + ', ' + cs + ', ' + P_FROM + ', request join.'],
+        ['atc', cs + ', ' + jN + ', runway ' + RW(arrRw) + ', ' + HAND(arrCv) + ', QFE ' + QFEV(arrRw) + ', [reported traffic].'],
+        ['rb', 'Roger, runway ' + RW(arrRw) + ', ' + CIRCW(arrCv) + ', QFE ' + QFEV(arrRw) + ', ' + cs + '.']
       ] : [
         ['me', jN + ', ' + cs + ', request join.'],
         ['atc', cs + ', ' + jN + ', pass your message.'],
-        ['me', cs + ', ' + type + ', inbound from ' + depName + ', ' + posFrom(sJ2) + ', altitude ' + jAlt + ', QNH [pressure].']
+        ['me', cs + ', ' + type + ', inbound from ' + depName + ', ' + P_FROM + ', altitude ' + jAlt + ', QNH [pressure]' + (arrAd && arrAd.atis && jT !== 'AG' ? ', information [letter]' : '') + '.']
       ].concat(jT === 'AFIS' ? [
-        ['atc', cs + ', runway [designator], [left/right]-hand circuit, QFE [pressure].'],
-        ['rb', 'Runway [designator], [left/right]-hand circuit, QFE [pressure], ' + cs + '.'],
-        ['me', cs + ', entering the ATZ from the [direction], [height] feet.'],
+        ['atc', cs + ', runway ' + RW(arrRw) + ', ' + CIRCW(arrCv) + ', QFE ' + QFEV(arrRw) + '.'],
+        ['rb', 'Runway ' + RW(arrRw) + ', ' + CIRCW(arrCv) + ', QFE ' + QFEV(arrRw) + ', ' + cs + '.'],
+        ['me', cs + ', entering the ATZ from the ' + (arrAtz ? sideAt(arrAtz.sIn) : sideAt(Math.max(0, total - 3))) + ', ' + sayAlt(legAlt(route, w.length - 2)) + '.'],
         ['atc', cs + ', roger, report joining downwind.'],
         ['rb', 'Wilco, ' + cs + '.']
       ] : [
-        ['atc', cs + ', join [left/right]-hand downwind runway [designator], QFE [pressure].'],
-        ['rb', 'Join [left/right]-hand downwind runway [designator], QFE [pressure], ' + cs + '.']
+        ['atc', cs + ', join ' + HAND(arrCv) + ' downwind runway ' + RW(arrRw) + ', QFE ' + QFEV(arrRw) + '.'],
+        ['rb', 'Join ' + HAND(arrCv) + ' downwind runway ' + RW(arrRw) + ', QFE ' + QFEV(arrRw) + ', ' + cs + '.']
       ]);
       var jU = arrUnit, jNote = '', jP = 'QFE';
       if (azOn || (arrEng.handed && jT !== 'AG' && jT !== 'AFIS')) {
@@ -1081,27 +1136,27 @@
         if (azOn) { jU = cctUnit; jN = AU(cctUnit); jT = UT(cctUnit); }
         jP = azOn && arrAd && arrAd.cct === 'ALT' ? 'QNH' : 'QFE';
         jx = [['me', jN + ', ' + cs + ', altitude ' + jAlt + '.'],
-          ['atc', cs + ', ' + jN + ', join [left/right]-hand downwind runway [designator], ' + jP + ' [pressure].'],
-          ['rb', 'Join [left/right]-hand downwind runway [designator], ' + jP + ' [pressure], ' + cs + '.']];
+          ['atc', cs + ', ' + jN + ', join ' + HAND(arrCv) + ' downwind runway ' + RW(arrRw) + ', ' + jP + ' ' + (jP === 'QFE' ? QFEV(arrRw) : '[pressure]') + '.'],
+          ['rb', 'Join ' + HAND(arrCv) + ' downwind runway ' + RW(arrRw) + ', ' + jP + ' ' + (jP === 'QFE' ? QFEV(arrRw) : '[pressure]') + ', ' + cs + '.']];
         jNote = 'Handed over by ' + ((arrEng.handed && arrEng.handed.unit) || 'the previous unit') + ': first call is your callsign and level only (CAP 413 para 3.26). If ' + jN + ' asks you to pass your message, give type, position, altitude and intentions. Keep your squawk until told otherwise. ' +
           (jP === 'QNH' ? 'Circuits here are flown on altitude (QNH): UK AIP AD 2.22 ' + arr.icao + '. ' : '');
       }
       calls.push(X({ s: sJ2, kind: 'join', title: 'Arrival: joining', unit: jN, f: F(jU), src: S(jU), why: jU && jU.why, ut: jT, x: jx, handed: !!jNote,
         bnd: arrAtz ? arrAtz.sIn : total, bndWhat: arrAtz ? 'ATZ boundary' : 'aerodrome', rule: jNote ? null : joinRule,
-        note: jNote + (jP === 'QNH' ? '' : 'QFE = the pressure setting that makes your altimeter read height above the airfield. ') + (azOn ? '' : arrUnit ? 'Join as instructed and as published for the airfield.' + (arrUnit.svc === 'APP' && cctUnit && cctUnit.cs !== arrUnit.cs ? ' If ' + arrUnit.cs + ' is not open (check the AIP and the airfield: approach services are not always available), call ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' instead.' : '') : 'Check the arrival airfield\'s radio service, frequency and joining procedure in the UK AIP or with the airfield.') }));
+        note: arrRwNote + (!azOn && arrAd && arrAd.atis && jT !== 'AG' ? 'Before this call, listen to ' + arrAd.atis[0] + ' ' + arrAd.atis[1] + ' (the ATIS, UK AIP AD 2.18 ' + arr.icao + ') and give the information letter. ' : '') + jNote + (jP === 'QNH' ? '' : 'QFE = the pressure setting that makes your altimeter read height above the airfield. ') + (azOn ? '' : arrUnit ? 'Join as instructed and as published for the airfield.' + (arrUnit.svc === 'APP' && cctUnit && cctUnit.cs !== arrUnit.cs ? ' If ' + arrUnit.cs + ' is not open (check the AIP and the airfield: approach services are not always available), call ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' instead.' : '') : 'Check the arrival airfield\'s radio service, frequency and joining procedure in the UK AIP or with the airfield.') }));
       var cT = UT(cctUnit), cN = AU(cctUnit);
       var downwind, finX, landX;
       if (cT === 'AFIS') {
-        downwind = [['me', cs + ', joining downwind.'], ['atc', cs + ', roger, [traffic information], report final runway [designator].'], ['rb', 'Wilco, ' + cs + '.']];
-        finX = [['me', cs + ', final [runway designator].'], ['atc', cs + ', runway [designator], land at your discretion, surface wind [direction] degrees [speed] knots.'], ['rb', 'Landing [runway designator], ' + cs + '.']];
+        downwind = [['me', cs + ', joining downwind.'], ['atc', cs + ', roger, [traffic information], report final runway ' + RW(arrRw) + '.'], ['rb', 'Wilco, ' + cs + '.']];
+        finX = [['me', cs + ', final runway ' + RW(arrRw) + '.'], ['atc', cs + ', runway ' + RW(arrRw) + ', land at your discretion, ' + WIND(arrRw) + '.'], ['rb', 'Landing runway ' + RW(arrRw) + ', ' + cs + '.']];
         landX = [['me', cs + ', vacated [left/right].']];
       } else if (cT === 'AG') {
-        downwind = [['me', cs + ', joining downwind for runway [designator].'], ['atc', cs + ', roger, [reported traffic].']];
-        finX = [['me', cs + ', final.'], ['atc', cs + ', roger, surface wind [direction] degrees [speed] knots.']];
-        landX = [['me', cs + ', landed runway [designator].']];
+        downwind = [['me', cs + ', joining downwind for runway ' + RW(arrRw) + '.'], ['atc', cs + ', roger, [reported traffic].']];
+        finX = [['me', cs + ', final.'], ['atc', cs + ', roger, ' + WIND(arrRw) + '.']];
+        landX = [['me', cs + ', landed runway ' + RW(arrRw) + '.']];
       } else {
         downwind = [['me', cs + ', downwind.'], ['atc', cs + ', number [sequence], report final.'], ['rb', 'Number [sequence], wilco, ' + cs + '.']];
-        finX = [['me', cs + ', final.'], ['atc', cs + ', runway [designator], cleared to land, surface wind [direction] degrees [speed] knots.'], ['rb', 'Runway [designator], cleared to land, ' + cs + '.']];
+        finX = [['me', cs + ', final.'], ['atc', cs + ', runway ' + RW(arrRw) + ', cleared to land, ' + WIND(arrRw) + '.'], ['rb', 'Runway ' + RW(arrRw) + ', cleared to land, ' + cs + '.']];
         landX = [['me', cs + ', vacated [left/right].'], ['atc', cs + ', taxi to [parking].'], ['rb', 'Taxi to [parking], ' + cs + '.']];
       }
       var cNote = (!azOn && cctUnit && arrUnit && cctUnit.cs !== arrUnit.cs ? (cctUnit.f && cctUnit.f === arrUnit.f ? 'In the circuit you are talking to ' + cctUnit.cs + ' on the same frequency (' + cctUnit.f + '). ' : 'When ' + arrUnit.cs + ' tells you, change to ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' for the circuit. ') : '') +
@@ -1149,6 +1204,13 @@
     ensureArrivalOrder(calls, total);
     calls.sort(function (x, y) { return x.s - y.s || (x.eng != null && x.eng === y.eng ? PH[x.phase] - PH[y.phase] : prio(x) - prio(y)); });
     calls.forEach(function (c, i) { c.i = i; c.etaMin = minutesAt(A.legs, c.s, gs); });
+    /* v65: fill in the position tokens from each call's final distance along the route */
+    calls.forEach(function (c) {
+      if (!c.x) return;
+      var sx = Math.max(0, Math.min(total, c.s));
+      c.x = c.x.map(function (q) { return q[1].indexOf('\u2063') < 0 ? q : [q[0], q[1].split(P_AT).join(posAt(sx)).split(P_FROM).join(posFrom(sx))]; });
+      X(c);
+    });
     /* v62: say where each first call is made relative to its boundary, and why there */
     calls.forEach(function (c) {
       if (c.bnd == null || !(c.phase === 'call' || c.kind === 'join') || c.handed) return;

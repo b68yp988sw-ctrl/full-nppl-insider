@@ -306,14 +306,14 @@ test('radio v3: Tower circuit is the real exchange (downwind, number, report fin
   assert.deepEqual(c.x, [
     ['me', 'G-XXXX, downwind.'], ['atc', 'G-XXXX, number [sequence], report final.'], ['rb', 'Number [sequence], wilco, G-XXXX.']]);
   assert.deepEqual(fin.x, [
-    ['me', 'G-XXXX, final.'], ['atc', 'G-XXXX, runway [designator], cleared to land, surface wind [direction] degrees [speed] knots.'],
-    ['rb', 'Runway [designator], cleared to land, G-XXXX.']]);
+    ['me', 'G-XXXX, final.'], ['atc', 'G-XXXX, runway [designator: Check with airfield], cleared to land, surface wind [direction] degrees [speed] knots.'],
+    ['rb', 'Runway [designator: Check with airfield], cleared to land, G-XXXX.']]);
   assert.ok(c.s < fin.s && fin.s < landed.s);
   const j = calls.find(c => c.kind === 'join');
-  assert.equal(j.x[3][1], 'G-XXXX, join [left/right]-hand downwind runway [designator], QFE [pressure].');
+  assert.equal(j.x[3][1], 'G-XXXX, join [circuit direction: Check with airfield] downwind runway [designator: Check with airfield], QFE [pressure: Check with airfield].');
   const d = calls[0];
   assert.equal(d.x[0][1], 'West Radio, G-XXXX, C42 at [parking position], VFR to East, [number] POB, radio check 126.555 and request taxi information.');
-  assert.match(d.x[1][1], /^G-XXXX, West Radio, readability five, runway \[designator\]/);
+  assert.match(d.x[1][1], /^G-XXXX, West Radio, readability five, runway \[designator: Check with airfield\]/);
   allLines(calls).forEach(t => assert.ok(!META.test(t), 'no description text: ' + t));
 });
 test('radio v3: AFIS circuit uses "land at your discretion"; air/ground gives wind only, never a clearance', () => {
@@ -384,7 +384,7 @@ test('radio v4: every crossed unit gives call, squawk + read-back (radar), enter
   for (let i = 1; i < E4.length; i++) assert.ok(E4[i][0].s > E4[i - 1][E4[i - 1].length - 1].s, 'release before the next call');
   /* no placeholders except day values */
   calls.filter(c => c.x && c.eng != null).flatMap(c => c.x).forEach(e => (e[1].match(/\[[^\]]+\]/g) || []).forEach(t =>
-    assert.ok(/^\[(code|pressure|height|designator|runway designator|left\/right|parking position|number|sequence|direction|speed|reported traffic|traffic information)\]$/.test(t), 'placeholder ' + t + ' in ' + e[1])));
+    assert.ok(/^\[(code|pressure|height|designator|runway designator|left\/right|parking position|number|sequence|direction|speed|reported traffic|traffic information|circuit direction|QFE|Alpha 1)(: Check with airfield)?\]$/.test(t), 'placeholder ' + t + ' in ' + e[1])));
 });
 test('radio v4: MATZ: 15 NM / 5 min call, full message with heading, "MATZ penetration approved ... QFE ... hectopascals", report entering and leaving; CMATZ and ATZ notes', () => {
   /* v62: the 5 minutes use the planned groundspeed of the leg (true airspeed and wind), not a fixed fallback speed */
@@ -397,8 +397,8 @@ test('radio v4: MATZ: 15 NM / 5 min call, full message with heading, "MATZ penet
   assert.equal(g[0].x[0][1], 'Alpha Zone, G-XXXX, request Basic Service and MATZ penetration.');
   assert.match(g[0].x[2][1], /^G-XXXX, C42, West to Far, .*, altitude 2,000 feet, QNH \[pressure\], VFR, heading \d{3} degrees, request penetration of the Alpha\/Bravo MATZ \(combined MATZ\)\.$/);
   const cl = g.find(c => c.phase === 'clear');
-  assert.match(cl.x[0][1], /MATZ penetration approved at \[height\] feet on Alpha QFE \[pressure\] hectopascals, report entering the MATZ\.$/);
-  assert.equal(cl.x[1][1], 'MATZ penetration approved at [height] feet on Alpha QFE [pressure] hectopascals, wilco, G-XXXX.');
+  assert.match(cl.x[0][1], /MATZ penetration approved at \[height\], \[QFE: Check with airfield\], report entering the MATZ\.$/);
+  assert.equal(cl.x[1][1], 'MATZ penetration approved at [height], [QFE: Check with airfield], wilco, G-XXXX.');
   assert.deepEqual(g.find(c => c.phase === 'enter').x.map(e => e[1]), ['G-XXXX, entering the MATZ, 2,000 feet.', 'G-XXXX, roger, report leaving.', 'Wilco, G-XXXX.']);
   assert.match(g.find(c => c.phase === 'leave').x[0][1], /^G-XXXX, leaving the MATZ to the /);
   assert.ok(/combined MATZ \(CMATZ\)/.test(g[0].note) && /does not include it/.test(g[0].note));
@@ -406,7 +406,7 @@ test('radio v4: MATZ: 15 NM / 5 min call, full message with heading, "MATZ penet
 const RQ = require('../js/route-chart-core.js');
 function realRoute(a, b) {
   globalThis.window = globalThis.window || {};
-  require('../data/uk-chart-data.js');
+  require('../data/uk-chart-data.js'); require('../data/uk-runways.js'); require('../data/uk-circuits.js');
   const U = globalThis.window.UK_CHART, ap = i => U.apt.find(x => x[0] === i);
   const P = [ap(a), ap(b)];
   const r = { wps: P.map(p => ({ lat: p[2], lon: p[3], name: p[1], short: p[1], icao: p[0] })), alt: 2000, legAlts: [], tas: 80, wind: { dir: 230, kt: 15, ref: 'T' } };
@@ -456,12 +456,12 @@ test('radio v5: departure from inside a control zone: ATIS, taxi, VFR departure 
     ['atc', 'G-XXXX, after departure cleared to zone boundary via East Gate, VFR, not above altitude 2,000 feet, QNH [pressure], squawk [code].'],
     ['rb', 'After departure cleared to zone boundary via East Gate, VFR, not above altitude 2,000 feet, QNH [pressure], squawk [code], G-XXXX.'],
     ['atc', 'G-XXXX, correct.']]);
-  assert.deepEqual(L('takeoff').x.map(e => e[1]), ['G-XXXX, ready for departure.', 'G-XXXX, runway [designator], cleared for take-off, surface wind [direction] degrees [speed] knots.', 'Runway [designator], cleared for take-off, G-XXXX.']);
+  assert.deepEqual(L('takeoff').x.map(e => e[1]), ['G-XXXX, ready for departure.', 'G-XXXX, runway [designator: Check with airfield], cleared for take-off, surface wind [direction] degrees [speed] knots.', 'Runway [designator: Check with airfield], cleared for take-off, G-XXXX.']);
   assert.deepEqual(L('dep-handover').x, [['atc', 'G-XXXX, contact Zone Radar on 120.230.'], ['rb', 'Zone Radar 120.230, G-XXXX.']]);
   assert.equal(L('dep-handover').unit, 'In Tower');
   const dz = calls.find(c => c.kind === 'depzone');
   assert.equal(dz.unit, 'Zone Radar');
-  assert.equal(dz.x[0][1], 'Zone Radar, G-XXXX, airborne runway [designator], climbing to altitude 2,000 feet, QNH [pressure], en-route East Gate.');
+  assert.equal(dz.x[0][1], 'Zone Radar, G-XXXX, airborne runway [designator: Check with airfield], climbing to altitude 2,000 feet, QNH [pressure], en-route East Gate.');
   assert.equal(dz.x[1][1], 'G-XXXX, Zone Radar, roger, report at the zone boundary.');
   const lv = calls.find(c => c.phase === 'leave' && c.unit === 'Zone Radar');
   assert.equal(lv.x[0][1], 'G-XXXX, passing the zone boundary at East Gate, 2,000 feet.');
@@ -507,7 +507,7 @@ test('radio v5: arrival into a control zone (mirrored): zone entry request, entr
   assert.deepEqual(h.x, [['me', 'G-XXXX, field in sight.'], ['atc', 'G-XXXX, contact In Tower on 118.205.'], ['rb', 'In Tower 118.205, G-XXXX.']]);
   const j = calls.find(c => c.kind === 'join');
   assert.equal(j.unit, 'In Tower');
-  assert.deepEqual(j.x.map(e => e[1]), ['In Tower, G-XXXX, altitude 2,000 feet.', 'G-XXXX, In Tower, join [left/right]-hand downwind runway [designator], QNH [pressure].', 'Join [left/right]-hand downwind runway [designator], QNH [pressure], G-XXXX.']);
+  assert.deepEqual(j.x.map(e => e[1]), ['In Tower, G-XXXX, altitude 2,000 feet.', 'G-XXXX, In Tower, join [circuit direction: Check with airfield] downwind runway [designator: Check with airfield], QNH [pressure].', 'Join [circuit direction: Check with airfield] downwind runway [designator: Check with airfield], QNH [pressure], G-XXXX.']);
   assert.ok(az[0].s < az[1].s && az[1].s < az[2].s && az[2].s < h.s && h.s < j.s);
   const zone = A.airspace.find(x => x.kind === 'CTR');
   assert.ok(az[1].s < zone.sIn && Math.abs(az[2].s - zone.sIn) < 0.05, 'cleared before the boundary, report at it');
@@ -900,7 +900,7 @@ function v62Real(icaos, extra) {
   const svcFor = x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null;
   const An = C.analyse(r, U.asp, { svcFor });
   const calls = C.radioSequence(r, An, { groundspeedKt: 80, lars: U.lars, ad: U.ad, airspaces: U.asp, svcFor,
-    places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })),
+    places: U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] })), runways: globalThis.window.UK_RUNWAYS.ad, circuits: globalThis.window.UK_CIRCUITS.ad, apt: U.apt,
     depUnit: C.airfieldUnit(wps[0], null, U.asp, U.ad), arrUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad, 'join'),
     arrCircuitUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad) });
   return { r, An, calls, U };
@@ -1069,11 +1069,11 @@ test('v63: Wycombe (air/ground "Radio"): radio check + taxi information, informa
   assert.equal(d.unit, 'Wycombe Radio'); assert.equal(d.f, '126.555'); assert.equal(d.ut, 'AG');
   assert.equal(d.title, 'On the apron: radio check and taxi information');
   assert.match(d.x[0][1], /^Wycombe Radio, G-XXXX, C42 at \[parking position\], VFR to .*, radio check 126\.555 and request taxi information\.$/);
-  assert.match(d.x[1][1], /^G-XXXX, Wycombe Radio, readability five, runway \[designator\] \[left\/right\]-hand circuit, QNH \[pressure\] hectopascals\.$/);
-  assert.match(d.x[2][1], /^G-XXXX, readability five also, taxiing for runway \[designator\], QNH \[pressure\]\.$/);
+  assert.match(d.x[1][1], /^G-XXXX, Wycombe Radio, readability five, runway \[24\], \[left\/right\]-hand circuit, QNH \[pressure\] hectopascals\.$/);
+  assert.match(d.x[2][1], /^G-XXXX, readability five also, taxiing for runway \[24\], QNH \[pressure\]\.$/);
   assert.equal(t.unit, 'Wycombe Radio');
   assert.equal(t.x[0][1], 'G-XXXX, ready for departure.');
-  assert.match(t.x[1][1], /No reported traffic, surface wind \[direction\] degrees \[speed\] knots\.$/);
+  assert.match(t.x[1][1], /No reported traffic, surface wind \[240\] degrees \[10\] knots\.$/);
   assert.match(t.x[2][1], /^Roger, taking off, G-XXXX\.$/);
   assert.ok(!/clear|discretion|taxi (to|holding)|hold short/i.test(textOf(t) + ' ' + d.x.slice(1).map(e => e[1]).join(' ')), 'an air/ground operator never clears or instructs');
   assert.ok(/no taxi clearance/.test(d.note));
@@ -1086,12 +1086,12 @@ test('v63: Shoreham (ATC "Tower"): ATIS letter + QNH, taxi holding point read ba
   assert.equal(d.unit, 'Shoreham Tower'); assert.equal(d.f, '123.155'); assert.equal(d.ut, 'TWR');
   assert.equal(d.title, 'On the apron: request taxi');
   assert.match(d.x[0][1], /^Shoreham Tower, G-XXXX, C42 at \[parking position\], information \[letter\], QNH \[pressure\], request taxi for VFR flight to .*, \[number\] POB\.$/);
-  assert.match(d.x[1][1], /^G-XXXX, taxi holding point \[designator\] runway \[designator\]\.$/);
-  assert.equal(d.x[2][0], 'rb'); assert.match(d.x[2][1], /^Taxi holding point \[designator\] runway \[designator\], G-XXXX\.$/);
+  assert.match(d.x[1][1], /^G-XXXX, taxi holding point \[Alpha 1\] runway \[31\]\.$/);
+  assert.equal(d.x[2][0], 'rb'); assert.match(d.x[2][1], /^Taxi holding point \[Alpha 1\] runway \[31\], G-XXXX\.$/);
   assert.match(d.note, /Shoreham Information 130\.980 \(the ATIS/);
   assert.equal(t.x[0][1], 'G-XXXX, ready for departure.');
-  assert.match(t.x[1][1], /^G-XXXX, runway \[designator\], cleared for take-off, surface wind/);
-  assert.equal(t.x[2][0], 'rb'); assert.match(t.x[2][1], /^Runway \[designator\], cleared for take-off, G-XXXX\.$/);
+  assert.match(t.x[1][1], /^G-XXXX, runway \[31\], cleared for take-off, surface wind \[310\] degrees \[10\] knots\.$/);
+  assert.equal(t.x[2][0], 'rb'); assert.match(t.x[2][1], /^Runway \[31\], cleared for take-off, G-XXXX\.$/);
   assert.ok(!/take-?off/i.test(t.x[0][1]), 'say departure, never take-off, before the clearance');
 });
 test('v63: Duxford (AFIS "Information"): request taxi, FISO gives holding point, "take-off at your discretion" (not a clearance), never "cleared"', () => {
@@ -1100,11 +1100,11 @@ test('v63: Duxford (AFIS "Information"): request taxi, FISO gives holding point,
   const d = calls.find(c => c.kind === 'departure'), t = calls.find(c => c.kind === 'takeoff'), lv = calls.find(c => c.kind === 'leave-atz');
   assert.equal(d.unit, 'Duxford Information'); assert.equal(d.f, '122.080'); assert.equal(d.ut, 'AFIS');
   assert.match(d.x[0][1], /^Duxford Information, G-XXXX, C42 at \[parking position\], request taxi for VFR flight to .*, \[number\] POB\.$/);
-  assert.match(d.x[1][1], /^G-XXXX, Duxford Information, taxi holding point \[designator\] for runway \[designator\], \[left\/right\]-hand circuit, QNH \[pressure\]\.$/);
+  assert.match(d.x[1][1], /^G-XXXX, Duxford Information, taxi holding point \[Alpha 1\] for runway \[24R\], \[left\/right\]-hand circuit, QNH \[pressure\]\.$/);
   assert.match(d.note, /may give taxi instructions to aircraft on the ground/);
   assert.match(t.x[0][1], /ready for departure\.$/);
   assert.match(t.x[1][1], /take-off at your discretion, surface wind/);
-  assert.match(t.x[2][1], /^Taking off runway \[designator\], G-XXXX\.$/);
+  assert.match(t.x[2][1], /^Taking off runway \[24R\], G-XXXX\.$/);
   assert.ok(!/cleared/i.test(textOf(t)), 'a FISO never clears');
   assert.ok(!/at my discretion/i.test(textOf(t)));
   assert.match(lv.x[1][1], /roger\.$/, 'an AFIS gives no instruction to aircraft in the air');
@@ -1119,7 +1119,7 @@ test('v63: Popham (not in the AIP): the service type is not guessed: Check with 
   assert.ok(!calls.some(c => c.kind === 'takeoff' || c.kind === 'depclr'));
   assert.ok(w && /Check with airfield/.test(w.title + w.note));
   assert.match(d.note, /SAFETYCOM \(135\.480 MHz, UK AIP GEN 3\.4\)/);
-  assert.match(d.note, /"Popham Traffic, G-XXXX, taxiing for runway \[designator\], Popham"/);
+  assert.match(d.note, /"Popham Traffic, G-XXXX, taxiing for runway \[designator: Check with airfield\], Popham"/);
   assert.ok(!/Popham Radio/.test(textOf(d)), 'no invented call sign');
 });
 test('v63: every AIP aerodrome with a unit gets the wording of its own service type', () => {

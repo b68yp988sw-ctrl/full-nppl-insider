@@ -11,8 +11,8 @@
   var TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
   /* example values spoken for the bracketed values you are given on the day */
   var EX = { pressure: 'one zero one three', 'parking position': 'the apron', parking: 'the apron', number: 'two', letter: 'Alpha',
-    height: 'two thousand feet', code: 'four five two one', 'left/right': 'right', direction: 'two three zero', speed: 'one zero',
-    'reported traffic': 'no reported traffic', 'traffic information': 'no reported traffic', sequence: 'number two',
+    height: 'two thousand feet', code: 'four five two one', 'left/right': 'left', direction: 'two three zero', speed: 'one zero',
+    'reported traffic': 'no reported traffic', 'traffic information': 'no reported traffic', sequence: 'two',
     'runway designator': 'two four', 'airfield radio': 'airfield radio', 'next frequency': '', 'entry point': 'the entry point', 'exit point': 'the exit point' };
   function digits(s) { return String(s).split('').map(function (d) { return D[+d]; }).join(' '); }
   function cardinal(n) {
@@ -36,10 +36,16 @@
   function spoken(line) {
     var t = ' ' + String(line || '') + ' ';
     /* bracketed values: an example, or nothing when the app cannot know it ("Check with airfield") */
+    /* v65: a runway or QFE that the app cannot know is skipped, label and all ("runway [designator: Check with airfield]") */
+    t = t.replace(/(?:\b(?:for|on|to|via)\s+)?\b(runway|QFE)\s*\[[^\]:]*:[^\]]*\]/gi, '');
     t = t.replace(/\b(holding point|hold) \[designator\]/gi, function (m, a) { return a + ' Alpha one'; })
       .replace(/\[designator\]/g, 'two four')
       .replace(/\[([^\]:]+)(:[^\]]*)?\]/g, function (m, k, ck) { k = k.trim().toLowerCase(); if (EX[k] != null) return EX[k]; return ck ? '' : k; });
-    t = t.replace(/\(([^)]*)\)/g, ', $1,');
+    /* runway designators and wind speeds are said digit by digit (ICAO): 02 -> "zero two", 06L -> "zero six left" */
+    t = t.replace(/\brunways?\s+(\d{2})\s*([LRC])?\b/gi, function (m, a, b) { return 'runway ' + digits(a) + (b ? ' ' + { L: 'left', R: 'right', C: 'centre' }[b.toUpperCase()] : ''); });
+    t = t.replace(/\b(\d{1,2})\s+knots\b/gi, function (m, a) { return digits(a) + ' knots'; });
+    /* v65: a bracketed aside after a name is written for the reader, not said: "Wycombe Air Park (Booker)", "(combined MATZ)" */
+    t = t.replace(/\s*\([^)]*\)/g, '');
     t = t.replace(/\b([A-Z])-([A-Z]{2,4})\b/g, function (m) { return callsignWords(m) || m; });
     t = t.replace(/\b(\d{3})\.(\d{1,3})\b/g, function (m, a, b) { return digits(a) + ' decimal ' + digits(b); });
     t = t.replace(/\bsquawk 7000\b/gi, 'squawk seven thousand');
@@ -47,6 +53,8 @@
     t = t.replace(/\b(\d{1,2}),(\d{3})\b/g, function (m, a, b) { return thousands(a + b); });
     t = t.replace(/\b(\d{3})\s*(feet|ft)\b/gi, function (m, a) { return thousands(a) + ' feet'; });
     t = t.replace(/\b(flight level|FL)\s*(\d{2,3})\b/gi, function (m, a, b) { return 'flight level ' + digits(b); });
+    t = t.replace(/\b([AB]\d{1,4})(?=Junction\b)/g, '$1 ');
+    t = t.replace(/\b(junction)\s+(\d{1,2})([A-Z])\b/gi, function (m, j, n, l) { return 'junction ' + cardinal(n) + ' ' + NATO[l.toUpperCase()]; });
     t = t.replace(/\bJ(\d{1,2})\b/g, function (m, a) { return 'junction ' + cardinal(a); });
     t = t.replace(/\bM(\d{1,2})\b/g, function (m, a) { return 'M ' + cardinal(a); });
     t = t.replace(/\b([AB])(\d{1,4})\b/g, function (m, a, b) { return a + ' ' + digits(b); });
