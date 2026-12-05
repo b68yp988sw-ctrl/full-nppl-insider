@@ -512,6 +512,7 @@
     function UT(u) {
       if (!u) return 'AG';
       var v = String(u.svc || '').toUpperCase(), c = String(u.cs || '');
+      if (v === 'SC') return 'SC';
       if (v === 'AFIS' || /Information$/.test(c)) return 'AFIS';
       if (v === 'A/G' || /Radio$/.test(c)) return 'AG';
       if (v === 'TWR' || /Tower$/.test(c)) return 'TWR';
@@ -605,6 +606,54 @@
     var depRw = pickRwy(dep.icao, legsA.length ? legsA[0].track : trackDeg(dep, arr)), arrRw = pickRwy(arr.icao, legsA.length ? legsA[legsA.length - 1].track : trackDeg(dep, arr));
     var depCv = cvOf(dep.icao, depRw), arrCv = cvOf(arr.icao, arrRw);
     var depRwNote = rwNote(dep, depRw, depCv, depName), arrRwNote = rwNote(arr, arrRw, arrCv, arrName);
+    /* ---- v69: SafetyCom blind calls at a strip with no radio service ----
+       CAP 413 (Edition 24, 1 July 2026) para 4.179: SAFETYCOM 135.480 MHz is "made available for use at aerodromes where no other
+       frequency is allocated"; 4.181: not used where ATS is in attendance; 4.182: every transmission is addressed "(Aerodrome name)
+       Traffic" and no reply is needed; 4.184: reports are at the pilot's discretion but those not marked optional should all be made;
+       4.188: not an ATS, no ground station; 4.189: say the aerodrome name again at the end; 4.190 (and 2.7): only within 10 NM of the
+       aerodrome of intended landing and not more than 2,000 ft above aerodrome level, or not more than 1,000 ft above the promulgated
+       circuit height (if applicable). Examples 4.192-4.195 (Borton): taxiing (optional), lining up for departure, "10 miles southwest
+       joining overhead", "overhead, joining for runway 09" (optional), "dead side descending" (optional), "downwind runway 09",
+       "base leg runway 09" (optional), "final runway 09". CAA SSL 22 (Radiotelephony for GA pilots, Unattended Aerodrome): "Make
+       additional calls as required to indicate whether you are remaining in the aerodrome circuit or departing the area."
+       Used only for a strip taken from OpenStreetMap that gives no frequency of its own (or gives 135.480). An aerodrome that is not in
+       the UK AIP and not from OpenStreetMap (for example Popham, where openAIP lists "Popham Radio") stays "Check with airfield". */
+    var SC_F = '135.480';
+    function isSC(wp) { return !!(wp && wp.src === 'OpenStreetMap' && (!wp.osmF || wp.osmF === SC_F)); }
+    function scRow(wp) {
+      var hit = null;
+      APT_LIST.forEach(function (a) { if (!hit && a && !a[0] && a[8] && a[8].s === 'osm' && Math.abs(a[2] - wp.lat) < 3e-4 && Math.abs(a[3] - wp.lon) < 3e-4) hit = a; });
+      return hit;
+    }
+    function scRwy(wp, trk) { /* the OpenStreetMap runway designator (unofficial) nearest the route; null when OSM has none */
+      var row = scRow(wp), best = null; if (!row || !row[8].rw || !isFinite(trk)) return null;
+      row[8].rw.forEach(function (pr) {
+        var ds = String(pr).split('/'); if (ds.length !== 2 || !/^\d{2}[LRC]?$/.test(ds[0]) || !/^\d{2}[LRC]?$/.test(ds[1])) return;
+        ds.forEach(function (d) {
+          var hd = ((parseInt(d, 10) || 36) * 10) % 360, diff = Math.abs(((hd - trk + 540) % 360) - 180);
+          if (!best || diff < best.diff - 1e-6) best = { des: d, pair: pr, diff: diff, osm: true, elevFt: row[5] };
+        });
+      });
+      return best;
+    }
+    var scDepOn = !depUnit && isSC(dep), scArrOn = !arrUnit && !cctUnit && isSC(arr);
+    var depSc = scDepOn ? scRwy(dep, legsA.length ? legsA[0].track : trackDeg(dep, arr)) : null, arrSc = scArrOn ? scRwy(arr, legsA.length ? legsA[legsA.length - 1].track : trackDeg(dep, arr)) : null;
+    var scArrUnit = scArrOn ? { cs: arrName + ' Traffic', f: SC_F, src: 'SafetyCom', svc: 'SC', why: 'SafetyCom 135.480 MHz: no ground station (CAP 413 para 4.188)' } : null;
+    var SC_UNLESS = 'Unless the airfield publishes its own frequency: Check with airfield. ';
+    var SC_RULES = 'SafetyCom (135.480 MHz) is a common frequency for aerodromes where no other frequency is allocated (CAP 413 para 4.179; UK AIP GEN 3.4). There is no ground station and nobody replies: it is not an air traffic service (para 4.188), and these calls are not used where an air traffic service is in attendance (para 4.181). ' +
+      'Address every call "' + '[aerodrome name] Traffic" and say the name again at the end (para 4.182, 4.189). Transmit only within 10 NM of the aerodrome you intend to land at, and not more than 2,000 ft above aerodrome level or not more than 1,000 ft above the promulgated circuit height if there is one (para 4.190, 2.7). ' +
+      'You still look out for other aircraft: a call gives you no right of way (para 4.185-4.187). ' + SC_UNLESS;
+    function scRwNote(wp, r, name) {
+      if (!r) return 'Runway: OpenStreetMap gives no runway designator for ' + name + ' (and it is not in UK AIP AD 2.12): Check with airfield. The voice skips it. ';
+      return 'Example runway [' + r.des + ']: OpenStreetMap lists runway ' + r.pair + ' at ' + name + ' (not official; the strip is not in UK AIP AD 2.12); this is the end most aligned with your route. The runway in use is your own decision on the day (CAP 413 para 4.183): a number in [brackets] is only an example. ' +
+        'Circuit direction: not published here: Check with airfield; add "right-hand" to the downwind call only if the circuit is right-hand (para 4.195). ';
+    }
+    function scAlt(r, altFt) { /* height rule, from the strip elevation when OSM gives it */
+      var e = r && r.elevFt;
+      if (e == null || !isFinite(e)) return 'Strip elevation: not held here, Check with airfield. Stay not more than 2,000 ft above aerodrome level when you transmit (para 4.190). ';
+      var agl = altFt - e;
+      return 'Strip elevation about ' + e + ' ft (OpenStreetMap, not official). ' + (agl > 2000 ? 'At your planned ' + altFt + ' ft you are about ' + Math.round(agl) + ' ft above the strip: do not transmit until you are not more than 2,000 ft above aerodrome level (para 4.190). ' : 'At your planned ' + altFt + ' ft you are about ' + Math.round(Math.max(0, agl)) + ' ft above the strip, inside the 2,000 ft limit (para 4.190). ');
+    }
     var depZone = zoneAt('startsInside'), arrZone = zoneAt('endsInside');
     var localZone = depZone && arrZone && depZone.name === arrZone.name;
     var dzOn = !!(depZone && !localZone && depZone.svc && isCtl(depUnit));
@@ -642,6 +691,22 @@
       calls.push(X({ s: 0.03, kind: 'takeoff', title: 'Take-off', unit: dN, f: F(depUnit), src: S(depUnit), why: depUnit && depUnit.why, ut: dT, zone: 'dep',
         x: [['me', cs + ', ready for departure.'], ['atc', cs + ', runway ' + RW(depRw) + ', cleared for take-off, ' + WIND(depRw) + '.'], ['rb', 'Runway ' + RW(depRw) + ', cleared for take-off, ' + cs + '.']],
         note: 'Say "departure", not "take-off", until you are cleared for take-off (CAP 413 Figure 24).' }));
+    } else if (scDepOn) {
+      /* v69: a strip with no radio service of its own: SafetyCom blind calls (CAP 413 para 4.192 taxiing, 4.193 lining up) */
+      var dTr = depName + ' Traffic', dWhy = 'SafetyCom 135.480 MHz: no ground station, blind calls, no reply (CAP 413 para 4.179, 4.182, 4.188)';
+      var dHint = airfieldHint(dep, opts.airspaces || []);
+      var dBase = { unit: dTr, f: SC_F, src: 'SafetyCom', why: dWhy, ut: 'SC', sc: true, zone: 'dep' };
+      var scNote0 = SC_RULES + scRwNote(dep, depSc, depName) + scAlt(depSc, alt0) + (dHint ? hintSays(dHint) + ' for this airfield. ' : '') + 'Strip within controlled airspace: call the air traffic unit first and get a clearance (para 4.191).';
+      calls.push(X(Object.assign({ s: 0, kind: 'departure', title: 'On the apron: taxiing (optional call)',
+        x: [['me', dTr + ', ' + cs + ', taxiing for runway ' + RW(depSc) + ', ' + depName + '.']],
+        note: 'Optional (CAP 413 para 4.192): it may be advisable where the view from an aircraft, in the air or on the ground, is restricted. ' + scNote0 }, dBase)));
+      calls.push(X(Object.assign({ s: 0.03, kind: 'takeoff', title: 'Holding point: lining up for departure',
+        x: [['me', dTr + ', ' + cs + ', lining up for departure runway ' + RW(depSc) + ', ' + depName + '.']],
+        note: 'Say this when you enter the runway (CAP 413 para 4.193; CAA SSL 22). No reply is sent: look and listen before you move, and you decide when it is safe. ' + SC_UNLESS }, dBase)));
+      var sLv = Math.max(0.4, Math.min(1.2, total * 0.3)), dirLv = compass16(trackDeg(dep, pointAt(route, Math.min(total, Math.max(3, sLv + 0.5)))));
+      calls.push(X(Object.assign({ s: sLv, kind: 'leave-circuit', title: 'After take-off: leaving the circuit (optional call)',
+        zone: null, x: [['me', dTr + ', ' + cs + ', leaving the circuit to the ' + dirLv + ', ' + depName + '.']],
+        note: 'Not one of the CAP 413 unattended-aerodrome examples. CAA SSL 22 says to "make additional calls as required to indicate whether you are remaining in the aerodrome circuit or departing the area", and this wording follows the air/ground example "leaving the circuit to the west" in CAP 413 para 4.153. Make it before you leave the 10 NM / 2,000 ft SafetyCom area; once you have left it, change to the frequency you need next (for example a Basic Service: London or Scottish Information, or the nearest unit).' }, dBase)));
     } else if (!depUnit) {
       /* v63: an airfield that is not in the UK AIP (for example Popham): the service type is NOT guessed */
       var hh = airfieldHint(dep, opts.airspaces || []);
@@ -650,6 +715,7 @@
         x: [['me', dN + ', ' + cs + ', ' + type + ' at [parking position], VFR to ' + arrName + ', [number] POB, [your request: Check with airfield].']],
         note: 'Check with airfield: this airfield is not in the UK AIP data held here, so the radio service (air/ground "Radio", flight information "Information", air traffic control "Tower", or none), the call sign and the frequency are not known. ' +
           'Ask the airfield before you fly, then use the matching calls: "Radio": radio check and taxi information; "Information": request taxi; "Tower": request taxi, with read-back. ' +
+          SC_UNLESS + 'Do not switch to SafetyCom 135.480 without a source for this airfield (not in the UK AIP and not an OpenStreetMap strip). ' +
           'If the airfield publishes no frequency but publishes SAFETYCOM (135.480 MHz, UK AIP GEN 3.4), make blind calls addressed "' + depName + ' Traffic": "' + depName + ' Traffic, ' + cs + ', taxiing for runway ' + RW(depRw) + ', ' + depName + '" and "' + depName + ' Traffic, ' + cs + ', lining up for departure runway ' + RW(depRw) + ', ' + depName + '" (CAP 413 para 4.182 and 4.192-4.193); no reply is expected, and SAFETYCOM is not an air traffic service. ' +
           (hh ? hintSays(hh) + ' for this airfield; it is not in the UK AIP, so that is only a hint. ' : '') +
           'POB = persons on board. QNH = the pressure setting that makes your altimeter read altitude above sea level.'
@@ -753,7 +819,8 @@
     }
     /* v65: a position report says where you are when the call is actually made. The call can be moved after its text is built
        (spacing, order, handovers), so the position is a token that is filled in from the call's final distance at the end. */
-    var P_AT = '\u2063A\u2063', P_FROM = '\u2063F\u2063';
+    var P_AT = '\u2063A\u2063', P_FROM = '\u2063F\u2063', P_DIR = '\u2063D\u2063';
+    function posDir(s) { var p = pointAt(route, s), d = distNm(p, arr), nm = Math.max(1, Math.round(d)); return nm + (nm === 1 ? ' mile ' : ' miles ') + compass16(trackDeg(arr, p)); }
     function pointName(s) { /* entry / exit point: "at" a VRP or place within 4 NM of the boundary, else a position */
       var b = nearestPlace(pointAt(route, s), 4);
       return b ? 'at ' + b.q.name : posAt(s);
@@ -920,7 +987,7 @@
       e.sCall = Math.max(floorS + 0.6, 0.3, e.sIn - lead);
       e.short = e.type !== 'lars' && e.type !== 'basic' && e.sIn - lead < floorS + 0.6 - 0.05;
     });
-    var arrEng = azOn ? { type: 'arrival', unit: AU(cctUnit), u: cctUnit, sCall: total - 0.5 } : { type: 'arrival', unit: AU(arrUnit), u: arrUnit, sCall: Math.min(sJoin0, total - 0.5) };
+    var arrEng = azOn ? { type: 'arrival', unit: AU(cctUnit), u: cctUnit, sCall: total - 0.5 } : { type: 'arrival', unit: AU(arrUnit || scArrUnit), u: arrUnit || scArrUnit, sCall: Math.min(sJoin0, total - 0.5) };
     var arrAtz0 = A.airspace.find(function (x) { return x.kind === 'ATZ' && x.endsInside; });
     function relAt(e, nx) {
       if (e.type === 'arrzone') { /* "field in sight" then "contact Tower" a little before the ATZ */
@@ -1076,7 +1143,7 @@
       }
       /* v65: a radar controller only hands you to a unit it can coordinate with ("contact"): another radar or Tower unit.
          An air/ground radio or AFIS unit is not told about you, so you leave with "squawk 7000, frequency change approved" */
-      var nxCoord = !!(nx.u && UT(nx.u) !== 'AG' && UT(nx.u) !== 'AFIS');
+      var nxCoord = !!(nx.u && UT(nx.u) !== 'AG' && UT(nx.u) !== 'AFIS' && UT(nx.u) !== 'SC');
       if ((e.type === 'transit' || e.type === 'depzone') && stillIn && nxCoord) {
         lx = [['atc', cs + ', contact ' + nx.unit + (nx.u && nx.u.f ? ' on ' + nx.u.f : '') + '.'], ['rb', nxt + ', ' + cs + '.']];
       } else if ((ent || e.type === 'depzone') && !stillIn) {
@@ -1109,7 +1176,32 @@
     /* Arrival */
     var arrAtz = A.airspace.find(function (x) { return x.kind === 'ATZ' && x.endsInside; });
     var sJ = Math.max(0.5, sJoinRule);
-    if (total > 1) {
+    if (total > 1 && scArrOn) {
+      /* v69: SafetyCom blind arrival calls (CAP 413 para 4.194 joining, 4.195 circuit); the join call is within 10 NM of the strip */
+      var aTr = arrName + ' Traffic', aWhy = 'SafetyCom 135.480 MHz: no ground station, blind calls, no reply (CAP 413 para 4.179, 4.182, 4.188)';
+      var aBase = { unit: aTr, f: SC_F, src: 'SafetyCom', why: aWhy, ut: 'SC', sc: true };
+      var aHint = airfieldHint(arr, opts.airspaces || []), aAlt = legAlt(route, (w.length - 2));
+      var sJa = Math.min(sJ, total - 0.5), sOh = Math.max(sJa + 0.2, total - 1.8), sDw = Math.max(sOh + 0.15, total - 1.3), sBs = Math.max(sDw + 0.15, total - 0.9), sFn = Math.max(sBs + 0.15, total - 0.6), sVc = Math.max(sFn + 0.15, total - 0.25);
+      var aNote = SC_RULES + scRwNote(arr, arrSc, arrName) + scAlt(arrSc, aAlt) + (aHint ? hintSays(aHint) + ' for this airfield. ' : '') + 'Strip within controlled airspace: call the air traffic unit first and get a clearance (para 4.191). ';
+      calls.push(X(Object.assign({ s: sJa, kind: 'join', scSeq: 0, title: 'Arrival: joining overhead (within 10 NM)', bnd: total, bndWhat: 'aerodrome', rule: 'within 10 NM of the aerodrome (CAP 413 para 4.190)',
+        x: [['me', aTr + ', ' + cs + ', ' + P_DIR + ' joining overhead, ' + arrName + '.']],
+        note: 'This is the standard overhead join (CAP 413 para 4.183, 4.194): arrive overhead, then descend on the dead side. The strip may publish its own joining procedure: Check with airfield. ' + aNote }, aBase)));
+      calls.push(X(Object.assign({ s: sOh, kind: 'circuit', scCall: 'overhead', scSeq: 1, title: 'Overhead: joining for the runway (optional call)',
+        x: [['me', aTr + ', ' + cs + ', overhead, joining for runway ' + RW(arrSc) + ', ' + arrName + '.']],
+        note: 'Optional (CAP 413 para 4.194): it may be advisable depending on other traffic. Only say the runway when you have worked out which is in use. A "dead side, descending" call (also optional) can follow: "' + aTr + ', ' + cs + ', dead side descending, runway ' + RW(arrSc) + ', ' + arrName + '".' }, aBase)));
+      calls.push(X(Object.assign({ s: sDw, kind: 'circuit', scCall: 'downwind', scSeq: 2, title: 'In the circuit: downwind',
+        x: [['me', aTr + ', ' + cs + ', downwind runway ' + RW(arrSc) + ', ' + arrName + '.']],
+        note: 'Part of the standard reports (CAP 413 para 4.195, CAA SSL 22): add "right-hand" before "downwind" only if the circuit is right-hand, and any intentions if applicable. Circuit direction here is not published in the data this app holds: Check with airfield. ' + SC_UNLESS }, aBase)));
+      calls.push(X(Object.assign({ s: sBs, kind: 'circuit', scCall: 'base', scSeq: 3, title: 'Base leg (optional call)',
+        x: [['me', aTr + ', ' + cs + ', base leg runway ' + RW(arrSc) + ', ' + arrName + '.']],
+        note: 'Optional (CAP 413 para 4.195): it may be advisable depending on other traffic in the vicinity.' }, aBase)));
+      calls.push(X(Object.assign({ s: sFn, kind: 'final', scSeq: 4, title: 'Final',
+        x: [['me', aTr + ', ' + cs + ', final runway ' + RW(arrSc) + ', ' + arrName + '.']],
+        note: 'No clearance and no reply: you decide whether the runway is clear and it is safe to land. Transmitting a call does not give you right of way (CAP 413 para 4.186). If it is not safe, go around.' }, aBase)));
+      calls.push(X(Object.assign({ s: sVc, kind: 'landed', scSeq: 5, title: 'Runway vacated (optional call)',
+        x: [['me', aTr + ', ' + cs + ', runway vacated, ' + arrName + '.']],
+        note: 'Not one of the CAP 413 unattended-aerodrome examples (para 4.192-4.195 stop at "final"); it follows the pattern of the air/ground "runway vacated" report in CAP 413 para 4.153 and is optional. Leave it out if you are unsure.' }, aBase)));
+    } else if (total > 1) {
       var jT = UT(arrUnit), jN = AU(arrUnit), sJ2 = Math.min(sJ, total - 0.5), jAlt = sayAlt(legAlt(route, (w.length - 2)));
       var jx = jT === 'AG' ? [
         ['me', jN + ', ' + cs + ', ' + P_FROM + ', request join.'],
@@ -1161,7 +1253,7 @@
       }
       var cNote = (!azOn && cctUnit && arrUnit && cctUnit.cs !== arrUnit.cs ? (cctUnit.f && cctUnit.f === arrUnit.f ? 'In the circuit you are talking to ' + cctUnit.cs + ' on the same frequency (' + cctUnit.f + '). ' : 'When ' + arrUnit.cs + ' tells you, change to ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' for the circuit. ') : '') +
           (cT === 'AFIS' ? '"Land at your discretion" is not a clearance: you decide whether the runway is clear and it is safe to land.' : cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' + (!cctUnit ? ' Check with airfield.' : '') : 'Do not land without "cleared to land". If you do not get it, go around.');
-      var landNote = !cctUnit ? 'The airfield has no published radio unit in this app\'s UK AIP data. Use the generic air/ground or SafetyCom-style calls (CAP 413 and CAA Safety Sense Leaflet 22). Check with airfield for the frequency and the joining procedure. Do not assume SafetyCom 135.480 unless the airfield publishes it.' + hintText(arr) : (cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : '');
+      var landNote = !cctUnit ? 'The airfield has no published radio unit in this app\'s UK AIP data. Use the generic air/ground or SafetyCom-style calls (CAP 413 and CAA Safety Sense Leaflet 22). Check with airfield for the frequency and the joining procedure. Do not assume SafetyCom 135.480 unless the airfield publishes it. ' + SC_UNLESS + hintText(arr) : (cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : '');
       var sCct = Math.max(total - 1.5, sJ2 + 0.15);
       var sFin = Math.max(total - 0.8, sCct + 0.15);
       var sLand = Math.max(total - 0.3, sFin + 0.15);
@@ -1177,7 +1269,7 @@
     calls.forEach(function (c) { if (!GROUND[c.kind] && !(c.kind === 'depzone' && c.phase === 'call') && c.s < floor + 0.05) c.s = floor + 0.05; });
     var lastRel = calls.filter(function (c) { return c.phase === 'leave'; }).reduce(function (m, c) { return Math.max(m, c.s); }, -1);
     calls.forEach(function (c) { if (c.kind === 'join' && c.s < lastRel + 0.5) c.s = Math.min(total - 0.6, lastRel + 0.5); });
-    ensureArrivalOrder(calls, total);
+    ensureArrivalOrder(calls, total); ensureScOrder(calls, total);
     /* inside one engagement the phases keep their order: call, clearance, entering, leaving */
     var PH = { call: 0, clear: 1, enter: 2, leave: 3 }, lastS = {};
     calls.filter(function (c) { return c.eng != null; }).sort(function (a, b) { return a.eng - b.eng || PH[a.phase] - PH[b.phase]; }).forEach(function (c) {
@@ -1194,6 +1286,7 @@
     });
     for (var g = 1; g < calls.length; g++) {
       if (calls[g].zone === 'dep' && calls[g].kind !== 'dep-handover') continue; /* taxi, clearance and take-off all happen on the ground */
+      if (calls[g].scSeq != null && calls[g - 1].scSeq != null) continue; /* v69: SafetyCom circuit calls are close together by nature; ensureScOrder keeps their order */
       if (calls[g].s < calls[g - 1].s + 0.6) {
         var want = Math.min(Math.max(calls[g - 1].s + 0.6, calls[g].s), Math.max(calls[g - 1].s + 0.05, total - 0.1));
         /* v62: spacing never pushes an initial call or a clearance past its boundary */
@@ -1201,14 +1294,14 @@
         calls[g].s = want;
       }
     }
-    ensureArrivalOrder(calls, total);
+    ensureArrivalOrder(calls, total); ensureScOrder(calls, total);
     calls.sort(function (x, y) { return x.s - y.s || (x.eng != null && x.eng === y.eng ? PH[x.phase] - PH[y.phase] : prio(x) - prio(y)); });
     calls.forEach(function (c, i) { c.i = i; c.etaMin = minutesAt(A.legs, c.s, gs); });
     /* v65: fill in the position tokens from each call's final distance along the route */
     calls.forEach(function (c) {
       if (!c.x) return;
       var sx = Math.max(0, Math.min(total, c.s));
-      c.x = c.x.map(function (q) { return q[1].indexOf('\u2063') < 0 ? q : [q[0], q[1].split(P_AT).join(posAt(sx)).split(P_FROM).join(posFrom(sx))]; });
+      c.x = c.x.map(function (q) { return q[1].indexOf('\u2063') < 0 ? q : [q[0], q[1].split(P_AT).join(posAt(sx)).split(P_FROM).join(posFrom(sx)).split(P_DIR).join(posDir(sx))]; });
       X(c);
     });
     /* v62: say where each first call is made relative to its boundary, and why there */
@@ -1230,7 +1323,7 @@
   var ARRIVE_KIND = ['join', 'circuit', 'final', 'landed'];
   function ensureArrivalOrder(calls, total) {
     var byK = {};
-    calls.forEach(function (c) { if (ARRIVE_KIND.indexOf(c.kind) >= 0) byK[c.kind] = c; });
+    calls.forEach(function (c) { if (ARRIVE_KIND.indexOf(c.kind) >= 0 && c.scSeq == null) byK[c.kind] = c; });
     var keys = ARRIVE_KIND.filter(function (k) { return byK[k]; });
     if (!keys.length) return;
     var prev = -1;
@@ -1243,6 +1336,14 @@
     if (last.s > total) {
       keys.forEach(function (k, i) { byK[k].s = Math.max(0, total - 0.15 * (keys.length - 1 - i)); });
     }
+  }
+  /* v69: the SafetyCom arrival calls keep their order (join, overhead, downwind, base, final, vacated) however the join call was moved */
+  function ensureScOrder(calls, total) {
+    var q = calls.filter(function (c) { return c.scSeq != null; }).sort(function (a, b) { return a.scSeq - b.scSeq; });
+    if (!q.length) return;
+    var prev = -1;
+    q.forEach(function (c) { if (c.s < prev + 0.12) c.s = prev + 0.12; prev = c.s; });
+    var lim = total; for (var i = q.length - 1; i >= 0; i--) { q[i].s = Math.min(q[i].s, lim); lim = q[i].s - 0.12; }
   }
   function prio(c) { return ({ departure: 0, depclr: 0.1, takeoff: 0.2, 'dep-handover': 0.5, depzone: 0.8, arrzone: 3, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, rmz: 3, atz: 4, warn: 5, join: 6, circuit: 7, final: 7.5, landed: 8 })[c.kind] || 5; }
   function titleCase(s) { return String(s || '').toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }).replace(/\b(Ctr|Cta|Tma|Atz|Matz|Tmz|Rmz)\b/g, function (m) { return m.toUpperCase(); }); }

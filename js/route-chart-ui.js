@@ -1768,7 +1768,7 @@ const RouteChartUI = (() => {
     if (cur && cur.kind === 'circuit' && !force && S.sim.playing && S.analysis && S.sim.s >= S.analysis.total - 0.6 && S.sim.finalShown !== idx) { S.sim.finalShown = idx; radioToast(cur); }
     simNavState();
   }
-  const UTN = { ATC: 'an air traffic control unit (Approach, Radar or Zone)', TWR: 'an air traffic control Tower', AFIS: 'an aerodrome flight information service (AFIS, callsign "Information")', AG: 'an air/ground radio station (callsign "Radio")' };
+  const UTN = { ATC: 'an air traffic control unit (Approach, Radar or Zone)', TWR: 'an air traffic control Tower', AFIS: 'an aerodrome flight information service (AFIS, callsign "Information")', AG: 'an air/ground radio station (callsign "Radio")', SC: 'SafetyCom: blind calls on 135.480 MHz, no ground station and no reply' };
   /* Radio sim tab: audio first. Under the map only the call sign and where you are in the script; the words are
      spoken, with a one-line banner over the map. The full transcript is on the Radio script tab. */
   function simPanel(c) {
@@ -1806,6 +1806,7 @@ const RouteChartUI = (() => {
       else {
         const s0 = g.calls[0].s, s1 = g.calls[g.calls.length - 1].s;
         body += `<section class="rc-scr-g"><header class="rc-scr-u"><b>${esc(g.unit || '')}</b>${g.f ? `<span class="rc-freq">${esc(g.f)} MHz</span>` : '<span class="rc-scr-nof">frequency: check AIP</span>'}<small>NM ${s0.toFixed(1)}${s1 > s0 + 0.05 ? '–' + s1.toFixed(1) : ''}</small></header>
+          ${g.ut === 'SC' ? '<p class="rc-scr-sc"><b>No ground station.</b> SafetyCom is a shared frequency: you broadcast, nobody replies, and it is not an air traffic service (CAP 413 para 4.182, 4.188).</p>' : ''}
           ${g.why || g.src === 'openAIP' ? `<p class="rc-scr-src">${esc(g.src === 'openAIP' ? (g.why || 'openAIP: confirm in the UK AIP') : g.why)}</p>` : ''}
           ${g.calls.map(c => `<div class="rc-scr-c"><p class="rc-scr-t"><button type="button" class="rc-linkbtn" data-rc-fly="${c.s.toFixed(2)}" title="Fly from here in the Radio sim">NM ${c.s.toFixed(1)}</button> ${esc(c.phase ? phaseLabel(c) : c.title)}${c.phase ? ` <small>${esc(c.title)}</small>` : ''}</p>
             ${(c.x || []).map(e => `<p class="rc-scr-l rc-scr-${e[0]}"><span>${esc(who(e) || ctlLabel(c))}</span>${esc(e[1])}</p>`).join('')}
@@ -1835,6 +1836,7 @@ const RouteChartUI = (() => {
     const bub = (who, lines) => (lines || []).map(t => `<p class="rc-b rc-b-${who}"><span>${who === 'me' ? 'Pilot (you) say' : (who === 'rb' ? 'Pilot (you) read back' : esc(ctlLabel(c)))}</span>${esc(t)}</p>`).join('');
     return head + `<div class="rc-call"><p class="rc-call-t">${esc(c.title)} <small>NM ${c.s.toFixed(0)}</small></p>
       <p class="rc-unit">📻 ${esc(c.unit || '')} ${freq}</p>
+      ${c.ut === 'SC' ? '<p class="rc-scr-sc"><b>No ground station.</b> Blind call on SafetyCom: no reply is sent (CAP 413 para 4.182, 4.188).</p>' : ''}
       ${c.x ? c.x.map(e => bub(e[0], [e[1]])).join('') : bub('me', c.pilot) + bub('atc', c.reply) + bub('me', c.pilot2) + bub('atc', c.reply2) + bub('rb', c.readback)}
       ${c.note ? `<p class="rc-note">${esc(c.note)}</p>` : ''}
       <p class="rc-src">Phraseology: CAP 413 Radiotelephony Manual and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026), for ${esc(UTN[c.ut] || 'this unit')}. Words and numbers in [brackets] are the values you are given on the day; a number is only an example.</p></div>` + tl;
