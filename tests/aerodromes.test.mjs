@@ -107,7 +107,7 @@ test('the chart code loads the data lazily, draws under the runways, and says "n
   assert.match(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /js\/aerodromes\.js/);
 });
 test('version v56 in all three places', () => {
-  const v = 'v64-20261205-voices', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const v = 'v66-20261205-airfields', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   assert.ok(rd('sw.js').includes("CACHE_VERSION = CACHE_PREFIX + '" + v + "'")); assert.ok(rd('js/app.js').includes('<b>' + v + '</b>')); assert.ok(rd('js/pwa.js').includes('sw.js?v=' + v));
 });
 
