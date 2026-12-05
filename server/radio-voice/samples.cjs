@@ -1,6 +1,6 @@
 const V = require('/workspace/full-nppl-insider-pages/js/radio-voice-text.js');
 const C = require('/workspace/full-nppl-insider-pages/js/route-chart-core.js');
-require('./data.cjs');
+const { osmFlags } = require('./data.cjs');
 const U = global.UK_CHART, fs = require('fs');
 const man = JSON.parse(fs.readFileSync(process.argv[2]));
 const sets = { p: new Set(man.p), c: new Set(man.c) };
@@ -16,7 +16,7 @@ function plan(text, role, cs) { /* same as js/radio-voice.js */
   return out.map(x => Object.assign(x, { f: role + '/' + fnv(x.k) + '.m4a' }));
 }
 const svcFor = x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null;
-const ap = i => { const p = U.apt.find(x => x[0] === i); return { lat: p[2], lon: p[3], name: p[1], short: p[1], icao: p[0] }; };
+const ap = i => { const p = U.apt.find(x => x[0] === i || x[1] === i); return Object.assign({ lat: p[2], lon: p[3], name: p[1], short: p[1], icao: p[0] }, osmFlags(p)); };
 function calls(ids) {
   const wps = ids.map((i, k) => Object.assign(ap(i), k > 0 && k < ids.length - 1 ? { stop: true } : {}));
   const r = { wps, alt: 2000, legAlts: [], tas: 80, wind: { dir: 230, kt: 15, ref: 'T' } };

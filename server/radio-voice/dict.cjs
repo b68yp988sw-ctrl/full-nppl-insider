@@ -1,6 +1,6 @@
 /* Build the phrase dictionary per voice from the corpus lines. */
 const V = require('/workspace/full-nppl-insider-pages/js/radio-voice-text.js');
-require('./data.cjs');
+const { osmFlags } = require('./data.cjs');
 const U = global.UK_CHART, fs = require('fs');
 const lines = JSON.parse(fs.readFileSync(process.argv[2] || 'lines.json'));
 const MINC = +(process.env.MINC || 3);
@@ -62,7 +62,7 @@ for (const r of ['p', 'c']) {
 }
 console.log('p', D.p.size, 'c', D.c.size, 'names', nameList.length);
 /* every runway designator the AIP data can give, in both voices, so any airfield's example runway is a single clip */
-const desig = new Set(); Object.values(global.UK_RUNWAYS.ad).forEach(r => r.s === 'aip' && r.r.forEach(x => String(x[0]).split('/').forEach(d => /^\d{2}[LRC]?$/.test(d) && desig.add(d))));
+const desig = new Set(); Object.values(global.UK_RUNWAYS.ad).forEach(r => r.r.forEach(x => String(x[0]).split('/').forEach(d => /^\d{2}[LRC]?$/.test(d) && desig.add(d))));
 for (const r of ['p', 'c']) desig.forEach(d => { D[r].add(V.norm(V.spoken('runway [' + d + ']'))); const n = parseInt(d, 10); D[r].add(V.norm(V.spoken('[' + ('00' + (n * 10 % 360 || 360)).slice(-3) + '] degrees'))); });
 ['p', 'c'].forEach(r => ['one zero knots', 'q f e', 'left hand circuit', 'right hand circuit', 'left hand', 'right hand', 'left hand downwind', 'right hand downwind'].forEach(x => D[r].add(x)));
 console.log('designators', desig.size);

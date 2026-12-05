@@ -704,9 +704,9 @@
         x: [['me', dTr + ', ' + cs + ', lining up for departure runway ' + RW(depSc) + ', ' + depName + '.']],
         note: 'Say this when you enter the runway (CAP 413 para 4.193; CAA SSL 22). No reply is sent: look and listen before you move, and you decide when it is safe. ' + SC_UNLESS }, dBase)));
       var sLv = Math.max(0.4, Math.min(1.2, total * 0.3)), dirLv = compass16(trackDeg(dep, pointAt(route, Math.min(total, Math.max(3, sLv + 0.5)))));
-      calls.push(X(Object.assign({ s: sLv, kind: 'leave-circuit', title: 'After take-off: leaving the circuit (optional call)',
-        zone: null, x: [['me', dTr + ', ' + cs + ', leaving the circuit to the ' + dirLv + ', ' + depName + '.']],
-        note: 'Not one of the CAP 413 unattended-aerodrome examples. CAA SSL 22 says to "make additional calls as required to indicate whether you are remaining in the aerodrome circuit or departing the area", and this wording follows the air/ground example "leaving the circuit to the west" in CAP 413 para 4.153. Make it before you leave the 10 NM / 2,000 ft SafetyCom area; once you have left it, change to the frequency you need next (for example a Basic Service: London or Scottish Information, or the nearest unit).' }, dBase)));
+      var lcCall = X(Object.assign({ s: sLv, kind: 'leave-circuit', title: 'After take-off: leaving the circuit (optional call)',
+        x: [['me', dTr + ', ' + cs + ', leaving the circuit to the ' + dirLv + ', ' + depName + '.']],
+        note: 'Not one of the CAP 413 unattended-aerodrome examples. CAA SSL 22 says to "make additional calls as required to indicate whether you are remaining in the aerodrome circuit or departing the area", and this wording follows the air/ground example "leaving the circuit to the west" in CAP 413 para 4.153. Make it before you leave the 10 NM / 2,000 ft SafetyCom area; once you have left it, change to the frequency you need next (for example a Basic Service: London or Scottish Information, or the nearest unit).' }, dBase)); lcCall.zone = null; calls.push(lcCall);
     } else if (!depUnit) {
       /* v63: an airfield that is not in the UK AIP (for example Popham): the service type is NOT guessed */
       var hh = airfieldHint(dep, opts.airspaces || []);

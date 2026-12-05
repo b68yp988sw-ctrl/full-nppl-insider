@@ -6,6 +6,10 @@ LEX = {'odiham': 'ohdium', 'shoreham': 'shorum', 'bicester': 'bister', 'cirences
        'coningsby': 'cunningsby', 'conington': 'conning ton', 'scone': 'skoon', 'strathaven': 'strayven', 'tibenham': 'tibbenum', 'upavon': 'uppavon',
        'abergavenny': 'abber gavenny', 'keswick': 'kezzick', 'alresford': 'awlzford', 'lewes': 'looiss', 'beaulieu': 'bue lee', 'culzean': 'cullane',
        'kirkcaldy': 'kirkawdy', 'meon': 'mee on', 'sandbach': 'sandbatch', 'woburn': 'wooburn', 'sarum': 'sairum', 'newcastle': 'newcarsle',
+       'anwick': 'annick', 'averham': 'airum', 'beauchamp': 'beechum', 'cae': 'kye', 'coetir': 'coytir', 'crossmaglen': 'cross ma glen', 'cruglas': 'crig lass',
+       'debach': 'debitch', 'fridd': 'freeth', 'hykeham': 'hike um', 'ii': 'two', 'kirriemuir': 'kirry mure', 'llangarron': 'lan garron', 'loughbrickland': 'lock brickland',
+       'meonstoke': 'mee on stoke', 'monewden': 'monyooden', 'porthtowan': 'porth tau an', 'raf': 'R A F', 'rendcomb': 'renkum', 'reston': 'rest un',
+       'rhoshirwaun': 'ross heerwine', 'tyddyn': 'tuthin', 'upham': 'up um', 'weybourne': 'wayburn', 'wraxall': 'raxul', 'wickhambrook': 'wickumbrook',
        'wycombe': 'wickum', 'hawarden': 'harden', 'yeovil': 'yoh vil', 'a tis': 'ay tiss', 'q n h': 'Q N H', 'q f e': 'Q F E',
        'x ray': 'x-ray', 'p o b': 'P O B', 'v f r': 'V F R', 'a t z': 'A T Z', 'r m z': 'R M Z', 't m z': 'T M Z', 'v r p': 'V R P', 't m a': 'T M A'}
 def fnv(s):

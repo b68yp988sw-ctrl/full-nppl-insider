@@ -1,6 +1,6 @@
 const V = require('/workspace/full-nppl-insider-pages/js/radio-voice-text.js');
 const C = require('/workspace/full-nppl-insider-pages/js/route-chart-core.js');
-require('./data.cjs');
+const { osmFlags } = require('./data.cjs');
 const U = global.UK_CHART, fs = require('fs');
 const d = JSON.parse(fs.readFileSync(process.argv[2] || 'dict.json'));
 const sets = { p: new Set(d.p), c: new Set(d.c) };
@@ -16,7 +16,7 @@ function plan(text, role, cs) {
 const svcFor = x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null;
 const places = U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] }));
 require('/workspace/full-nppl-insider-pages/data/wx-airfields.js'); const WX = new Map((global.WX_AIRFIELDS || []).map(r => [r[0], r[1]]));
-const ap = U.apt.map(p => ({ lat: p[2], lon: p[3], name: WX.get(p[0]) || p[1], short: p[1], icao: p[0] }));
+const ap = U.apt.map(p => Object.assign({ lat: p[2], lon: p[3], name: WX.get(p[0]) || p[1], short: p[1], icao: p[0] }, osmFlags(p)));
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let lines = 0, ok = 0, clips = 0, phr = 0; const miss = new Map();
 const cs = process.env.CS || 'G-XXXX';

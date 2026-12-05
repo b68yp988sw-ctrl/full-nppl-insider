@@ -81,7 +81,7 @@ test('Help & terms names the source, the licence and the rules', () => {
   assert.match(h, /Nothing is taken from commercial or club strip guides/);
   assert.ok(!/Pooleys|LAA strip guide|Flyer Club/i.test(rd('data/uk-airstrips.js')));
 });
-test('radio: an OpenStreetMap strip with no frequency gets "Check with airfield" and no invented frequency', () => {
+test('radio (v69): an OpenStreetMap strip with no frequency gets SafetyCom blind calls: no invented frequency of its own, no reply, "Check with airfield" note', () => {
   const a = X.apt.find(r => /^Abergavenny/.test(r[1]));
   const dep = { lat: a[2], lon: a[3], name: a[1], short: 'Abergavenny', icao: '', src: 'OpenStreetMap' };
   const arr = { lat: 51.8361, lon: -2.1622, name: 'Gloucestershire', short: 'Gloucestershire', icao: '' };
@@ -89,20 +89,26 @@ test('radio: an OpenStreetMap strip with no frequency gets "Check with airfield"
   const An = C.analyse(r, [], {});
   const calls = C.radioSequence(r, An, { groundspeedKt: 80, airspaces: [], ad: {}, lars: [], places: [], depUnit: null, arrUnit: null, arrCircuitUnit: null });
   const d = calls.filter(c => c.zone === 'dep');
-  assert.ok(d.length && /Check with airfield/.test(d.map(c => c.title + ' ' + (c.note || '')).join(' ')));
-  assert.ok(!d.some(c => c.f));
-  assert.ok(!/OpenStreetMap lists/.test(d.map(c => c.note || '').join(' ')));
+  assert.ok(d.length === 2 && d.every(c => c.sc && c.f === '135.480' && c.unit === 'Abergavenny Airstrip Traffic' && c.ut === 'SC'));
+  assert.ok(d.every(c => c.x.length === 1 && c.x[0][0] === 'me'), 'blind: only the pilot speaks');
+  assert.match(d[0].x[0][1], /^Abergavenny Airstrip Traffic, G-XXXX, taxiing for runway \[designator: Check with airfield\], Abergavenny Airstrip\.$/);
+  assert.match(d[1].x[0][1], /^Abergavenny Airstrip Traffic, G-XXXX, lining up for departure runway \[designator: Check with airfield\], Abergavenny Airstrip\.$/);
+  assert.ok(/Unless the airfield publishes its own frequency: Check with airfield\./.test(d[0].note));
+  assert.ok(/no ground station/i.test(d[0].why) && /nobody replies/.test(d[0].note));
+  assert.ok(!/OpenStreetMap lists 135/.test(d.map(c => c.note || '').join(' ')));
 });
-test('radio: a frequency only as a hint, and only where OpenStreetMap states it (SAFETYCOM 135.480)', () => {
+test('radio (v69): Hamilton Farm (OpenStreetMap states 135.480) uses SafetyCom and says so; a strip whose OSM entry states another frequency stays Check with airfield', () => {
   const h = X.apt.find(r => r[8].f);
-  assert.ok(h, 'expected at least one strip with a tagged frequency');
+  assert.equal(h[8].f, '135.480');
   assert.deepEqual(JSON.parse(JSON.stringify(C.airfieldHint({ lat: h[2], lon: h[3], osmF: h[8].f }, []))), { cs: null, f: h[8].f, src: 'OpenStreetMap' });
-  const dep = { lat: h[2], lon: h[3], name: h[1], short: h[1], icao: '', src: 'OpenStreetMap', osmF: h[8].f };
-  const r = { wps: [dep, { lat: h[2] + 0.3, lon: h[3], name: 'North', short: 'North', icao: '' }], alt: 2000, legAlts: [] };
-  const calls = C.radioSequence(r, C.analyse(r, [], {}), { groundspeedKt: 80, airspaces: [], ad: {}, lars: [], places: [], depUnit: null });
-  const first = calls.find(c => c.zone === 'dep' && c.unknownSvc);
-  assert.match(first.note, new RegExp('OpenStreetMap lists ' + h[8].f.replace('.', '\\.') + '.*only a hint'));
-  assert.equal(first.f, null, 'never used as the unit frequency');
+  const mk = (f) => { const dep = { lat: h[2], lon: h[3], name: h[1], short: h[1], icao: '', src: 'OpenStreetMap', osmF: f };
+    const r = { wps: [dep, { lat: h[2] + 0.3, lon: h[3], name: 'North', short: 'North', icao: '' }], alt: 2000, legAlts: [] };
+    return C.radioSequence(r, C.analyse(r, [], {}), { groundspeedKt: 80, airspaces: [], ad: {}, lars: [], places: [], depUnit: null }); };
+  const sc = mk('135.480').find(c => c.zone === 'dep' && c.sc);
+  assert.ok(sc && sc.f === '135.480' && /OpenStreetMap lists 135\.480 \(SAFETYCOM\)/.test(sc.note));
+  const other = mk('123.450').find(c => c.zone === 'dep' && c.unknownSvc);
+  assert.ok(other && other.f === null && /OpenStreetMap lists 123\.450 for this airfield; it is not in the UK AIP, so that is only a hint/.test(other.note));
+  assert.ok(!mk('123.450').some(c => c.sc), 'a strip with its own frequency is never switched to SafetyCom');
 });
 
 /* ---- v68: buildings, boundaries, aprons, taxiways and windsocks for the strips ---- */
