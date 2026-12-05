@@ -149,11 +149,9 @@ const C42UI = (() => {
         <h2>Pre-Flight Checks</h2>
         <div class="ck-overall"><span id="ck-total">${done} of ${all.length} ticked</span>
           <button type="button" class="ck-link" id="ck-reset-all">Reset all</button></div>
-        <p class="ck-note">${esc(C42_CHECKS.attribution)}</p>
       </div>
       ${otherBanner}
-      <div class="ck-list">${modes().map(section).join('')}</div>
-      <div class="disclaimer-inline">${esc(C42_CHECKS.disclaimer)}</div>`;
+      <div class="ck-list">${modes().map(section).join('')}</div>`;
   }
 
   function refreshCounts(id) {

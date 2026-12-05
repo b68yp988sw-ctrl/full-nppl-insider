@@ -218,7 +218,7 @@ const TaxiUI = (() => {
       : 'Satellite photo is on, so you can match what you will see from the air. Signposts mark each taxiway and holding point. Arrows show which way the aircraft moves. Pick a route, then press Play. Pinch, use + and −, or tap Enlarge. You can turn the photo off if you want the plain diagram.';
     const routeBlock = (G.routes && G.routes.length)
       ? `<div class="tx-routes${G.routes.length > 8 ? ' tx-routes-many' : ''}" role="group" aria-label="${kind === 'circuit' ? 'Choose a circuit' : 'Choose a taxi route'}">${routes}</div>`
-      : `<p class="af-line af-small">Animated taxi routes are not drawn where the official chart does not publish a single fixed path. The satellite photo, runways, windsock and any holding-point signposts still show the published layout.</p>`;
+      : '';
     const title = kind === 'circuit' ? `Circuit map of ${esc(G.name)}. Schematic pattern for study. Not for navigation.` : `Ground diagram of ${esc(G.name)} with the chosen taxi route. Not for navigation.`;
     const CC = kind === 'taxi' ? dataset(icao, 'circuit') : null;
     const cctBar = CC ? `<div class="tx-cct-bar">

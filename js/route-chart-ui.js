@@ -281,7 +281,6 @@ const RouteChartUI = (() => {
             <button type="button" class="rc-chip on" data-rc-wref="T" role="radio" aria-checked="true">Forecast or METAR: degrees true (°T)</button>
             <button type="button" class="rc-chip" data-rc-wref="M" role="radio" aria-checked="false">ATIS or tower: degrees magnetic (°M)</button>
           </div>
-          <p class="rc-sub">Use the wind at your cruising level from the Met Office Form 214 / 215, or the METAR. A METAR, TAF (Terminal Aerodrome Forecast) and Form 214 give the wind in degrees true; the Automatic Terminal Information Service (ATIS) and the tower give it in degrees magnetic, and this is converted for you. Set the wind speed to 0 for still air. Fuel is an estimate from the burn you enter (litres per hour from your Pilot’s Operating Handbook) and the planned time; it is not a reserve and not a figure from this app.</p>
         </div>
         <div id="rc-summary" class="rc-summary"></div>
         <div class="rc-profile-wrap"><p class="rc-sub">Altitude profile: your altitude against the airspace you fly under or through</p><div id="rc-profile" class="rc-profile"></div></div>
@@ -289,21 +288,7 @@ const RouteChartUI = (() => {
       <section class="rc-card rc-analysis" id="rc-analysis" aria-label="Route check"></section>
       <section class="rc-card rc-sources">
         <h3 class="rc-h">About this chart</h3>
-        <p>This is our own chart, drawn from open data in the style of the UK 1:500,000 chart. It is <b>not</b> the official CAA chart and may be incomplete or out of date. Always plan with the current official CAA chart, the UK Aeronautical Information Publication (AIP) and NOTAMs.</p>
-        <ul class="rc-srclist">
-          <li>Airspace, aerodromes, navigation aids and visual reporting points (VRPs): <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a>, licensed <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a>; boundaries kept to within about 3 metres of openAIP's.</li>
-          <li>Aerodrome Traffic Zones (ATZs): read straight from the UK AIP (AD 2.17 for each aerodrome, ENR 2.2 for military ones), because the openAIP export misses some, such as Farnborough and the ATZs inside the London control zones. Airfield positions in the search: UK AIP AD 2.2 (checked to within 1 metre). Airfields that are not in the UK AIP come from openAIP and are marked "Check with airfield".</li>
-          <li>Magnetic variation: World Magnetic Model 2025 (WMM2025, NOAA and the British Geological Survey), worked out for each leg and today's date. Distances and tracks: great circle on the WGS84 earth model.</li>
-          <li>Unit callsigns and frequencies marked “UK AIP data”, and obstacles: ASSelect UK airspace data by Alan Sparrow (CC0), from the UK AIP. Airfield sheets: UK AIP AD 2 (AIRAC 29 OCT 2026).</li>
-          <li>NOTAMs: the National Air Traffic Services (NATS) public Pre-flight Information Bulletin (PIB).</li>
-          <li>Procedures: Skyway Code (CAP 1535), CAP 413 Radiotelephony Manual, Rules of the Air Regulations 2015, UK AIP ENR.</li>
-          <li>1:500,000 chart and Simple base maps: our own drawing. Terrain layer tints from the open Terrarium elevation tiles (SRTM, GMTED and others; AWS Open Data); towns, woods, water, rivers, roads, railways and place names in Great Britain from OS Open Zoomstack (contains OS data © Crown copyright and database right, Open Government Licence v3.0); Northern Ireland from OpenStreetMap (© OpenStreetMap contributors, ODbL). Condensed labels: Roboto Condensed (SIL Open Font License). Nothing is copied or traced from CAA charts.</li>
-          <li>Runway layouts when you zoom in: runway ends, true bearings, length, width and surface from the UK AIP AD 2.12 and AD 2.13 (AIRAC 2612) for every aerodrome in the UK AIP. For aerodromes that are not in the UK AIP, the runway line mapped in <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (© OpenStreetMap contributors, ODbL), used only where its direction agrees with openAIP, drawn dashed and marked "Check with airfield". Where neither is reliable, no runway is drawn and the aerodrome is marked "Check with airfield". Our own drawing.</li>
-          <li>Aerodrome layout when you zoom in (taxiways, taxiway letters, aprons and parking areas, the aerodrome boundary, hangars, terminals, control towers and holding positions): <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> aeroway data (© OpenStreetMap contributors, ODbL), simplified and saved in the app so it works offline. <b>OpenStreetMap, not official: Check with airfield.</b> It is drawn by volunteers, so some aerodromes have little or nothing mapped, taxiway widths and surfaces are only shown where they are mapped, and it can be out of date. Nothing is copied or traced from CAA charts, and the AIP runway drawing always stays on top.</li>
-          <li>Windsocks when you zoom in further (from zoom 13.5): a precise point from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (nodes tagged aeroway=windsock or man_made=windsock; © OpenStreetMap contributors, ODbL), only where the position is known for certain. Positions that are tagged approximate, or that a mapper says have been moved, or that could not be confirmed, are left out. Nothing is guessed. <b>OpenStreetMap, not official: Check with airfield.</b> If an aerodrome has no windsock on the chart, its position is not in this data.</li>
-          <li>Lower Airspace Radar Service (LARS) notes: UK AIP ENR 1.6 (units, frequencies, Farnborough sectors).</li>
-          <li>Satellite view: Esri World Imagery (© Esri and its data partners).</li>
-        </ul>
+        <button type="button" class="rc-btn" data-go="help-terms">Help &amp; terms: sources, credits and the full disclaimer</button>
         <button type="button" class="rc-btn" data-go="chart">Chart legend lessons and quiz</button>
       </section>
     </div>`;
@@ -1385,7 +1370,7 @@ const RouteChartUI = (() => {
           }).join('');
         }
         sum.innerHTML = totHtml + body +
-        `<p class="rc-sub">Distance in nautical miles (NM) along the great circle on the WGS84 earth model. True track (TT) is the initial great-circle track from each point. Magnetic variation (Var) comes from the World Magnetic Model 2025 (WMM2025) at the middle of each leg for today's date (${vMin === vMax ? vTxt(v0) : vTxt(vMin) + ' to ' + vTxt(vMax)} on this route): magnetic = true − east variation. Wind correction angle (WCA) L or R of track, magnetic heading (HDG) and groundspeed (GS) are worked out with the wind triangle. Round to the nearest degree, check against your own flight log, and add your compass deviation card. Use − and + on a leg to give that leg its own altitude. Fuel is an estimate from your litres-per-hour figure, not a reserve.</p>`;
+        `<p class="rc-sub">Magnetic variation on this route: ${vMin === vMax ? vTxt(v0) : vTxt(vMin) + ' to ' + vTxt(vMax)}.</p>`;
       }
     }
     renderProfile();
@@ -1504,12 +1489,10 @@ const RouteChartUI = (() => {
     procs.push(afProc(arr, 'arr'));
     procs.sort((a, b) => a.at - b.at);
     el.innerHTML = `<h3 class="rc-h">Route check at ${fmtFt(S.route.alt)}</h3>
-      <p class="rc-sub">In route order; NM counts from the start. Vertical limits: surface (SFC), feet on QNH, or flight level (FL, on the standard 1013 hectopascals (hPa)).</p>
       <h4 class="rc-h4">1. Airspace you enter or fly under</h4><ul class="rc-list">${aspHtml}</ul>
       <h4 class="rc-h4">2. NOTAMs along your route <small>(within 5 NM, next 24 hours)</small></h4><ul class="rc-list">${ntHtml}</ul>
       <h4 class="rc-h4">3. Warnings: danger, restricted and prohibited areas, Aerodrome Traffic Zones (ATZs) and Military ATZs (MATZs)</h4><ul class="rc-list">${warnRows.length ? warnRows.join('') : '<li class="rc-row">None on or near this line.</li>'}</ul>
-      <h4 class="rc-h4">4. Procedures to follow</h4><ol class="rc-procs">${procs.map(p => `<li><div class="rc-row-h">${at(p.at)}<b>${p.title}</b></div><ul>${p.lines.map(l => `<li>${l}</li>`).join('')}</ul><p class="rc-src">Source: ${esc(p.src)}</p></li>`).join('')}</ol>
-      <p class="rc-sub">Where a frequency or rule is not in this app's data, it says “check with the airfield” or “check the UK AIP”. Frequencies are never guessed.</p>`;
+      <h4 class="rc-h4">4. Procedures to follow</h4><ol class="rc-procs">${procs.map(p => `<li><div class="rc-row-h">${at(p.at)}<b>${p.title}</b></div><ul>${p.lines.map(l => `<li>${l}</li>`).join('')}</ul><p class="rc-src">Source: ${esc(p.src)}</p></li>`).join('')}</ol>`;
   }
 
   function renderKey() {
@@ -1532,11 +1515,11 @@ const RouteChartUI = (() => {
       ${adSw('boundary', 'Aerodrome boundary (dashed)')}
       ${adSw('label', 'Taxiway letter (black on yellow, like the airfield signs); yellow dots at the runway edge are holding positions')}
       ${adSw('windsock', 'Windsock: a fixed mast, shown only where OpenStreetMap maps a precise point. The sock is drawn pointing right and does not show the wind. <b>OpenStreetMap, not official / Check with airfield.</b> If no sock is shown, its position is not known for certain')}
-      <li class="rc-key-n"><span><b>OpenStreetMap, not official / Check with airfield.</b> The taxiways, aprons, boundary and buildings are mapped by volunteers (© OpenStreetMap contributors, ODbL) and shown from the same zoom as the runways. Some aerodromes have little or nothing mapped. Taxiway widths are the mapped width, or 15 metres where not mapped, and a taxiway is never drawn thinner than 3 pixels. Never use it to plan taxi routes: use the current official aerodrome chart.</span></li>` : '';
+      <li class="rc-key-n"><span><b>OpenStreetMap, not official / Check with airfield.</b></span></li>` : '';
     const rwKey = AL ? `${rwSw('paved', 'aip', 'Runway, paved (asphalt or concrete): dark strip at its true width, dashed white centreline, white threshold bars, runway numbers painted at each end, arrows where the threshold is displaced')}
       ${rwSw('grass', 'aip', 'Runway, grass: green strip with white edge and corner markers and the runway numbers')}
       ${rwSw('other', 'aip', 'Runway, other surface (for example gravel, sand, or asphalt and grass)')}
-      <li class="rc-key-n"><span>Zoom in to see each aerodrome with its runways. Runway ends, length, width and surface come from the UK Aeronautical Information Publication (AIP) AD 2.12 / 2.13, AIRAC 2612. A runway is never drawn thinner than 9 pixels, so on a wide view it looks wider than it is. Aerodromes that are not in the AIP show the runway mapped in OpenStreetMap, labelled <b>not official: Check with airfield</b>, with no length. Aerodromes with no reliable runway data keep the chart symbol and say <b>Check with airfield</b>.</span></li>${adKey}` : '';
+      ${adKey}` : '';
     if (window.Chart500 && t !== 'sat') {
       const sw2 = (k, c, lab) => {
         const st = Chart500.aspStyle({ k, c, n: '' }, t === 'caa' ? 'chart' : 'sky');
@@ -1691,7 +1674,7 @@ const RouteChartUI = (() => {
     el.innerHTML = `<div class="rc-scr-h"><h3 class="rc-h">Radio script</h3>
       ${multi ? `<ul class="rc-legs-overview">${secs.map(sec => `<li>${esc(sec.title)}</li>`).join('')}</ul>` : ''}
       <div class="rc-cs-row"><label for="rc-cs2">Your call sign</label><input id="rc-cs2" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"></div>
-      <p class="rc-sub">Every call on your route in order, ${tot.toFixed(1)} nautical miles (NM)${multi ? ', with a landing and a new departure at each stop-off' : ''}. Words in [brackets] are values you are given on the day (squawk code, pressure setting, runway). Phraseology: CAP 413 and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026). Units and frequencies: UK AIP AD 2.18 / ENR 2.2 (AIRAC 2612). Training aid only.</p></div>` + body;
+      <p class="rc-sub">${tot.toFixed(1)} nautical miles (NM)${multi ? ', with a landing and a new departure at each stop-off' : ''}.</p></div>` + body;
     const cs2 = document.getElementById('rc-cs2');
     if (cs2) cs2.addEventListener('change', () => {
       const v = String(cs2.value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 8) || 'G-XXXX';
@@ -1702,7 +1685,7 @@ const RouteChartUI = (() => {
   function callCard(c, calls) {
     const tl = `<ol class="rc-tl" aria-label="All calls on this route">${calls.map(x => `<li class="${c && x.i === c.i ? 'on' : ''}${x.warn ? ' warn' : ''}"><button type="button" data-rc-seek="${x.s.toFixed(2)}"><span>NM ${x.s.toFixed(0)}</span>${x.warn ? '⚠ ' : ''}${esc(x.title)}${x.unit && !x.warn ? ' · ' + esc(x.unit) : ''}</button></li>`).join('')}</ol>`;
     const head = `<div class="rc-cs-row"><label for="rc-cs">Your call sign</label><input id="rc-cs" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"><span class="rc-train">Training aid · C42</span></div>`;
-    if (!c) return head + '<div class="rc-call"><p class="rc-sub">Press Play. Each radio call appears as the plane reaches the point where you would make it.</p></div>' + tl;
+    if (!c) return head + tl;
     if (c.warn) return head + `<div class="rc-call rc-call-warn${c.danger ? ' danger' : ''}"><p class="rc-call-t">⚠ ${esc(c.title)} <small>NM ${c.s.toFixed(0)}</small></p><p>${esc(c.note || '')}</p></div>` + tl;
     const freq = c.f ? `<span class="rc-freq">${esc(c.f)} MHz</span><small class="rc-fsrc">${c.src === 'openAIP' ? 'openAIP: confirm in UK AIP' : esc(c.why || 'UK AIP data')}</small>` : `<small class="rc-fsrc">Frequency: check AIP${c.why ? ' (' + esc(c.why) + ')' : ''}</small>`;
     const bub = (who, lines) => (lines || []).map(t => `<p class="rc-b rc-b-${who}"><span>${who === 'me' ? 'You say' : (who === 'rb' ? 'You read back' : 'Reply')}</span>${esc(t)}</p>`).join('');

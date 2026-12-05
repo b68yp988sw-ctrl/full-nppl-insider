@@ -763,6 +763,70 @@ test('v58: the route panel has no help paragraph and no "No points yet" empty-st
   assert.ok(/\.rc-wps:empty \{[^}]*display:\s*none/.test(css), 'empty list leaves no gap');
 });
 
+/* ---------- v59: Help & terms ---------- */
+const rdf = (f) => require('node:fs').readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+function helpHtml() {
+  const vm = require('node:vm');
+  const ctx = vm.createContext({});
+  for (const f of ['data/flight-prep.js', 'data/trip-plan.js', 'data/c42-checks.js', 'data/aircraft.js', 'data/circuits.js', 'data/landing.js', 'data/airfields.js', 'data/crp-drills.js', 'data/frtol-drills.js', 'data/met-daily.js', 'data/law-currency.js', 'data/signs-signals.js']) vm.runInContext(rdf(f), ctx, { filename: f });
+  vm.runInContext(rdf('js/help-terms.js'), ctx, { filename: 'js/help-terms.js' });
+  return { html: vm.runInContext('HelpTerms.view()', ctx), titles: vm.runInContext('HelpTerms.allSections().map(s => s.title)', ctx) };
+}
+
+test('v59: Help & terms page has tidy headed sections, the route help (reworded), sources and the full disclaimer', () => {
+  const { html, titles } = helpHtml();
+  for (const t of ['About this app', 'Not for primary navigation', 'What stays on the screens, and why', 'Using the UK route chart', 'Weather, forecasts and warnings', 'NOTAMs and airfield pages', 'Study notices for each area', 'Data sources, attributions and credits', 'Abbreviations']) assert.ok(titles.includes(t), 'section ' + t);
+  assert.ok((html.match(/<details class="card ht-sec"/g) || []).length >= 10, 'one details card per section');
+  assert.ok(/Search for a departure and an arrival\. Add a stop-off if you are landing on the way/.test(html), 'route help paragraph is in the page');
+  assert.ok(/Press and hold the route line/.test(html) && /Remove this point/.test(html) && /500 ft to 9,500 ft/.test(html), 'reworded to match what the chart does');
+  assert.ok(/<b>Not for primary navigation:<\/b> use the current official Civil Aviation Authority \(CAA\) chart and Notices to Airmen \(NOTAMs\)\. Training aid only\./.test(html), 'full disclaimer');
+  for (const w of ['OpenStreetMap', 'ODbL', 'UK AIP', 'openAIP', 'CC BY-NC 4.0', 'Crown copyright', 'Open Government Licence v3.0', 'Met Office', 'NATS', 'MET Norway', 'EUMETSAT', 'Esri', 'Open-Meteo', 'Pexels', 'KOG_THORNS', 'Roboto Condensed']) assert.ok(html.includes(w), 'credit ' + w);
+  assert.ok(/Study aid for|study and planning aid/.test(html) && /Not affiliated|not affiliated/.test(html));
+  assert.ok(/Flight Radiotelephony Operator/.test(html) && /prior permission required/.test(html), 'abbreviations in full');
+  assert.ok(!/undefined|\[object/.test(html), 'no undefined text');
+  /* every data-driven area notice that was removed from its screen is in the page, word for word */
+  const vm = require('node:vm'); const ctx = vm.createContext({});
+  vm.runInContext(rdf('data/flight-prep.js') + rdf('data/trip-plan.js') + rdf('data/airfields.js'), ctx);
+  const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  assert.ok(html.includes(esc(vm.runInContext('FLIGHT_PREP.disclaimer', ctx))) && html.includes(esc(vm.runInContext('TRIP_PLAN.disclaimer', ctx))) && html.includes(esc(vm.runInContext('AIRFIELDS_META.disclaimer', ctx))));
+});
+
+test('v59: the long paragraphs are gone from their screens, the short safety items stay', () => {
+  const gone = {
+    'js/route-chart-ui.js': ['Use the wind at your cruising level', 'Distance in nautical miles (NM) along the great circle', 'In route order; NM counts from the start', 'Frequencies are never guessed', 'are mapped by volunteers (© OpenStreetMap', 'Zoom in to see each aerodrome with its runways', 'This is our own chart, drawn from open data', 'Every call on your route in order', 'Press Play. Each radio call', 'Satellite view: Esri World Imagery'],
+    'js/live-weather-ui.js': ['real satellite pictures (EUMETSAT Meteosat), one every hour', 'Moving white lines show the wind flowing', "Heights are the model's pressure levels", 'All values are computer model forecasts'],
+    'js/fly-check.js': ['Live Met Office Weather Warnings, and a short plain-English', 'Open-Meteo.com, Met Office UK 2 km', '"Caution" shows when the forecast is within'],
+    'js/airfield-weather.js': ['Runway numbers come from the magnetic heading', 'Computer model forecast for the airfield position'],
+    'js/notams-ui.js': ['Add an airfield first to show only notices'],
+    'js/app.js': ['Timed papers use', 'Scores are for personal study only', 'Tap a weak item for full', 'Explanations are study aids', 'Study aid. Confirm fuel policy', "tr('hub.plan_disc'", "t('settings.disclaimer')", 'Cessna172', 'Milky Way', 'Study tracking only'],
+    'js/skills.js': ['Loads only when you tap play', 'aircraft-specific drills override'],
+    'js/trip-plan-ui.js': ['Study aid / planning helper', 'UK AIP / NATS is authoritative'],
+    'js/chart-ui.js': ['Original schematics only'],
+    'js/lesson-widgets.js': ['Symbols follow the CAA'],
+    'js/taxi-ui.js': ['Animated taxi routes are not drawn'],
+    'js/aircraft-ui.js': ['Fuel kg = litres'],
+    'js/youtube.js': ['VIDEOS_DATA.note']
+  };
+  for (const [f, list] of Object.entries(gone)) { const src = rdf(f); for (const ph of list) assert.ok(!src.includes(ph), f + ' still has: ' + ph); }
+  /* kept on the chart: the banner, per-item tags and the map attribution (Leaflet, tiles, openAIP, Crown copyright) */
+  const ui = rdf('js/route-chart-ui.js');
+  assert.ok(/class="rc-safety" role="note"><b>Not for primary navigation:<\/b> use the current official Civil Aviation Authority \(CAA\) chart and Notices to Airmen \(NOTAMs\)\. Training aid only\./.test(ui), 'banner stays');
+  assert.ok(/OpenStreetMap, not official \/ Check with airfield/.test(ui) && /Check with airfield/.test(ui), 'per-item tags stay');
+  assert.ok(/setPrefix\('<a href="https:\/\/leafletjs\.com"/.test(ui) && /openAIP/.test(ui) && /© Crown copyright OS \(OGL\)/.test(ui) && /attributionControl: true/.test(ui), 'map attribution stays');
+  assert.ok(/map\.attributionControl|lw-attr/.test(rdf('js/live-weather-ui.js')) && /lw-attr/.test(rdf('js/notams-ui.js')), 'weather and NOTAM credit lines stay');
+  assert.ok(/wxw-disc/.test(rdf('js/wx-warnings.js')), 'Met Office warnings notice stays');
+  assert.ok(/Personal study log only/.test(rdf('js/skills.js')), 'pilot log area is untouched');
+});
+
+test('v59: Settings has a Help & terms row, a route, a parent screen and the script is cached', () => {
+  const app = rdf('js/app.js');
+  assert.ok(/id="btn-help-terms" data-go="help-terms"/.test(app) && /Help &amp; terms/.test(app), 'row in the Settings card');
+  assert.ok(/case 'help-terms': html = viewHelpTerms\(\)/.test(app) && /'help-terms': 'home'/.test(app) && /if \(n === 'help-terms'\) return \{ name: 'settings' \}/.test(app), 'route, tab and back target');
+  assert.ok(/js\/help-terms\.js/.test(rdf('index.html')) && /\.\/js\/help-terms\.js/.test(rdf('sw.js')), 'script loaded and precached');
+  assert.ok(/data-go="help-terms"/.test(rdf('js/route-chart-ui.js')), 'the chart links to Help & terms');
+  assert.ok(!/id="app-build-gone"/.test(app) && /v59-20261205-help-terms/.test(app));
+});
+
 console.log(`\n${pass} passed`);
 
 

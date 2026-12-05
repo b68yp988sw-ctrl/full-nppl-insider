@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v58-20261205-uk-chart-route-text';
+const CACHE_VERSION = CACHE_PREFIX + 'v59-20261205-help-terms';
 const SHELL = [
   './',
   './index.html',
@@ -78,6 +78,7 @@ const SHELL = [
   './js/live-weather-ui.js',
   './js/notams-geom.js',
   './js/notams-ui.js',
+  './js/help-terms.js',
   './js/nav-calc.js',
   './js/route-chart-core.js',
   './js/route-chart-ui.js',

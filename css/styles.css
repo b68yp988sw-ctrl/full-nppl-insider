@@ -4044,3 +4044,24 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 /* v12b: press and hold the route line, then drag: the new point follows the finger */
 .rc-wp-new span { background: #e11fd2 !important; color: #fff !important; border-color: #fff !important; transform: scale(1.2); }
 .rc-wp.rc-held span { transform: scale(1.25); box-shadow: 0 0 0 4px rgba(225,31,210,.45); }
+
+/* Help & terms (Settings) */
+.ht-row-card { padding: 0; overflow: hidden; }
+.ht-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 12px 16px; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ht-row-t { display: grid; gap: 3px; }
+.ht-row-t b { font-size: 1rem; }
+.ht-row-t small { font-size: 0.8rem; color: var(--muted); }
+.ht-row-go { font-size: 1.6rem; color: var(--muted); line-height: 1; }
+.ht-lead { font-size: 0.88rem; color: #c9ced8; line-height: 1.45; margin: 4px 2px 12px; }
+.ht-sec { padding: 0; margin-bottom: 10px; }
+.ht-sec > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; }
+.ht-sec > summary::-webkit-details-marker { display: none; }
+.ht-sec > summary h3 { margin: 0; font-size: 1.02rem; }
+.ht-sec > summary::after { content: '+'; font-size: 1.4rem; color: var(--muted); line-height: 1; }
+.ht-sec[open] > summary::after { content: '\2212'; }
+.ht-sec > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.ht-sec p { font-size: 0.88rem; line-height: 1.5; color: #d5d9e2; margin-top: 0; margin-bottom: 10px; }
+.ht-sec .ht-h4 { margin-top: 14px; margin-bottom: 6px; font-size: 0.92rem; color: #fff; }
+.ht-sec .ht-ul { margin-top: 0; margin-bottom: 12px; padding-left: 18px; display: grid; gap: 8px; font-size: 0.86rem; line-height: 1.5; color: #d5d9e2; }
+.ht-sec a { color: #93c5fd; }
+.ht-sec[open] { padding-bottom: 6px; }

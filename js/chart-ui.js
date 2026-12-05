@@ -385,7 +385,6 @@ const ChartUI = (() => {
     const pct = ids.length ? Math.round(((tourIndex + 1) / ids.length) * 100) : 0;
     ctx.titleEl.textContent = 'Legend tour';
     return `
-      <div class="disclaimer-inline">${esc(DISCLAIMER)}</div>
       ${mapBlock()}
       <div class="chart-tour-card">
         <div class="chart-tour-step">Step ${tourIndex + 1} of ${ids.length}</div>
@@ -427,9 +426,6 @@ const ChartUI = (() => {
 
     return `
       <p class="meta gloss-intro">${esc(meta.scale || '1:500,000')} VFR · UK Half-Million legend trainer · NPPL microlight</p>
-      <div class="chart-banner callout-gold" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;font-size:0.82rem;line-height:1.45">
-        <strong>Original schematics only</strong> — colour swatches &amp; symbols teach the same ideas as a UK Half-Million legend. Not a real CAA/NATS chart image.
-      </div>
       <button type="button" class="card card-tap rc-promo" data-go="uk-chart"><b>UK route chart</b><span>Plot a route, check the airspace, NOTAMs and procedures, and fly it with radio calls (four views).</span></button>
       ${mapBlock()}
       <div class="btn-row" style="margin-bottom:12px">
@@ -446,8 +442,7 @@ const ChartUI = (() => {
         </div>
       </div>
       <div id="chart-count" class="meta gloss-count">${list.length} legend items</div>
-      <div id="chart-list">${renderList(list)}</div>
-      <div class="disclaimer-inline">${esc(DISCLAIMER)}</div>`;
+      <div id="chart-list">${renderList(list)}</div>`;
   }
 
   function renderList(list) {
@@ -495,7 +490,6 @@ const ChartUI = (() => {
       <div id="chart-quiz-root" class="chart-quiz">
         <p class="meta gloss-intro">What does this mean? · UK Half-Million concepts · microlight VFR</p>
         <div id="chart-quiz-body"></div>
-        <div class="disclaimer-inline">${esc(DISCLAIMER)}</div>
       </div>`;
   }
 

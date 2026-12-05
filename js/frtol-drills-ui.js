@@ -41,7 +41,6 @@ const FrtolDrillsUI = (() => {
     if (!d) return `<div class="empty-state">No drills</div>`;
     const cats = data().categories || [];
     return `
-      <div class="disclaimer-inline">${esc(meta.disclaimer || '')}</div>
       <div class="chip-row" style="flex-wrap:wrap">
         ${cats.map(c => `
           <button type="button" class="chip${c.id === cat ? ' active' : ''}" data-fr-cat="${esc(c.id)}">${esc(c.label)}</button>`).join('')}

@@ -56,8 +56,7 @@ const GlossaryUI = (() => {
         </div>
       </div>
       <div id="gloss-count" class="meta gloss-count">${list.length} terms</div>
-      <div id="gloss-list">${renderList(list)}</div>
-      <div class="disclaimer-inline">${DISCLAIMER}</div>`;
+      <div id="gloss-list">${renderList(list)}</div>`;
   }
 
   function renderList(list) {

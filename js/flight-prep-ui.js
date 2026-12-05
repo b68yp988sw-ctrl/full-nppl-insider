@@ -49,7 +49,6 @@ const FlightPrepUI = (() => {
     const dp = destProgress(st);
 
     return `
-      <div class="disclaimer-inline">${esc(FLIGHT_PREP.disclaimer)}</div>
       <div class="chip-row">
         <button type="button" class="chip" data-go="airfields">Airfield cards</button>
         <button type="button" class="chip" data-go="trip">Plan a trip</button>
@@ -127,8 +126,7 @@ const FlightPrepUI = (() => {
           </label>`).join('')}
         <button type="button" class="btn btn-secondary" id="fp-speak-dest" style="width:100%;margin-top:8px">🔊 Speak destination notes</button>
       </section>
-
-      <div class="disclaimer-inline">${esc(FLIGHT_PREP.disclaimer)}</div>`;
+`;
   }
 
   function bind(ctx) {

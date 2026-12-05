@@ -58,7 +58,7 @@
   const ROOT_TABS = new Set(['home', 'airfields', 'study', 'exams', 'plan']);
   /* Which bottom tab each route belongs to (preview layout). */
   const TAB_FOR = {
-    home: 'home', log: 'home', settings: 'home', weather: 'home', notams: 'home', 'uk-chart': 'home',
+    home: 'home', log: 'home', settings: 'home', 'help-terms': 'home', weather: 'home', notams: 'home', 'uk-chart': 'home',
     study: 'study', theory: 'study', subject: 'study', lesson: 'study', flashcards: 'study', 'flash-play': 'study',
     computer: 'study', 'crp-drills': 'study', 'frtol-drills': 'study', glossary: 'study', search: 'study',
     'met-daily': 'study', 'law-currency': 'study', signs: 'study', chart: 'study', 'half-million': 'study',
@@ -128,6 +128,7 @@
     if (n === 'crp-drills') return { name: 'computer' };
     if (n === 'theory' || n === 'flashcards' || n === 'computer') return { name: 'study' };
     if (n === 'weak-detail' || n === 'weak-retest') return { name: 'weak' };
+    if (n === 'help-terms') return { name: 'settings' };
     if (TAB_FOR[n] && TAB_FOR[n] !== n) return { name: TAB_FOR[n] };
     if (n === 'settings' || n === 'search' || n === 'weak' || n === 'weak-detail' || n === 'weak-retest' || n === 'met-daily' || n === 'law-currency' || n === 'signs' || n === 'glossary' ||
         n === 'log' || n === 'circuits' || n === 'landing' || n === 'emergencies' ||
@@ -508,8 +509,7 @@
       ${hubSection(tr('hub.tools', 'Tools'), [
         { go: 'chart', icon: '🧭', title: '1:500,000 Chart', meta: tr('hub.chart_meta', 'Chart legend & quiz') },
         { go: 'log', icon: '📒', title: tr('home.sec_log', 'My log'), meta: tr('hub.log_meta', 'Hours and flights') }
-      ])}
-      <div class="disclaimer-inline">${esc(tr('hub.plan_disc', 'Always check the current AIP, NOTAMs and weather, and get prior permission required (PPR) before you fly.'))}</div>`;
+      ])}`;
   }
 
   /* ---------- THEORY ---------- */
@@ -528,8 +528,7 @@
           <div class="bar"><i style="width:${pct}%"></i></div></div>
           <div class="chev">›</div>
         </div>`;
-      }).join('')}
-      <div class="disclaimer-inline">${esc(t('theory.disclaimer'))}</div>`;
+      }).join('')}`;
   }
 
   function viewSubject(sid) {
@@ -833,7 +832,6 @@
         <div class="label" style="margin-top:10px;font-size:0.95rem">Study pass bar <strong>75%</strong>:
           <span style="color:${passed ? 'var(--green)' : 'var(--gold)'};font-weight:700">${passed ? 'PASS (study)' : 'BELOW PASS — keep revising'}</span>
         </div>
-        <div class="meta" style="margin-top:6px">Timed papers use ~1.5 min/question. Official exams differ — confirm with instructor.</div>
       </div>
       <div class="btn-row">
         <button type="button" class="btn btn-primary" id="exam-again">${esc(t('common.done'))}</button>
@@ -849,8 +847,7 @@
           ${r.ok ? '' : `<div>Correct: ${esc(qq.choices[qq.ans])}</div>`}
           <div class="exp">${esc(qq.exp)}</div>
         </div>`; }).join('')}
-      ${wrong.length ? '' : '<p style="color:var(--green);text-align:center">All correct — nice work.</p>'}
-      <div class="disclaimer-inline">Scores are for personal study only. Official exams differ. Confirm with instructor.</div>`;
+      ${wrong.length ? '' : '<p style="color:var(--green);text-align:center">All correct — nice work.</p>'}`;
   }
 
 
@@ -875,11 +872,9 @@
     const list = Store.weakList ? Store.weakList(50) : [];
     const by = Store.weakBySubject ? Store.weakBySubject() : {};
     if (!list.length) {
-      return `<div class="empty-state">No weak areas yet. Sit a practice exam and wrong answers will appear here.</div>
-        <div class="disclaimer-inline">Study tracking only — not an official exam record.</div>`;
+      return `<div class="empty-state">No weak areas yet. Sit a practice exam and wrong answers will appear here.</div>`;
     }
     return `
-      <div class="disclaimer-inline">Tap a weak item for full explanation → lesson → 3 similar retest questions. Persist until you clear them by passing a retest.</div>
       <div class="chip-row">
         ${Object.keys(by).map(sid => `<button type="button" class="chip" data-go-ex="${esc(sid)}">${esc(typeof I18n !== 'undefined' ? I18n.subjectName(sid) : sid)} (${by[sid].length})</button>`).join('')}
       </div>
@@ -914,8 +909,7 @@
       </div>
       ${lid ? `<button type="button" class="btn btn-secondary" data-lesson="${esc(lid)}" style="width:100%;margin-bottom:8px">Open related lesson</button>` : ''}
       <button type="button" class="btn btn-primary" id="weak-retest-start" data-qid="${esc(qid)}" data-sid="${esc(q0.subject)}" style="width:100%">Retest 3 similar questions</button>
-      <button type="button" class="btn btn-ghost" data-go="weak" style="width:100%;margin-top:8px">Back to weak list</button>
-      <div class="disclaimer-inline">Explanations are study aids — confirm with instructor / current regs.</div>`;
+      <button type="button" class="btn btn-ghost" data-go="weak" style="width:100%;margin-top:8px">Back to weak list</button>`;
   }
 
   function viewWeakRetest() {
@@ -1006,18 +1000,10 @@
         <button type="button" class="btn btn-ghost" id="c-speak">🔊 ${esc(t('common.speak_guide'))}</button>
         <button type="button" class="btn btn-ghost" data-go="log">📒 Pilot log</button>
       </div>
-      ${SkillsUI.computerVideoBlock()}
-      <div class="disclaimer-inline">Study aid. Confirm fuel policy with ANO teaching / instructor. Not a substitute for a real flight computer in the exam room if required. Not a substitute for instructor dual / POH / current UK regs.</div>`;
+      ${SkillsUI.computerVideoBlock()}`;
   }
 
   /* ---------- SETTINGS ---------- */
-    function planeModelCredit() {
-    return 'The Home aircraft is based on “Cessna172” by KOG_THORNS, licensed under Creative Commons Attribution 4.0 (CC BY 4.0). The interior was removed, the model was reoriented, and it was rematerialed as polished natural metal, with NPPL lettering added. Source: https://sketchfab.com/3d-models/cessna172-d1b15841c29c43d0862667300bad55a4 — licence: https://creativecommons.org/licenses/by/4.0/';
-  }
-  function spaceBgCredit() {
-    return 'A still photograph of the Milky Way with a stronger purple and magenta core. Photo: Robert Gruszecki (Pexels). Free to use under the Pexels licence. Trees cropped out, then darkened so the tiles and text stay readable.';
-  }
-
   function viewSettings() {
     setNav('home');
     titleEl.textContent = t('settings.title');
@@ -1044,13 +1030,13 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v58-20261205-uk-chart-route-text</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v59-20261205-help-terms</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
-      <div class="card">
-        <h3>Background photograph</h3>
-        <p style="font-size:0.88rem;color:#c9ced8;margin-top:8px;line-height:1.45">${spaceBgCredit()}</p>
-        <h3 style="margin-top:18px">Aircraft model</h3>
-        <p style="font-size:0.88rem;color:#c9ced8;margin-top:8px;line-height:1.45">${planeModelCredit()}</p>
+      <div class="card ht-row-card">
+        <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
+          <span class="ht-row-t"><b>Help &amp; terms</b><small>How things work, disclaimers, data sources and credits</small></span>
+          <span class="ht-row-go" aria-hidden="true">&rsaquo;</span>
+        </button>
       </div>
       <div class="card">
         <h3>${esc(t('settings.language'))}</h3>
@@ -1065,10 +1051,6 @@
           <input type="checkbox" class="toggle" id="set-audio" ${st.audioMode ? 'checked' : ''}/>
         </label>
         <p style="font-size:0.8rem;color:var(--muted);margin-top:8px">${esc(t('settings.audio_hint'))}</p>
-      </div>
-      <div class="card">
-        <h3>${esc(t('settings.disclaimer_h'))}</h3>
-        <p style="font-size:0.88rem;color:#c9ced8;margin-top:8px">${esc(t('settings.disclaimer'))}</p>
       </div>
       <div class="card backup-card">
         <h3>${esc(t('settings.backup_h'))}</h3>
@@ -1091,6 +1073,13 @@
       </div>
       <button type="button" class="btn btn-danger" id="reset-progress">${esc(t('settings.reset'))}</button>
     `;
+  }
+
+  function viewHelpTerms() {
+    setNav('home');
+    titleEl.textContent = 'Help & terms';
+    btnBack.hidden = false;
+    return (typeof HelpTerms !== 'undefined') ? HelpTerms.view() : '';
   }
 
   /* ---------- RENDER ---------- */
@@ -1141,6 +1130,7 @@
       case 'notams': html = (typeof NotamsUI !== 'undefined') ? NotamsUI.view(skillsCtx()) : '<p>NOTAMs are unavailable.</p>'; break;
       case 'uk-chart': html = (typeof RouteChartUI !== 'undefined') ? RouteChartUI.view(skillsCtx()) : '<p>The route chart is unavailable.</p>'; break;
       case 'settings': html = viewSettings(); break;
+      case 'help-terms': html = viewHelpTerms(); break;
       default: html = viewHome();
     }
     if (typeof TaxiUI !== 'undefined') TaxiUI.closeFull();

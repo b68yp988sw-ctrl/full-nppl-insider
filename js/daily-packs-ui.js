@@ -59,7 +59,6 @@ const DailyPacksUI = (() => {
     const meta = metData().meta || {};
     if (!s) return `<div class="empty-state">No samples</div>`;
     return `
-      <div class="disclaimer-inline">${esc(meta.disclaimer || '')}</div>
       <div class="card">
         <div class="meta">Today's METAR · streak ${st.streak} day${st.streak === 1 ? '' : 's'}${st.doneToday ? ' · done today ✓' : ''}</div>
         <pre class="wx-raw" style="white-space:pre-wrap;font-size:0.9rem">${esc(s.raw)}</pre>
@@ -127,7 +126,6 @@ const DailyPacksUI = (() => {
     const meta = lawData().meta || {};
     if (!c) return `<div class="empty-state">No cards</div>`;
     return `
-      <div class="disclaimer-inline">${esc(meta.disclaimer || '')}</div>
       <div class="fc-progress"><span>${lawI + 1} / ${cards.length}</span><span>${esc(c.topic)}</span></div>
       <div class="card card-tap" id="law-card" style="min-height:140px">
         <div class="meta">${lawFlip ? 'Answer' : 'Tap to flip'}</div>
@@ -184,7 +182,6 @@ const DailyPacksUI = (() => {
     const meta = signsData().meta || {};
     if (!it) return `<div class="empty-state">No items</div>`;
     return `
-      <div class="disclaimer-inline">${esc(meta.disclaimer || '')}</div>
       <div class="fc-progress"><span>${signI + 1} / ${items.length}</span></div>
       <div class="card">
         <h3>${esc(it.title)}</h3>

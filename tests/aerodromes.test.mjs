@@ -95,7 +95,9 @@ test('key swatches exist for every drawn kind and are plain SVG', () => {
 test('the chart code loads the data lazily, draws under the runways, and says "not official / Check with airfield"', () => {
   const ui = fs.readFileSync(new URL('../js/route-chart-ui.js', import.meta.url), 'utf8');
   assert.match(ui, /data\/uk-aerodromes\.js/); assert.match(ui, /getPane\('rc-ad'\)\.style\.zIndex = 382/); assert.match(ui, /getPane\('rc-rw'\)\.style\.zIndex = 383/);
-  assert.match(ui, /OpenStreetMap, not official \/ Check with airfield/); assert.match(ui, /ODbL/);
+  assert.match(ui, /OpenStreetMap, not official \/ Check with airfield/);
+  /* v59: the licence text (ODbL) moved to Help & terms; the per-item tag stays on the chart */
+  assert.match(fs.readFileSync(new URL('../js/help-terms.js', import.meta.url), 'utf8'), /OpenStreetMap contributors, ODbL/);
   assert.match(ui, /if \(rwz\) drawAero/);
   assert.match(ui, /data\/uk-windsocks\.js/);
   assert.match(ui, /WS_ZOOM/);
@@ -105,7 +107,7 @@ test('the chart code loads the data lazily, draws under the runways, and says "n
   assert.match(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /js\/aerodromes\.js/);
 });
 test('version v56 in all three places', () => {
-  const v = 'v58-20261205-uk-chart-route-text', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const v = 'v59-20261205-help-terms', rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
   assert.ok(rd('sw.js').includes("CACHE_VERSION = CACHE_PREFIX + '" + v + "'")); assert.ok(rd('js/app.js').includes('<b>' + v + '</b>')); assert.ok(rd('js/pwa.js').includes('sw.js?v=' + v));
 });
 

@@ -80,7 +80,6 @@
           <input type="range" id="lw-sslider" class="lw-slider" min="0" max="0" value="0" step="1" aria-label="Satellite and cloud forecast time">
         </div>
         <div class="lw-time" id="lw-sat-time">Loading satellite pictures…</div>
-        <p class="lw-note" id="lw-snote">Up to now: real satellite pictures (EUMETSAT Meteosat), one every hour for the last 24 hours. After now: the Met Office model's forecast cloud cover drawn over the map, because a satellite cannot photograph the future.</p>
       </div>
       <div id="lw-ctl-wind" class="lw-ctl lw-ctl-col" hidden>
         <div class="lw-hts" role="group" aria-label="Height">
@@ -94,7 +93,6 @@
           <input type="range" id="lw-wslider" class="lw-slider" min="0" max="0" value="0" step="1" aria-label="Forecast time">
         </div>
         <div class="lw-time" id="lw-wind-time">Loading the forecast…</div>
-        <p class="lw-note" id="lw-wnote">Moving white lines show the wind flowing. Numbers are knots (kt). Tap anywhere on the map for that spot's forecast.</p>
         <section class="lw-card lw-spot" id="lw-spot" hidden aria-labelledby="lw-spot-h">
           <h2 class="lw-spot-h" id="lw-spot-h">Winds and temperatures at height</h2>
           <div id="lw-spot-body"></div>
@@ -1306,21 +1304,12 @@
       <i class="lw-wind-scale" style="background:${windScaleCSS()}"></i>
       <div class="lw-wticks">${[0, 10, 20, 30, 40, 50].map(v => `<span style="left:${(v / WMAX * 100).toFixed(1)}%">${v}${v ? '' : ' kt'}</span>`).join('')}<span style="left:100%">${WMAX}+ kt</span></div>`;
   }
-  function noteText() {
-    const S = state, under = lvlOf(S.lvl).p ? ' Blank areas: the ground there is higher than this height.' : '';
-    if (S.mode === 'rain') return 'Met Office model forecast of rain, showers and snow (melted, as water) falling in the hour up to the time shown, in millimetres per hour (mm/h). This is a forecast, not rain radar. No colour means less than 0.1 mm/h. Rough guide: under 1 mm/h is light, 1 to 4 mm/h moderate, over 4 mm/h heavy. On the whole-UK view the colours are smoothed between forecast points about 100 kilometres (km) apart, so a small shower between them may not show; zoom in for closer points. Numbers show millimetres (mm) of rain in that hour, at the exact spot under each number; dry spots have no number. Tap anywhere for that spot\'s forecast.';
-    if (S.mode === 'pres') return 'Colours and lines show air pressure at mean sea level, in hectopascals (hPa). Lines are drawn every 4 hPa. H and L appear only where a high or a low stands out clearly. Zoom in for more numbers. Tap anywhere for that spot\'s pressure and its winds and temperatures at height.';
-    return S.mode === 'tmp'
-      ? `Numbers are degrees Celsius (°C): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`
-      : `Moving white lines show the wind flowing: faster lines mean stronger wind. Colours show wind speed. Numbers are knots (kt): the Met Office model forecast for the exact spot under each number. Zoom in for more numbers. Tap anywhere for that spot's forecast and its winds and temperatures at height.${under}`;
-  }
   function refreshWindText() {
     const S = state; if (!S || !S.grid) return;
     const g = S.grid, k = S.wk, t = new Date(g.times[k]);
     const el = document.getElementById('lw-wind-time');
     if (el) el.innerHTML = `<b>${esc(ukDay(t))}, ${esc(ukTime(t))} UK time</b> · ${heightText(k)} · forecast, ${modelAt(g.times[k])}${stepNote(g.times[k])}`;
     const lg = document.getElementById('lw-wlegend'); if (lg) lg.innerHTML = legendHTML();
-    const nt = document.getElementById('lw-wnote'); if (nt) nt.textContent = noteText();
     document.querySelectorAll('[data-lw-lvl]').forEach(b => { const on = b.dataset.lwLvl === S.lvl; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     const hts = document.querySelector('.lw-hts'); if (hts) hts.hidden = sfcOnly(S.mode);
     updateBadge();
@@ -1394,7 +1383,7 @@
         <tbody>${tr}</tbody></table>
       <div class="lw-frz"><b>Freezing level (0 °C):</b> ${esc(fz.text)}<small>Source: ${esc(fz.src)}.</small>${lowCold ? `<small class="lw-frz-x">Also 0 °C or colder lower down, at about ${ft100(lowCold.m)} ft AMSL (${degC(lowCold.t)}), with warmer air above it.</small>` : ''}</div>
       ${anyIce ? '<p class="lw-icenote"><b>Icing caution:</b> highlighted heights are between +2 °C and −10 °C with relative humidity of 80% or more, so cloud and airframe icing are possible there.</p>' : '<p class="lw-note">No height above the ground in this table is between +2 °C and −10 °C with relative humidity of 80% or more.</p>'}
-      <p class="lw-note">Heights are the model's pressure levels, in feet (ft) above mean sea level (AMSL), rounded to 100 ft. Carburettor icing can happen in damp air well above 0 °C, even near the ground. Wind is the direction it blows from, in degrees true, and speed in knots (kt). ${esc(modelAt(ms))} forecast. Guidance only: for flight planning use the official Met Office forecasts, including Form 214 (spot winds and temperatures) and Form 215 (UK low-level weather).</p>`;
+      <p class="lw-note">${esc(modelAt(ms))} forecast. Guidance only: use the official Met Office forecasts for flight planning.</p>`;
   }
   async function spotTap(ll) {
     const S = state; if (!S || !S.grid || S.tab !== 'wind') return;
@@ -1756,8 +1745,7 @@
         <p class="lw-day-src">Forecast: ${esc(ukv)}. Weather picture and cloud for 09:00 to 18:00 UK time.</p>
       </section>`;
     }).join('');
-    document.getElementById('lw-fc-body').innerHTML = `${cards}
-      <p class="lw-note">All values are computer model forecasts, not observations. "Daytime" means 09:00 to 18:00 UK time. Cloud base is a model estimate in feet (ft) above ground; the Met Office global model does not give one, so it shows only for about the first 2 days. Chance of rain is Open-Meteo's blend of models.</p>`;
+    document.getElementById('lw-fc-body').innerHTML = `${cards}`;
     document.querySelectorAll('[data-lw-day]').forEach(b => b.addEventListener('click', () => {
       const i = b.dataset.lwDay, x = document.getElementById('lw-day-' + i), open = x.hidden;
       x.hidden = !open;

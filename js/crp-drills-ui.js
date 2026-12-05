@@ -79,8 +79,7 @@ const CrpDrillsUI = (() => {
             <div>Your answer: ${r.a == null ? '—' : esc(r.d.choices[r.a])}</div>
             ${r.ok ? '' : `<div>Correct: ${esc(r.d.choices[r.d.ans])}</div>`}
             <div class="exp">${esc(r.d.exp)}</div>
-          </div>`).join('')}
-        <div class="disclaimer-inline">Study paper only — not an official exam. Confirm methods with instructor.</div>`;
+          </div>`).join('')}`;
     }
 
     if (paper && !paper.finished) {
@@ -104,10 +103,9 @@ const CrpDrillsUI = (() => {
     const meta = data().meta || {};
     const d = list[i];
     if (!d) {
-      return `<div class="empty-state">No drills.</div><div class="disclaimer-inline">${esc(meta.disclaimer || '')}</div>`;
+      return `<div class="empty-state">No drills.</div>`;
     }
     return `
-      <div class="disclaimer-inline">${esc(meta.disclaimer || '')}</div>
       <button type="button" class="btn btn-primary" id="nav-paper-start" style="width:100%;margin-bottom:12px">⏱ Short timed Nav calc paper (12 Q · ~75% study pass)</button>
       <div class="chip-row" id="crp-cats" style="flex-wrap:wrap">
         ${(data().categories || []).map(c => `

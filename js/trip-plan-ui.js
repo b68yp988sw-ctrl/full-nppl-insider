@@ -99,7 +99,6 @@ const TripUI = (() => {
     return `
       <div class="wx-live-panel" id="wx-live-panel">
         <h3>Live METAR / TAF / NOTAM</h3>
-        <p class="meta" style="margin-bottom:8px">Study aid / planning helper — not for sole operational decision. Confirm Met Office, NATS, official NOTAM, AIP, instructor.</p>
         <div class="wx-live-row">
           <input type="text" id="wx-icao" maxlength="4" placeholder="ICAO e.g. EGLL" value="${esc(icao)}" />
           <button type="button" class="btn btn-primary" id="wx-refresh">Refresh</button>
@@ -109,7 +108,6 @@ const TripUI = (() => {
         <div id="wx-metar" class="wx-block"><h4>METAR</h4><div class="wx-raw">—</div></div>
         <div id="wx-taf" class="wx-block"><h4>TAF</h4><div class="wx-raw">—</div></div>
         <div id="wx-notam" class="wx-block"><h4>NOTAMs</h4><div class="wx-raw">—</div></div>
-        <div class="disclaimer-inline" style="margin-top:8px">UK AIP / NATS is authoritative for NOTAMs. Free feeds may be incomplete for UK EG** fields.</div>
       </div>`;
   }
 
@@ -215,7 +213,6 @@ const TripUI = (() => {
     const { trips } = loadStore();
 
     return `
-      <div class="disclaimer-inline">${esc(TRIP_PLAN.disclaimer)}</div>
       <div class="hero" style="padding-top:0">
         <div class="hero-badge">UK GA · Microlight · C42</div>
         <h1 style="font-size:1.2rem">Airfield planning</h1>
@@ -247,8 +244,7 @@ const TripUI = (() => {
           <div class="chev">›</div>
         </div>`;
       }).join('') : '<p class="meta" style="color:var(--muted);margin-bottom:12px">No trips yet — create one above.</p>'}
-
-      <div class="disclaimer-inline">${esc(TRIP_PLAN.disclaimer)}</div>`;
+`;
   }
 
   /* ---------- EDIT VIEW ---------- */
@@ -265,7 +261,6 @@ const TripUI = (() => {
     const sections = TRIP_PLAN.sections;
 
     return `
-      <div class="disclaimer-inline">${esc(TRIP_PLAN.disclaimer)}</div>
 
       <div class="card trip-header-card">
         <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:4px">Trip name (destination)</label>
@@ -338,8 +333,7 @@ const TripUI = (() => {
       <div class="btn-row">
         <button type="button" class="btn btn-secondary" id="trip-back-list">All trips</button>
         <button type="button" class="btn btn-primary" id="trip-new-from-edit">New trip</button>
-      </div>
-      <div class="disclaimer-inline">${esc(TRIP_PLAN.disclaimer)}</div>`;
+      </div>`;
   }
 
   function view(ctx) {

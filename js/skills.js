@@ -31,7 +31,6 @@ const SkillsUI = (() => {
     const entries = Store.logEntries();
     const editing = ctx.logEditId ? Store.logEntries().find(e => e.id === ctx.logEditId) : null;
     return `
-      <div class="disclaimer-inline">${PRACTICAL_DISCLAIMER}</div>
       <div class="log-summary">
         <div class="result-tile"><div class="val">${sum.hours}</div><div class="lbl">Total hours</div></div>
         <div class="result-tile"><div class="val">${sum.landings}</div><div class="lbl">Landings</div></div>
@@ -140,13 +139,11 @@ const SkillsUI = (() => {
       { id: 'hard-grass', label: 'Hard vs grass' }
     ];
     return `
-      <div class="disclaimer-inline">${C.disclaimer}</div>
       <div class="chip-row">
         ${chips.map(c => `<button type="button" class="chip ${tab === c.id ? 'active' : ''}" data-circ-tab="${c.id}">${c.label}</button>`).join('')}
       </div>
       ${tab === 'overview' ? circuitsOverview(C) : circuitsSection(C, tab)}
-      <div class="callout-gold">Confirm with instructor / AIP / local procedures for your airfield. CAP 413 phraseology varies by ATC / AFIS / A/G.</div>
-      <div class="disclaimer-inline">${PRACTICAL_DISCLAIMER}</div>`;
+      <div class="callout-gold">Confirm with instructor / AIP / local procedures for your airfield. CAP 413 phraseology varies by ATC / AFIS / A/G.</div>`;
   }
 
   function circuitsOverview(C) {
@@ -160,7 +157,6 @@ const SkillsUI = (() => {
           <source src="assets/video/c42-circuit.mp4" type="video/mp4" />
           Your browser cannot play this video.
         </video>
-        <p class="yt-note">Legs, left- and right-hand circuits, overhead join, C42 take-off, circuit and approach speeds (80 hp and 100 hp) and flap, downwind call and checks, aiming point, crosswind technique, round-out, touch-and-go and go-around. Figures from the C42 handbook. Loads only when you tap play (about 44 MB, needs a connection — not saved offline). Study aid only; follow your instructor, POH and local procedures.</p>
       </div>` : '';
     return `
       <div class="hero" style="padding-top:0">
@@ -175,7 +171,6 @@ const SkillsUI = (() => {
           <source src="assets/video/circuit-full.mp4" type="video/mp4" />
           Your browser cannot play this video.
         </video>
-        <p class="yt-note">Take-off, climb-out, crosswind, downwind, base, final, landing and go-around. Loads only when you tap play (about 20 MB, needs a connection — not saved offline). Study aid only; follow your instructor and local procedures.</p>
       </div>
       <div class="speak-bar">
         ${speakBtn('circuit-all', tt('common.speak_overview', 'Speak overview'))}
@@ -281,7 +276,6 @@ const SkillsUI = (() => {
     const L = LANDING_DATA;
     const tab = ctx.landingTab || 'controls';
     return `
-      <div class="disclaimer-inline">${L.disclaimer}</div>
       <div class="chip-row">
         <button type="button" class="chip ${tab==='controls'?'active':''}" data-land-tab="controls">Controls</button>
         <button type="button" class="chip ${tab==='nil'?'active':''}" data-land-tab="nil">Nil-wind</button>
@@ -295,8 +289,7 @@ const SkillsUI = (() => {
       ${tab === 'xwind' ? landingSteps(L.crosswind, Diagrams.crosswindControls() + Diagrams.frontBank()) : ''}
       ${tab === 'fix' ? landingCorr(L) : ''}
       ${tab === 'fail' ? landingFail(L) : ''}
-      ${tab === 'video' ? YTEmbed.section(VIDEOS_DATA.crosswind, 'Crosswind / landing videos') + YTEmbed.section(VIDEOS_DATA.emergencies.slice(0, 2), 'EFATO / forced landing (optional)') : ''}
-      <div class="disclaimer-inline">${L.disclaimer}</div>`;
+      ${tab === 'video' ? YTEmbed.section(VIDEOS_DATA.crosswind, 'Crosswind / landing videos') + YTEmbed.section(VIDEOS_DATA.emergencies.slice(0, 2), 'EFATO / forced landing (optional)') : ''}`;
   }
 
   function landingControls(L) {
@@ -404,7 +397,6 @@ const SkillsUI = (() => {
     ctx.btnBack.hidden = false;
     /* back: goBack() */
     return `
-      <div class="disclaimer-inline">POH / instructor / aircraft-specific drills override these study checklists. ${PRACTICAL_DISCLAIMER}</div>
       <p style="color:var(--muted);font-size:0.85rem;margin-bottom:12px">UK training mnemonic style · plain English · Speak each drill${(typeof AircraftPref !== 'undefined' && AircraftPref.shortLabel()) ? ` · geared for study in a <strong style="color:var(--sky)">${esc(AircraftPref.shortLabel())}</strong> (confirm POH)` : ''}</p>
       ${EMERGENCIES_DATA.map(e => `
         <div class="card card-tap" data-emerg="${esc(e.id)}">
@@ -414,8 +406,7 @@ const SkillsUI = (() => {
             <div class="chev">›</div>
           </div>
         </div>`).join('')}
-      ${YTEmbed.section(VIDEOS_DATA.emergencies, 'Supporting videos')}
-      <div class="disclaimer-inline">POH / instructor / aircraft-specific drills override. Not a substitute for dual training.</div>`;
+      ${YTEmbed.section(VIDEOS_DATA.emergencies, 'Supporting videos')}`;
   }
 
   function viewEmergency(ctx, id) {
@@ -426,7 +417,6 @@ const SkillsUI = (() => {
     ctx.btnBack.hidden = false;
     /* back: goBack() */
     return `
-      <div class="disclaimer-inline">POH / instructor / aircraft-specific drills override these steps.</div>
       ${Diagrams.emergencyIcon(e.id)}
       <div class="speak-bar">
         ${speakBtn('em-all', 'Speak all')}
@@ -438,8 +428,7 @@ const SkillsUI = (() => {
           <div class="step-num">${i + 1}</div>
           <p style="color:#f1f3f8;font-size:1.02rem;font-weight:600;margin:4px 0 10px">${esc(s)}</p>
           ${speakBtn('em-step-' + i, 'Speak step')}
-        </div>`).join('')}
-      <div class="disclaimer-inline">${PRACTICAL_DISCLAIMER}</div>`;
+        </div>`).join('')}`;
   }
 
   function bindEmergencies(ctx) {
@@ -473,8 +462,7 @@ const SkillsUI = (() => {
         <li><strong>Fuel</strong> — treat burn rate like a “speed”; read fuel required opposite time.</li>
         <li><strong>Wind</strong> — mark wind on the sliding grid, set track/TAS, read drift and groundspeed. Practise on a real CRP-1.</li>
       </ol>
-      ${YTEmbed.section(VIDEOS_DATA.crp1, 'Curated CRP-1 / flight computer videos')}
-      <p class="yt-note">Third-party videos; confirm technique with your instructor. CRP-1 is the UK circular computer (same ideas as an E6B).</p>`;
+      ${YTEmbed.section(VIDEOS_DATA.crp1, 'Curated CRP-1 / flight computer videos')}`;
   }
 
   return {

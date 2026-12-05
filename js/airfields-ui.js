@@ -1001,7 +1001,6 @@ Thank you.
   function viewList(ctx) {
     const lm = 'A';
     const list = search(filter);
-    const disc = (typeof AIRFIELDS_META !== 'undefined' && AIRFIELDS_META.disclaimer) || '';
     const searchBar = `
       <div class="af-tools">
         <input type="search" id="af-q" placeholder="Search airfield name or code" aria-label="Search airfields" value="${esc(filter)}" />
@@ -1021,7 +1020,6 @@ Thank you.
           </div>
           <span class="af-lc-chev" aria-hidden="true">›</span>
         </div>`).join('') || '<div class="empty-state">No airfields match. Add one.</div>'}
-      <div class="disclaimer-inline">${esc(disc)}</div>
       <button type="button" class="btn btn-ghost" id="af-reseed" style="width:100%;margin-top:8px">Restore seed cards (keeps your extras)</button>
     `;
   }

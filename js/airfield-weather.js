@@ -213,8 +213,7 @@
     }).join('');
     return `<div class="wx-sub"><b>Runway wind components</b>${note} <span class="meta">(into-wind end of each runway)</span></div>
       <table class="af-table wx-x"><tr><th>Runway</th><th>Headwind or tailwind</th><th>Crosswind</th></tr>${rows}</table>
-      ${warn ? `<p class="wx-warn">Crosswind above 15 kt, a typical microlight limit. Check your aircraft’s limit.</p>` : ''}
-      <p class="wx-small wx-note">Runway numbers come from the magnetic heading, rounded to 10°. METAR winds are true; ATIS and tower winds are magnetic. These figures use true for both.</p>`;
+      ${warn ? `<p class="wx-warn">Crosswind above 15 kt, a typical microlight limit. Check your aircraft’s limit.</p>` : ''}`;
   }
 
   function ago(dt) {
@@ -355,8 +354,7 @@
     }).join('');
     return `<div class="wx-card">${inDetails ? '' : '<div class="wx-l">Site forecast, next 12 hours</div>'}
       <div class="wx-age">Model run fetched ${fmtLD(new Date(f.at))} UK time · times below are UK local time</div>
-      <div class="wx-scroll"><table class="af-table wx-fc"><tr><th>Time</th><th>Surface wind, knots (kt)</th><th>Wind at 2,000 feet, knots</th><th>Rain, millimetres per hour</th><th title="10 km or more is 9999 in a METAR">Visibility</th></tr>${rows}</table></div>
-      <p class="meta wx-small">Computer model forecast for the airfield position, not an observation: Open-Meteo using Met Office models (UK high-resolution and global). Wind is direction in degrees true, then speed in knots. 2,000 feet is approximated by the 950 hectopascal (hPa) pressure level. Rain in millimetres (mm) per hour. Visibility 10 km or more is written 9999 in a METAR. Cloud cover is not shown because this model gives no cloud base.</p></div>`;
+      <div class="wx-scroll"><table class="af-table wx-fc"><tr><th>Time</th><th>Surface wind, knots (kt)</th><th>Wind at 2,000 feet, knots</th><th>Rain, millimetres per hour</th><th title="10 km or more is 9999 in a METAR">Visibility</th></tr>${rows}</table></div></div>`;
   }
 
   async function load(el, force) {

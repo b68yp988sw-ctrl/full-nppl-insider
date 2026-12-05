@@ -276,7 +276,6 @@ const AircraftUI = (() => {
           <div class="result-tile"><div class="val">${endur}</div><div class="lbl">Endurance est.</div></div>
           <div class="result-tile ${statusClass}"><div class="val">${statusText}</div><div class="lbl">Status</div></div>
         </div>
-        <p class="ac-calc-note">Fuel kg = litres × SG (Specific Gravity, default 0.72). Max fuel = leftover mass to MTOW (Maximum Take-Off Weight) ÷ SG, capped by tank. Max cockpit = MTOW − empty − full-tank fuel. Study aid only.</p>
       </div>`;
   }
 
@@ -299,7 +298,6 @@ const AircraftUI = (() => {
       : items;
 
     return `
-      <div class="disclaimer-inline">${esc(d ? d.disclaimer : 'Study figures only — confirm POH.')}</div>
       <div class="hero" style="padding-top:0">
         <div class="hero-badge">UK NPPL · microlight sector</div>
         <h1 style="font-size:1.25rem">Aircraft study cards</h1>
@@ -323,8 +321,7 @@ const AircraftUI = (() => {
             <div class="chev">›</div>
           </div>
         </button>`;
-      }).join('')}
-      <div class="disclaimer-inline">${esc(d ? d.disclaimer : '')}</div>`;
+      }).join('')}`;
   }
 
   function viewDetail(ctx, id) {
@@ -366,7 +363,6 @@ const AircraftUI = (() => {
     ];
 
     return `
-      <div class="disclaimer-inline">${esc(data().disclaimer)}</div>
 
       <div class="card">
         <div class="meta" style="color:var(--sky);font-weight:700">${esc(ac.name)}${ac.badge ? ` · ${esc(ac.badge)}` : ''}</div>
@@ -393,8 +389,7 @@ const AircraftUI = (() => {
       </div>
 
       <div class="section-label">Fuel &amp; weight calculator</div>
-      ${calcHtml(profile)}
-      <div class="disclaimer-inline">${esc(data().disclaimer)}</div>`;
+      ${calcHtml(profile)}`;
   }
 
   function view(ctx) {

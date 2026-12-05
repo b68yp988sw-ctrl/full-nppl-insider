@@ -176,7 +176,7 @@
         <div class="vc-info" role="status" aria-live="polite">${HELP}</div>
         <div class="vc-legend" hidden>${grps.map(g => `<div class="vc-lg"><div class="vc-lgh">${g}</div><div class="vc-chips">${L.filter(i => i.grp === g).map(chip).join('')}</div></div>`).join('')}</div>
         <h3 class="vc-allh">All symbols explained</h3>
-        <p class="vc-small vc-allintro">Symbols follow the CAA 1:500,000 legend (2025 legend sheet). Differences on this study chart: it also shows woods, power lines, airway centre-lines and extra contours; terrain is one 500 ft tint with hill shading; MEFs are our own calculation; small strips come from OurAirports. Customs boxes, approach feathers, light beacons, ASR/FIS boundaries and AIAAs are not drawn. Items marked &ldquo;Not in this area&rdquo; do not occur on this part of the chart. Study rendering only &mdash; not for navigation, data may be out of date.</p>
+        
         <div class="vc-all" tabindex="0">${L.map(i => `<div class="vc-item" data-k="${i.id}"><button type="button" class="vc-item-btn" data-k="${i.id}"><svg viewBox="0 0 40 24" width="48" height="29" aria-hidden="true">${i.mini()}</svg><span>${i.name}</span><em>${i.none ? 'Not in this area' : 'Show on map'}</em></button><p>${i.what}</p><p class="vc-do"><b>What you do:</b> ${i.todo}</p>${i.none ? `<p class="vc-small">${i.none}</p>` : ''}</div>`).join('')}</div>
       </div>`;
     const stage = host.querySelector('.vc-stage');

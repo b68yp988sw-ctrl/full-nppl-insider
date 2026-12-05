@@ -342,7 +342,6 @@
               <button type="button" class="nm-chip" data-nm-rad="50" aria-pressed="false" aria-label="50 nautical miles of your airfields">50 NM</button>
             </div>
           </div>
-          <p class="nm-af-hint" id="nm-af-hint" hidden>Add an airfield first to show only notices within 25 or 50 nautical miles (NM) of your airfields. Until then the map stays on the whole United Kingdom.</p>
         </div>
         <div class="nm-search nm-kw-wrap nm-find-kw">
           <label class="nm-search-lab" for="nm-kw"><span class="nm-kw-ico" aria-hidden="true">🔍</span> Search NOTAMs</label>

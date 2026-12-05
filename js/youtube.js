@@ -35,7 +35,6 @@ const YTEmbed = {
     if (!list || !list.length) return '';
     return `
       <div class="section-label">${esc(heading || 'Video references')}</div>
-      <p class="yt-note">${esc((typeof VIDEOS_DATA !== 'undefined' && VIDEOS_DATA.note) || 'Third-party videos; confirm technique with your instructor.')}</p>
       ${list.map(v => this.card(v)).join('')}`;
   }
 };

@@ -63,7 +63,7 @@
     return `
       <div class="card fc-set" id="fc-set">
         <h3>My flying limits (go / no-go check)</h3>
-        <p class="fc-set-hint">The Live weather page compares the forecast with these limits. The numbers already filled in are <b>examples only, not rules</b>. Set your own with your instructor, for your aircraft and your experience. "Caution" shows when the forecast is within 3 knots (kt) of a wind limit, 500 feet (ft) of the cloud limit or 2 kilometres (km) of the visibility limit.</p>
+        <p class="fc-set-hint">The numbers already filled in are <b>examples only, not rules</b>. Set your own with your instructor.</p>
         ${FIELDS.map(([k, label, unit, mn, mx, st]) => `
           <label class="fc-set-row"><span>${esc(label)}<small>${esc(unit)} · example ${n0(DEFAULTS[k])}</small></span>
           <input type="number" inputmode="numeric" id="fc-lim-${k}" min="${mn}" max="${mx}" step="${st}" value="${L[k]}"></label>`).join('')}
@@ -73,7 +73,6 @@
       </div>
       <div class="card fc-set">
         <h3>Live Met Office warnings and Grok summaries</h3>
-        <p class="fc-set-hint">Live Met Office Weather Warnings, and a short plain-English summary of each one written by Grok (AI), come through the NPPL INSIDER server. Paste its address here once it is set up. Without it, live warnings stay off. The go / no-go check never uses Grok or the server.</p>
         <label class="fc-set-row fc-set-wide"><span>Server address<small>${srv ? 'Set' : 'Not set'}</small></span>
         <input type="url" id="fc-srv" placeholder="https://…workers.dev" value="${esc(srv)}" autocomplete="off" spellcheck="false"></label>
         <button type="button" class="btn btn-secondary" id="fc-srv-save" style="margin-top:12px">Save server address</button>
@@ -537,7 +536,7 @@
       <div class="fcx-why"><p class="fcx-why-h">Why <span class="fcx-tag">worked out by the app</span></p>${summaryHtml(r)}</div>
       <h3 class="fcx-h3">What the app checked</h3>
       ${rows}
-      <p class="lw-note fcx-src">Forecast: Open-Meteo.com, Met Office UK 2 km and global 10 km models (UK Met Office data, CC BY-SA 4.0); chance of rain: Open-Meteo best match. Model forecasts, not observations. METAR and TAF: MET Norway (api.met.no, CC BY 4.0). Runway true headings from the UK Aeronautical Information Publication (AIP) data in the app; the runway in use is the airfield's choice. Your limits${r.limits.custom ? ' are your own' : ' are the <b>examples</b>; set your own in Settings'}.</p>`;
+      <p class="lw-note fcx-src">Model forecasts, not observations. Your limits${r.limits.custom ? ' are your own' : ' are the <b>examples</b>; set your own in Settings'}.</p>`;
   }
 
   async function show(force) {
