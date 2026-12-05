@@ -230,6 +230,7 @@ const RouteChartUI = (() => {
           <button type="button" class="rc-fab rc-fsundo" id="rc-fsundo" hidden aria-label="Undo the last change">${UNDO_HTML}</button>
           </div>
           <button type="button" class="rc-fab rc-keybtn" id="rc-keybtn" aria-expanded="false">Key</button>
+          <button type="button" class="rc-fab rc-circbtn" id="rc-circbtn" hidden aria-pressed="false" title="Show or hide the aerodrome circuits (UK AIP direction and height, illustrative shape)">Circuits</button>
           <div class="rc-key" id="rc-key" hidden></div>
           <div class="rc-toast" id="rc-toast" hidden role="alert"></div>
           <div class="rc-nmpill" id="rc-nmpill" hidden></div>
@@ -653,6 +654,78 @@ const RouteChartUI = (() => {
     /* windsocks: only the fixed OpenStreetMap node positions, from zoom 13.5. Never guessed. */
     if (z >= AE.WS_ZOOM) socks.forEach(putSock);
   }
+  /* v69: circuits. The button shows from the runway zoom (12.5) when an aerodrome is in view; tap = show / hide (remembered while
+     the chart is open, also while the button is hidden on a wider view). Direction and height only from the UK AIP; the shape is
+     illustrative. Aerodromes with no published direction get "Circuit: Check with airfield". */
+  function circColors(tab) {
+    if (tab === 'sat') return { line: '#ff9f1a', casing: '#111111', tag: 'rc-circtag rc-circtag-sat' };
+    if (tab === 'caa') return { line: '#c2410c', casing: '#ffffff', tag: 'rc-circtag' };
+    return { line: '#c2410c', casing: '#ffffff', tag: 'rc-circtag rc-circtag-sky' };
+  }
+  function circAptsInView(z, tab) {
+    const AL = window.AirfieldLayout;
+    if (!S || !S.map || !S.data || !AL || tab === 'script' || z < AL.RWZ) return [];
+    const vb = S.map.getBounds();
+    return S.data.apt.filter(a => vb.contains([a[2], a[3]]));
+  }
+  function syncCircBtn(list) {
+    const b = document.getElementById('rc-circbtn'); if (!b) return;
+    const show = !!(list && list.length);
+    b.hidden = !show;
+    b.classList.toggle('on', !!S.circOn);
+    b.setAttribute('aria-pressed', S.circOn ? 'true' : 'false');
+    b.textContent = S.circOn ? '✓ Circuits' : 'Circuits';
+  }
+  function drawCircuits(g, z, tab, mk) {
+    const list = circAptsInView(z, tab);
+    syncCircBtn(list);
+    const CI = window.Circuits;
+    if (!S.circOn || !list.length || !CI) return;
+    const col = circColors(tab), inner = S.map.getBounds().pad(-0.2), tagBoxes = [];
+    if (!S.circR && S.map.getPane('rc-circ')) S.circR = L.svg({ pane: 'rc-circ', padding: 0.4 });
+    const base = { renderer: S.circR, pane: 'rc-circ', interactive: false, lineJoin: 'round' };
+    const line = (pts, o) => L.polyline(pts, Object.assign({}, base, o)).addTo(g);
+    const tagHtml = (t, sub) => `<span class="${col.tag}"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
+    list.forEach(a => {
+      const p = CI.plan(a);
+      if (p.state !== 'drawn') {
+        mk([a[2], a[3]], `<span class="${col.tag} rc-circnone">${esc(CI.NONE_TXT)}</span>`, 150, 18, 75, -22, true);
+        return;
+      }
+      p.loops.forEach(l => {
+        l.rings.forEach(r => {
+          line(r, { color: col.casing, weight: 5.5, opacity: 0.85, dashArray: l.dashed ? '9 7' : null });
+          line(r, { color: col.line, weight: 3, opacity: 1, dashArray: l.dashed ? '9 7' : null });
+        });
+        if (l.arrows) l.arrows.slice(0, 4).forEach(leg => {
+          const q = [(leg[1][0] + leg[2][0]) / 2, (leg[1][1] + leg[2][1]) / 2], b = CI.brgOf(leg[1], leg[2]);
+          mk(q, `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="transform:rotate(${(b - 90).toFixed(1)}deg)"><path d="M4 3.5 13 9 4 14.5" fill="none" stroke="${col.casing}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 3.5 13 9 4 14.5" fill="none" stroke="${col.line}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`, 18, 18, 9, 9, false);
+        });
+        l.tags.forEach((t, ti) => {
+          const sub = (l.height ? l.height : 'Circuit height: Check with airfield');
+          /* on the downwind leg, at the first point that is well inside the view (so the tag is not cut off at the edge) */
+          const rg = l.rings[ti] || l.rings[0], B = rg[2], Cq = rg[3];
+          const w = Math.min(230, Math.max(110, Math.max(t.t.length, sub.length) * 6.2 + 14));
+          let first = null, got = null;
+          const along = (P, Q, f) => [P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f];
+          const cands = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, 0.95].map(f => along(B, Cq, f)).concat([0.5, 0.3, 0.7].map(f => along(rg[1], B, f)), [0.5, 0.3, 0.7].map(f => along(Cq, rg[4], f)));
+          for (const q of cands) {
+            if (!inner.contains(q)) continue;
+            const c = S.map.latLngToContainerPoint(q), box = { x0: c.x - w / 2 - 3, x1: c.x + w / 2 + 3, y0: c.y - 30, y1: c.y + 30 };
+            if (!first) first = { q, box };
+            if (!tagBoxes.some(o => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0)) { got = { q, box }; break; }
+          }
+          const pick = got || first;
+          if (pick) { tagBoxes.push(pick.box); t = { ll: pick.q, t: t.t }; }
+          mk(t.ll, tagHtml(t.t, sub), w, 56, w / 2, 28, true);
+        });
+      });
+      const notes = [CI.NOTE].concat(p.notes.map(n => 'UK AIP: ' + n));
+      const r0 = p.loops[0].rings[0];
+      const sLat = Math.min(...r0.map(q => q[0]));
+      mk([sLat, a[3]], `<span class="${col.tag} rc-circnote">${notes.map(esc).join('<br>')}</span>`, 230, 16 * notes.length + 10, 115, -8, true);
+    });
+  }
   function drawPoints() {
     if (!S || !S.map || !S.data) return;
     if (S.ptLayer) S.ptLayer.remove();
@@ -687,6 +760,7 @@ const RouteChartUI = (() => {
       const showLab = (z >= (osm ? 10 : 9) || (big && z >= 8)) && !(sat && rwz); /* zoomed in on Satellite: the name goes in the placed label */
       mk([a[2], a[3]], aptIcon(a, tab) + (showLab ? lab(airfieldLabel(shortName(a[1])), 'rc-lab-apt') : ''), 18, 18, 9, 9, sat && rwz);
     });
+    drawCircuits(g, z, tab, mk);
     if (sky && z >= 9) {
       /* VRPs decluttered on a screen grid so they never bury the airspace */
       const cell = z < 10 ? 70 : z < 11 ? 44 : 26, used = new Set();
@@ -1088,7 +1162,7 @@ const RouteChartUI = (() => {
     if (!sz.x) return;
     /* keep-out: the buttons and notes drawn over the map */
     const mr = map.getContainer().getBoundingClientRect();
-    document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-moderow, #rc-fsbar, #rc-fsalt, #rc-toast, #rc-nmpill, #rc-mprof, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution').forEach(e => {
+    document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-circbtn, #rc-moderow, #rc-fsbar, #rc-fsalt, #rc-toast, #rc-nmpill, #rc-mprof, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution').forEach(e => {
       const r = e.getBoundingClientRect(); if (!r.width || e.hidden || getComputedStyle(e).display === 'none') return;
       boxes.push({ x0: r.left - mr.left - 4, x1: r.right - mr.left + 4, y0: r.top - mr.top - 4, y1: r.bottom - mr.top + 4 });
     });
@@ -1561,6 +1635,12 @@ const RouteChartUI = (() => {
       ${adSw('label', 'Taxiway letter (black on yellow, like the airfield signs); yellow dots at the runway edge are holding positions')}
       ${adSw('windsock', 'Windsock: a fixed mast, shown only where OpenStreetMap maps a precise point. The sock is drawn pointing right and does not show the wind. <b>OpenStreetMap, not official / Check with airfield.</b> If no sock is shown, its position is not known for certain')}
       <li class="rc-key-n"><span><b>OpenStreetMap, not official / Check with airfield.</b></span></li>` : '';
+    /* v69: circuits (the Circuits button, from the runway zoom) */
+    const cc = circColors(t);
+    const circKey = `<li class="rc-key-n"><span><b>Circuits</b> (tap <b>Circuits</b> on the map when zoomed in close to an aerodrome)</span></li>
+      <li><svg width="44" height="22" viewBox="0 0 44 22" aria-hidden="true"><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.casing}" stroke-width="5"/><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.line}" stroke-width="2.6"/></svg><span>Circuit direction (left-hand (LH) or right-hand (RH)) and height from the UK AIP AD 2.20 / AD 2.22 (AIRAC 2612), with arrows when only one direction is drawn. <b>${esc(window.Circuits ? window.Circuits.NOTE : 'Illustrative circuit shape: follow the published procedure')}</b>: the size and corners are a generic example, not the published pattern</span></li>
+      <li><svg width="44" height="22" viewBox="0 0 44 22" aria-hidden="true"><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.casing}" stroke-width="5" stroke-dasharray="7 5"/><rect x="4" y="4" width="36" height="14" fill="none" stroke="${cc.line}" stroke-width="2.6" stroke-dasharray="7 5"/></svg><span>Dashed on both sides: <b>Variable: as notified by the airfield</b></span></li>
+      <li class="rc-key-n"><span><b>Circuit: Check with airfield</b>: no circuit direction published in the UK AIP (or not clear enough to draw), so nothing is drawn. This includes every OpenStreetMap-only strip</span></li>`;
     /* v66: aerodrome symbols, drawn by the same functions as the map */
     const apSym = r => t === 'caa' && window.Chart500 ? aptIconChart(r) : (t === 'simple' || t === 'sim') && window.Chart500 ? aptIconSky(r) : aptIcon(r, t);
     const apLi = (r, lab) => `<li class="rc-key-ap"><span class="rc-key-apsym"${t === 'sat' ? ' style="background:#4b5b3a"' : ''}>${apSym(r)}</span><span>${lab}</span></li>`;
@@ -1576,7 +1656,8 @@ const RouteChartUI = (() => {
     const rwKey = AL ? `${rwSw('paved', 'aip', 'Runway, paved (asphalt or concrete): dark strip at its true width, dashed white centreline, white threshold bars, runway numbers painted at each end, arrows where the threshold is displaced')}
       ${rwSw('grass', 'aip', 'Runway, grass: green strip with white edge and corner markers and the runway numbers')}
       ${rwSw('other', 'aip', 'Runway, other surface (for example gravel, sand, or asphalt and grass)')}
-      ${adKey}` : '';
+      ${adKey}
+      ${circKey}` : '';
     if (window.Chart500 && t !== 'sat') {
       const sw2 = (k, c, lab) => {
         const st = Chart500.aspStyle({ k, c, n: '' }, t === 'caa' ? 'chart' : 'sky');
@@ -2187,6 +2268,7 @@ const RouteChartUI = (() => {
     document.querySelectorAll('[data-rc-wref]').forEach(b => b.addEventListener('click', () => { S.route.wind.ref = b.getAttribute('data-rc-wref'); syncWindUi(); changed(); }));
     on('rc-expand', ev => { ev.preventDefault(); ev.stopPropagation(); setExpanded(!S.expanded); });
     on('rc-mode', ev => { ev.stopPropagation(); setAddMode(!S.addMode); });
+    on('rc-circbtn', ev => { ev.preventDefault(); ev.stopPropagation(); S.circOn = !S.circOn; drawPoints(); placeLabels(); });
     on('rc-keybtn', ev => {
       ev.stopPropagation();
       const k = document.getElementById('rc-key'); k.hidden = !k.hidden;
@@ -2248,6 +2330,7 @@ const RouteChartUI = (() => {
       map.createPane('rc-mef'); map.getPane('rc-mef').style.zIndex = 385; map.getPane('rc-mef').style.pointerEvents = 'none';
       map.createPane('rc-ad'); map.getPane('rc-ad').style.zIndex = 382; map.getPane('rc-ad').style.pointerEvents = 'none'; /* taxiways, aprons, buildings (OpenStreetMap) */
       S.adR = L.canvas({ pane: 'rc-ad', padding: 0.4 });
+      map.createPane('rc-circ'); map.getPane('rc-circ').style.zIndex = 384; map.getPane('rc-circ').style.pointerEvents = 'none'; /* v69: circuits (UK AIP direction, illustrative shape) */
       map.createPane('rc-rw'); map.getPane('rc-rw').style.zIndex = 383; map.getPane('rc-rw').style.pointerEvents = 'none'; /* runway layouts when zoomed in */
       const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
       const AIR = ' · Airspace: UK AIP, <a href="https://www.openaip.net" target="_blank" rel="noopener">openAIP</a>';

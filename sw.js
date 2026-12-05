@@ -92,6 +92,7 @@ const SHELL = [
   './js/chart500.js',
   './js/airfield-layout.js',
   './js/aerodromes.js',
+  './js/circuits.js',
   './assets/fonts/RobotoCondensed-var.woff2',
   './data/uk-chart-data.js',
   './data/uk-runways.js',

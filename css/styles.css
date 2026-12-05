@@ -3667,6 +3667,17 @@ html.nm-map-open, html.nm-map-open body { overflow: hidden; }
 .rc-fsclear.armed { background: #7f1d1d; border-color: #fca5a5; text-align: center; line-height: 1.15; padding: 4px 10px; }
 .rc-fsclear.armed span { display: block; font-size: 12px; }
 .rc-keybtn { top: 54px; right: 10px; }
+.rc-circbtn { top: 98px; right: 10px; padding: 0 10px; font-size: 13px; }
+.rc-circbtn.on { background: #c2410c; border-color: #fed7aa; }
+.rc-circbtn[hidden] { display: none; }
+.rc-circtag { position: relative; top: 50%; transform: translateY(-50%); display: inline-block; box-sizing: border-box; max-width: 230px; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.94); border: 1.5px solid #c2410c; color: #7c2d12; font: 700 11px/1.25 var(--font); white-space: normal; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.rc-circtag b { display: block; font-weight: 800; }
+.rc-circtag small { display: block; font-size: 10.5px; font-weight: 600; color: #431407; }
+.rc-circtag-sat { background: rgba(17,17,17,.86); border-color: #ff9f1a; color: #ffd8a8; }
+.rc-circtag-sat small { color: #fff; }
+.rc-circtag-sky { border-color: #c2410c; }
+.rc-circnone { white-space: nowrap; }
+.rc-circnote { text-align: left; font-weight: 600; font-size: 10.5px; }
 .rc-key { position: absolute; z-index: 1150; top: 96px; right: 10px; width: 236px; max-height: calc(100% - 110px); overflow: auto; background: rgba(255,255,255,.97); color: #111827; border-radius: 12px; padding: 8px 10px; box-shadow: 0 6px 22px rgba(0,0,0,.35); font-size: 12.5px; line-height: 1.25; }
 .rc-key[hidden] { display: none; }
 .rc-key ul { list-style: none; display: grid; gap: 5px; }
@@ -3873,6 +3884,7 @@ html.rc-map-open, html.rc-map-open body { overflow: hidden; }
 .rc-fstab.on { background: #c026d3; color: #fff; }
 .rc-stage.rc-full .rc-expand { top: 6px; right: 6px; min-height: 50px; padding: 0 14px; background: #b91c1c; border-color: #fff; font-size: 15px; }
 .rc-stage.rc-full .rc-keybtn { top: 64px; right: 6px; min-height: 44px; }
+.rc-stage.rc-full .rc-circbtn { top: 116px; right: 6px; min-height: 44px; }
 .rc-stage.rc-full .rc-stamp { top: 64px; left: 6px; right: 70px; }
 .rc-stage.rc-full .rc-fscluster { display: flex; position: absolute; left: 8px; bottom: 90px; z-index: 1100; align-items: center; gap: 6px; }
 .rc-stage.rc-full .rc-fsalt { display: flex; position: static; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(13,12,30,.9); border: 1.5px solid rgba(255,255,255,.6); box-shadow: 0 2px 10px rgba(0,0,0,.4); }
