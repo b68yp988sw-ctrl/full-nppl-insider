@@ -1,5 +1,5 @@
 const C = require('/workspace/full-nppl-insider-pages/js/route-chart-core.js');
-global.window = global; require('/workspace/full-nppl-insider-pages/data/uk-chart-data.js'); require('/workspace/full-nppl-insider-pages/data/uk-runways.js'); require('/workspace/full-nppl-insider-pages/data/uk-circuits.js');
+require('./data.cjs');
 const U = global.UK_CHART;
 const svcFor = x => x.s ? { cs: x.s[0], f: x.s[1], src: x.s[2], why: x.s[3] } : null;
 const places = U.vrp.map(v => ({ name: v[0], lat: v[1], lon: v[2] }));

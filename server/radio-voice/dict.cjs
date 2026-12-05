@@ -1,6 +1,6 @@
 /* Build the phrase dictionary per voice from the corpus lines. */
 const V = require('/workspace/full-nppl-insider-pages/js/radio-voice-text.js');
-global.window = global; require('/workspace/full-nppl-insider-pages/data/uk-chart-data.js'); require('/workspace/full-nppl-insider-pages/data/uk-runways.js');
+require('./data.cjs');
 const U = global.UK_CHART, fs = require('fs');
 const lines = JSON.parse(fs.readFileSync(process.argv[2] || 'lines.json'));
 const MINC = +(process.env.MINC || 3);
@@ -56,7 +56,7 @@ for (const r of ['p', 'c']) {
     p.split(' ').forEach(x => D[r].add(x));
   }
   BASEW.forEach(x => D[r].add(x));
-  nameList.forEach(x => D[r].add(x));
+  nameList.forEach(x => { D[r].add(x); x.split(' ').forEach(w => D[r].add(w)); }); /* v67: every word of every name, so a shortened or reordered name still has clips */
   ['golf x ray x ray x ray x ray', 'x ray'].forEach(x => D[r].add(x));
   if (r === 'c') D[r].add('caution'); /* the app reads a warning as "Caution. <title>." */
 }

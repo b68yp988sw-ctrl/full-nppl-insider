@@ -1,6 +1,6 @@
 const V = require('/workspace/full-nppl-insider-pages/js/radio-voice-text.js');
 const C = require('/workspace/full-nppl-insider-pages/js/route-chart-core.js');
-global.window = global; require('/workspace/full-nppl-insider-pages/data/uk-chart-data.js'); require('/workspace/full-nppl-insider-pages/data/uk-runways.js'); require('/workspace/full-nppl-insider-pages/data/uk-circuits.js');
+require('./data.cjs');
 const U = global.UK_CHART, fs = require('fs');
 const d = JSON.parse(fs.readFileSync(process.argv[2] || 'dict.json'));
 const sets = { p: new Set(d.p), c: new Set(d.c) };

@@ -9,3 +9,11 @@ Offline tools that recorded `audio/radio/v1/` (male pilot `bm_george`, female co
 5. `node cover.cjs <manifest>` – coverage on random routes; `samples.cjs` + `mix.py` + `stt.py` make listen-check samples and transcribe them with faster-whisper.
 
 Paths in the scripts are absolute to the box they were made on.
+
+## v65–v67 notes
+
+- `data.cjs` loads the app's data the way the browser does (chart data, `uk-runways.js`, `uk-circuits.js`, and the OpenStreetMap-only strips merged into `UK_CHART.apt`); every script here requires it.
+- The script's runway, circuit direction, wind and QFE examples come from the UK AIP (`data/uk-runways.js`, `data/uk-circuits.js`). Where the AIP gives nothing the text says `[... : Check with airfield]` and `radio-voice-text.js` leaves it out of the speech.
+- `dict.cjs` also records every AIP runway designator as `runway <digits> [left|right|centre]` and `<heading> degrees`, so any airfield's example is a single clip.
+- `LEX` in `render.py` holds the place-name respellings (Wycombe "wickum", Odiham "ohdium", Shoreham "shorum" and so on). Delete a clip's `.m4a` and `.flac` to re-record it after changing a respelling.
+- After `publish.py`, remove clips that are no longer in `manifest.json` (`git rm`).
