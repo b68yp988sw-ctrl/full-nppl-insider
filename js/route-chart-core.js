@@ -578,7 +578,7 @@
       var best = null;
       rec.r.forEach(function (r) {
         var ds = String(r[0]).split('/'); if (ds.length !== 2 || !/^\d{2}[LRC]?$/.test(ds[0]) || !/^\d{2}[LRC]?$/.test(ds[1])) return; /* AIP suffixes such as 08G or 20X are not said as a runway */
-        [[ds[0], r[1], r[12]], [ds[1], r[2], r[13]]].forEach(function (e) {
+        [[ds[0], r[1], r[11]], [ds[1], r[2], r[12]]].forEach(function (e) {
           var diff = Math.abs(((e[1] - trk + 540) % 360) - 180);
           if (!best || diff < best.diff - 1e-6 || (Math.abs(diff - best.diff) < 1e-6 && r[3] > best.len)) best = { des: e[0], hdgT: e[1], diff: diff, len: r[3], elev: e[2], icao: icao, pair: r[0] };
         });
@@ -604,7 +604,19 @@
     }
     var legsA = A.legs || [];
     var depRw = pickRwy(dep.icao, legsA.length ? legsA[0].track : trackDeg(dep, arr)), arrRw = pickRwy(arr.icao, legsA.length ? legsA[legsA.length - 1].track : trackDeg(dep, arr));
+    /* v69: the sim's circuit join (opts.arrJoin = { des, type: 'overhead' | 'downwind' | 'straight' }) fixes the arrival runway */
+    var AJ = opts.arrJoin && arr.icao ? opts.arrJoin : null;
+    if (AJ) {
+      var rec0 = RWY[arr.icao], forced = null;
+      if (rec0 && rec0.s === 'aip') rec0.r.forEach(function (r) {
+        var ds = String(r[0]).split('/');
+        [[ds[0], r[1], r[11]], [ds[1], r[2], r[12]]].forEach(function (e) { if (!forced && e[0] === AJ.des) forced = { des: e[0], hdgT: e[1], diff: 0, len: r[3], elev: e[2], icao: arr.icao, pair: r[0] }; });
+      });
+      if (forced) { forced.all = rec0.r.map(function (r) { return r[0]; }); forced.wd = ('00' + (((parseInt(forced.des, 10) || 36) * 10) % 360 || 360)).slice(-3); arrRw = forced; }
+      else AJ = null;
+    }
     var depCv = cvOf(dep.icao, depRw), arrCv = cvOf(arr.icao, arrRw);
+    if (AJ && arrCv !== 'L' && arrCv !== 'R') AJ = null; /* joins are only flown where the AIP publishes the direction */
     var depRwNote = rwNote(dep, depRw, depCv, depName), arrRwNote = rwNote(arr, arrRw, arrCv, arrName);
     /* ---- v69: SafetyCom blind calls at a strip with no radio service ----
        CAP 413 (Edition 24, 1 July 2026) para 4.179: SAFETYCOM 135.480 MHz is "made available for use at aerodromes where no other
@@ -654,6 +666,7 @@
       var agl = altFt - e;
       return 'Strip elevation about ' + e + ' ft (OpenStreetMap, not official). ' + (agl > 2000 ? 'At your planned ' + altFt + ' ft you are about ' + Math.round(agl) + ' ft above the strip: do not transmit until you are not more than 2,000 ft above aerodrome level (para 4.190). ' : 'At your planned ' + altFt + ' ft you are about ' + Math.round(Math.max(0, agl)) + ' ft above the strip, inside the 2,000 ft limit (para 4.190). ');
     }
+    if (AJ) arrRwNote = arrRwNote.replace('this is the end most aligned with your route', 'this is the runway you chose for the circuit join');
     var depZone = zoneAt('startsInside'), arrZone = zoneAt('endsInside');
     var localZone = depZone && arrZone && depZone.name === arrZone.name;
     var dzOn = !!(depZone && !localZone && depZone.svc && isCtl(depUnit));
@@ -1233,7 +1246,8 @@
         jNote = 'Handed over by ' + ((arrEng.handed && arrEng.handed.unit) || 'the previous unit') + ': first call is your callsign and level only (CAP 413 para 3.26). If ' + jN + ' asks you to pass your message, give type, position, altitude and intentions. Keep your squawk until told otherwise. ' +
           (jP === 'QNH' ? 'Circuits here are flown on altitude (QNH): UK AIP AD 2.22 ' + arr.icao + '. ' : '');
       }
-      calls.push(X({ s: sJ2, kind: 'join', title: 'Arrival: joining', unit: jN, f: F(jU), src: S(jU), why: jU && jU.why, ut: jT, x: jx, handed: !!jNote,
+      if (AJ) jx = joinWords(jx, AJ.type, RW(arrRw), CIRCW(arrCv), cs);
+      calls.push(X({ s: sJ2, kind: 'join', title: AJ ? 'Arrival: joining (' + JOIN_NAME[AJ.type] + ')' : 'Arrival: joining', unit: jN, f: F(jU), src: S(jU), why: jU && jU.why, ut: jT, x: jx, handed: !!jNote,
         bnd: arrAtz ? arrAtz.sIn : total, bndWhat: arrAtz ? 'ATZ boundary' : 'aerodrome', rule: jNote ? null : joinRule,
         note: arrRwNote + (!azOn && arrAd && arrAd.atis && jT !== 'AG' ? 'Before this call, listen to ' + arrAd.atis[0] + ' ' + arrAd.atis[1] + ' (the ATIS, UK AIP AD 2.18 ' + arr.icao + ') and give the information letter. ' : '') + jNote + (jP === 'QNH' ? '' : 'QFE = the pressure setting that makes your altimeter read height above the airfield. ') + (azOn ? '' : arrUnit ? 'Join as instructed and as published for the airfield.' + (arrUnit.svc === 'APP' && cctUnit && cctUnit.cs !== arrUnit.cs ? ' If ' + arrUnit.cs + ' is not open (check the AIP and the airfield: approach services are not always available), call ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' instead.' : '') : 'Check the arrival airfield\'s radio service, frequency and joining procedure in the UK AIP or with the airfield.') }));
       var cT = UT(cctUnit), cN = AU(cctUnit);
@@ -1251,6 +1265,15 @@
         finX = [['me', cs + ', final.'], ['atc', cs + ', runway ' + RW(arrRw) + ', cleared to land, ' + WIND(arrRw) + '.'], ['rb', 'Runway ' + RW(arrRw) + ', cleared to land, ' + cs + '.']];
         landX = [['me', cs + ', vacated [left/right].'], ['atc', cs + ', taxi to [parking].'], ['rb', 'Taxi to [parking], ' + cs + '.']];
       }
+      var ohX = null;
+      if (AJ && AJ.type === 'overhead') {
+        /* standard overhead join: overhead at 2,000 ft above the aerodrome, descend on the dead side, cross the upwind end at circuit height */
+        ohX = cT === 'AG' || !cctUnit ? [['me', cs + ', overhead, descending dead side for runway ' + RW(arrRw) + '.'], ['atc', cs + ', roger.']]
+          : cT === 'AFIS' ? [['me', cs + ', overhead, descending dead side for runway ' + RW(arrRw) + '.'], ['atc', cs + ', roger, report downwind.'], ['rb', 'Wilco, ' + cs + '.']]
+            : [['me', cs + ', overhead.'], ['atc', cs + ', descend dead side, report downwind.'], ['rb', 'Descend dead side, wilco, ' + cs + '.']];
+        if (cT === 'AG' || cT === 'AFIS' || !cctUnit) downwind = [['me', cs + ', downwind runway ' + RW(arrRw) + '.']].concat(downwind.slice(1));
+      }
+      if (AJ && AJ.type === 'straight') finX = [['me', cs + ', final runway ' + RW(arrRw) + ', straight-in.']].concat(finX.slice(1));
       var cNote = (!azOn && cctUnit && arrUnit && cctUnit.cs !== arrUnit.cs ? (cctUnit.f && cctUnit.f === arrUnit.f ? 'In the circuit you are talking to ' + cctUnit.cs + ' on the same frequency (' + cctUnit.f + '). ' : 'When ' + arrUnit.cs + ' tells you, change to ' + cctUnit.cs + (cctUnit.f ? ' ' + cctUnit.f : '') + ' for the circuit. ') : '') +
           (cT === 'AFIS' ? '"Land at your discretion" is not a clearance: you decide whether the runway is clear and it is safe to land.' : cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' + (!cctUnit ? ' Check with airfield.' : '') : 'Do not land without "cleared to land". If you do not get it, go around.');
       var landNote = !cctUnit ? 'The airfield has no published radio unit in this app\'s UK AIP data. Use the generic air/ground or SafetyCom-style calls (CAP 413 and CAA Safety Sense Leaflet 22). Check with airfield for the frequency and the joining procedure. Do not assume SafetyCom 135.480 unless the airfield publishes it. ' + SC_UNLESS + hintText(arr) : (cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : '');
@@ -1258,7 +1281,9 @@
       var sFin = Math.max(total - 0.8, sCct + 0.15);
       var sLand = Math.max(total - 0.3, sFin + 0.15);
       if (sLand > total) { sLand = total; sFin = Math.min(sFin, sLand - 0.15); sCct = Math.min(sCct, sFin - 0.15); }
-      calls.push(X({ s: sCct, kind: 'circuit', title: 'In the circuit', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: downwind, note: cNote }));
+      if (ohX) calls.push(X({ s: Math.max(sJ2 + 0.1, sCct - 0.1), kind: 'overhead', title: 'Overhead join', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: ohX, join: AJ.type,
+        note: 'Overhead join (illustrative): arrive overhead at 2,000 ft above the aerodrome (or as published), descend on the dead side (the side away from the circuit) to circuit height' + (AJ.h ? ' (' + AJ.h + ', UK AIP AD 2.22)' : '') + ', cross the upwind end and turn crosswind, then downwind. Follow the airfield\'s published joining procedure.' }));
+      if (!AJ || AJ.type !== 'straight') calls.push(X({ s: sCct, kind: 'circuit', title: 'In the circuit', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: downwind, note: cNote }));
       calls.push(X({ s: sFin, kind: 'final', title: 'Final', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: finX, note: cT === 'AFIS' ? '"Land at your discretion" is not a clearance: you decide whether the runway is clear and it is safe to land.' : cT === 'AG' ? 'An air/ground radio operator cannot give clearances: you decide when it is safe to land.' : 'Do not land without "cleared to land". If you do not get it, go around.' }));
       calls.push(X({ s: sLand, kind: 'landed', title: 'Landed', unit: cN, f: F(cctUnit), src: S(cctUnit), why: cctUnit && cctUnit.why, ut: cT, x: landX, note: landNote }));
     }
@@ -1320,7 +1345,25 @@
   }
   /* Join, then circuit (downwind), then final, then landed. A late "leave" or the 0.6 NM spacing
      pass must never invert this, including at an airfield with no published radio unit. */
-  var ARRIVE_KIND = ['join', 'circuit', 'final', 'landed'];
+  var ARRIVE_KIND = ['join', 'overhead', 'circuit', 'final', 'landed'];
+  var JOIN_NAME = { overhead: 'overhead join', downwind: 'downwind join', straight: 'straight-in approach' };
+  /* v69: the joining exchange for the join the pilot chose in the sim (CAP 413: "join overhead", "join downwind", "straight-in approach") */
+  function joinWords(jx, type, rw, circ, cs) {
+    if (type === 'downwind') return jx;
+    return jx.map(function (q) {
+      var t = q[1];
+      if (type === 'overhead') {
+        t = t.replace(/join ([a-z\[\]\/-]+-hand) downwind runway (\S+?),/i, function (m, h, r) { return (m[0] === 'J' ? 'Join' : 'join') + ' overhead runway ' + r + ', ' + h + ' circuit,'; })
+          .replace('report joining downwind.', 'report overhead.');
+        if (q[0] === 'rb' && /^Roger, runway /.test(t)) t = t.replace(', ' + cs + '.', ', will join overhead, ' + cs + '.');
+      } else {
+        t = t.replace(/join ([a-z\[\]\/-]+-hand) downwind runway (\S+?),/i, function (m, h, r) { return (m[0] === 'J' ? 'Make' : 'make') + ' straight-in approach runway ' + r + ','; })
+          .replace('report joining downwind.', 'report final.');
+        if (q[0] === 'rb' && /^Roger, runway /.test(t)) t = t.replace(', ' + cs + '.', ', straight-in approach, ' + cs + '.');
+      }
+      return [q[0], t];
+    });
+  }
   function ensureArrivalOrder(calls, total) {
     var byK = {};
     calls.forEach(function (c) { if (ARRIVE_KIND.indexOf(c.kind) >= 0 && c.scSeq == null) byK[c.kind] = c; });
@@ -1345,7 +1388,7 @@
     q.forEach(function (c) { if (c.s < prev + 0.12) c.s = prev + 0.12; prev = c.s; });
     var lim = total; for (var i = q.length - 1; i >= 0; i--) { q[i].s = Math.min(q[i].s, lim); lim = q[i].s - 0.12; }
   }
-  function prio(c) { return ({ departure: 0, depclr: 0.1, takeoff: 0.2, 'dep-handover': 0.5, depzone: 0.8, arrzone: 3, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, rmz: 3, atz: 4, warn: 5, join: 6, circuit: 7, final: 7.5, landed: 8 })[c.kind] || 5; }
+  function prio(c) { return ({ departure: 0, depclr: 0.1, takeoff: 0.2, 'dep-handover': 0.5, depzone: 0.8, arrzone: 3, 'leave-atz': 1, basic: 2, handover: 2.5, transit: 3, matz: 3, rmz: 3, atz: 4, warn: 5, join: 6, overhead: 6.5, circuit: 7, final: 7.5, landed: 8 })[c.kind] || 5; }
   function titleCase(s) { return String(s || '').toLowerCase().replace(/\b([a-z])/g, function (m) { return m.toUpperCase(); }).replace(/\b(Ctr|Cta|Tma|Atz|Matz|Tmz|Rmz)\b/g, function (m) { return m.toUpperCase(); }); }
   function radioSequence(route, analysis, opts) {
     opts = opts || {};
@@ -1353,12 +1396,12 @@
     if (secs.length <= 1) return radioSequenceOne(route, analysis, opts);
     var out = [];
     var DEPGROUND = { departure: 1, depclr: 1, takeoff: 1 };
-    var KIND_ORD = { join: 1, circuit: 2, final: 3, landed: 4, 'leave-atz': 5, leave: 5, handover: 5, departure: 6, depclr: 7, takeoff: 8, 'dep-handover': 9, depzone: 10 };
+    var KIND_ORD = { join: 1, overhead: 1.5, circuit: 2, final: 3, landed: 4, 'leave-atz': 5, leave: 5, handover: 5, departure: 6, depclr: 7, takeoff: 8, 'dep-handover': 9, depzone: 10 };
     secs.forEach(function (sec, k) {
       var sub = { wps: sec.wps, alt: route.alt, legAlts: (route.legAlts || []).slice(sec.i0, sec.i1), tas: route.tas, wind: route.wind };
       var An = analyse(sub, opts.airspaces || [], opts);
       var depWp = sec.wps[0], arrWp = sec.wps[sec.wps.length - 1];
-      var subOpts = Object.assign({}, opts, {
+      var subOpts = Object.assign({}, opts, { arrJoin: k === secs.length - 1 ? opts.arrJoin : null }, {
         depUnit: airfieldUnit(depWp, opts.detail || null, opts.airspaces || [], opts.ad || {}),
         arrUnit: airfieldUnit(arrWp, opts.detail || null, opts.airspaces || [], opts.ad || {}, 'join'),
         arrCircuitUnit: airfieldUnit(arrWp, opts.detail || null, opts.airspaces || [], opts.ad || {})

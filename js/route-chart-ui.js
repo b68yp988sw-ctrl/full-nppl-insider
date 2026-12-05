@@ -681,7 +681,10 @@ const RouteChartUI = (() => {
     syncCircBtn(list);
     const CI = window.Circuits;
     if (!S.circOn || !list.length || !CI) return;
-    const col = circColors(tab), inner = S.map.getBounds().pad(-0.2), tagBoxes = [];
+    const col = circColors(tab), tagBoxes = [], msz = S.map.getSize(), mr = S.map.getContainer().getBoundingClientRect();
+    const ctrl = [...document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-circbtn, #rc-moderow, #rc-fsbar, #rc-fscluster, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution')]
+      .filter(e => !e.hidden && getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect()).filter(r => r.width)
+      .map(r => ({ x0: r.left - mr.left - 4, x1: r.right - mr.left + 4, y0: r.top - mr.top - 4, y1: r.bottom - mr.top + 4 }));
     if (!S.circR && S.map.getPane('rc-circ')) S.circR = L.svg({ pane: 'rc-circ', padding: 0.4 });
     const base = { renderer: S.circR, pane: 'rc-circ', interactive: false, lineJoin: 'round' };
     const line = (pts, o) => L.polyline(pts, Object.assign({}, base, o)).addTo(g);
@@ -709,13 +712,22 @@ const RouteChartUI = (() => {
           let first = null, got = null;
           const along = (P, Q, f) => [P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f];
           const cands = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, 0.95].map(f => along(B, Cq, f)).concat([0.5, 0.3, 0.7].map(f => along(rg[1], B, f)), [0.5, 0.3, 0.7].map(f => along(Cq, rg[4], f)));
+          const ov = (bx, o) => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0;
           for (const q of cands) {
-            if (!inner.contains(q)) continue;
             const c = S.map.latLngToContainerPoint(q), box = { x0: c.x - w / 2 - 3, x1: c.x + w / 2 + 3, y0: c.y - 30, y1: c.y + 30 };
+            if (box.x0 < 4 || box.x1 > msz.x - 4 || box.y0 < 4 || box.y1 > msz.y - 4 || ctrl.some(o => ov(box, o))) continue; /* whole tag on the map, off the buttons */
             if (!first) first = { q, box };
-            if (!tagBoxes.some(o => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0)) { got = { q, box }; break; }
+            if (!tagBoxes.some(o => ov(box, o))) { got = { q, box }; break; }
+          }
+          if (!got && !first) {
+            /* the circuit runs off the screen: pin the tag inside the view next to the nearest point of its downwind leg */
+            const c = S.map.latLngToContainerPoint(along(B, Cq, 0.5));
+            const x = Math.max(w / 2 + 8, Math.min(msz.x - w / 2 - 8, c.x)), y = Math.max(150, Math.min(msz.y - 150, c.y));
+            const box = { x0: x - w / 2 - 3, x1: x + w / 2 + 3, y0: y - 30, y1: y + 30 };
+            if (!tagBoxes.some(o => ov(box, o)) && !ctrl.some(o => ov(box, o))) { const ll = S.map.containerPointToLatLng([x, y]); first = { q: [ll.lat, ll.lng], box }; }
           }
           const pick = got || first;
+          if (!pick) return;
           if (pick) { tagBoxes.push(pick.box); t = { ll: pick.q, t: t.t }; }
           mk(t.ll, tagHtml(t.t, sub), w, 56, w / 2, 28, true);
         });
