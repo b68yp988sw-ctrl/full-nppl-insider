@@ -777,7 +777,7 @@ test('v59: Help & terms page has tidy headed sections, the route help (reworded)
   const { html, titles } = helpHtml();
   for (const t of ['About this app', 'Not for primary navigation', 'What stays on the screens, and why', 'Using the UK route chart', 'Weather, forecasts and warnings', 'NOTAMs and airfield pages', 'Study notices for each area', 'Data sources, attributions and credits', 'Abbreviations']) assert.ok(titles.includes(t), 'section ' + t);
   assert.ok((html.match(/<details class="card ht-sec"/g) || []).length >= 10, 'one details card per section');
-  assert.ok(/Search for a departure and an arrival\. Add a stop-off if you are landing on the way/.test(html), 'route help paragraph is in the page');
+  assert.ok(/Search for a departure and an arrival, side by side\. Use the amber \+ Stop-off button between them if you are landing on the way/.test(html), 'route help paragraph is in the page');
   assert.ok(/Press and hold the route line/.test(html) && /Remove this point/.test(html) && /500 ft to 9,500 ft/.test(html), 'reworded to match what the chart does');
   assert.ok(/<b>Not for primary navigation:<\/b> use the current official Civil Aviation Authority \(CAA\) chart and Notices to Airmen \(NOTAMs\)\. Training aid only\./.test(html), 'full disclaimer');
   for (const w of ['OpenStreetMap', 'ODbL', 'UK AIP', 'openAIP', 'CC BY-NC 4.0', 'Crown copyright', 'Open Government Licence v3.0', 'Met Office', 'NATS', 'MET Norway', 'EUMETSAT', 'Esri', 'Open-Meteo', 'Pexels', 'KOG_THORNS', 'Roboto Condensed']) assert.ok(html.includes(w), 'credit ' + w);
@@ -824,7 +824,55 @@ test('v59: Settings has a Help & terms row, a route, a parent screen and the scr
   assert.ok(/case 'help-terms': html = viewHelpTerms\(\)/.test(app) && /'help-terms': 'home'/.test(app) && /if \(n === 'help-terms'\) return \{ name: 'settings' \}/.test(app), 'route, tab and back target');
   assert.ok(/js\/help-terms\.js/.test(rdf('index.html')) && /\.\/js\/help-terms\.js/.test(rdf('sw.js')), 'script loaded and precached');
   assert.ok(/data-go="help-terms"/.test(rdf('js/route-chart-ui.js')), 'the chart links to Help & terms');
-  assert.ok(!/id="app-build-gone"/.test(app) && /v59-20261205-help-terms/.test(app));
+  assert.ok(!/id="app-build-gone"/.test(app) && /v60-20261205-radio-drag/.test(app));
+});
+
+/* ---------- v60: radio sim plane drag and skip, layout ---------- */
+test('v60: nearestOnRoute snaps an off-line point onto the route, forwards or backwards (what the plane drag uses)', () => {
+  const r = route(2000);
+  const L = C.legs(r);
+  const mid = C.nearestOnRoute(r, { lat: 51.04, lon: 0.0 }, L);          /* 0.04 degrees north of the middle of the line */
+  assert.ok(Math.abs(mid.s - L[0].dist / 2) < 1.0, 'near the middle, got ' + mid.s);
+  assert.ok(mid.d > 2 && mid.d < 3, 'about 2.4 NM off, got ' + mid.d);
+  const back = C.nearestOnRoute(r, { lat: 51.02, lon: -0.4 }, L);
+  assert.ok(back.s < mid.s - 10, 'a point nearer the start gives a smaller distance');
+  const before = C.nearestOnRoute(r, { lat: 51, lon: -0.9 }, L), after = C.nearestOnRoute(r, { lat: 51, lon: 0.9 }, L);
+  assert.ok(before.s < 0.01 && Math.abs(after.s - L[0].dist) < 0.01, 'clamped to the ends of the line');
+  const p = C.pointAt(r, mid.s);
+  assert.ok(Math.abs(p.lat - 51) < 0.01 && Math.abs(p.lon) < 0.03, 'the snapped position is on the line');
+});
+
+test('v60: the code for dragging the plane, Skip to next call and Previous call is wired up', () => {
+  const ui = rdf('js/route-chart-ui.js'), css = rdf('css/styles.css');
+  assert.ok(/function bindPlaneDrag/.test(ui) && /interactive: true/.test(ui) && /bindPlaneDrag\(S\.plane\)/.test(ui), 'plane is interactive and bound');
+  assert.ok(/iconSize: \[64, 64\]/.test(ui), '64 px touch area');
+  assert.ok(/pointerdown[\s\S]*?S\.map\.dragging\.disable\(\)/.test(ui) && /S\.map\.dragging\.enable\(\)/.test(ui), 'map panning is off only while the plane is held');
+  assert.ok(/nearestOnRoute\(S\.route/.test(ui), 'the plane snaps to the route line');
+  assert.ok(/function simStopAudio/.test(ui) && /simPause\(\); simStopAudio\(\)/.test(ui), 'speech stops on drag and jump');
+  assert.ok(/id="rc-nextcall"[^>]*>Skip to next call/.test(ui) && /id="rc-prevcall"[^>]*>⏮ Previous call/.test(ui), 'buttons');
+  assert.ok(/on\('rc-nextcall', simNext\)/.test(ui) && /on\('rc-prevcall', simPrev\)/.test(ui));
+  assert.ok(/function radioCalls\(\) \{ return \(S && S\.calls \|\| \[\]\)\.filter\(c => !c\.warn\)/.test(ui), 'skip goes through radio calls, not warnings');
+  assert.ok(/\.rc-plane \{ touch-action: none/.test(css) && /\.rc-plane-hit \{ width: 64px; height: 64px/.test(css), 'touch-action none on the plane only');
+  assert.ok(/Dragging starts only on the plane/.test(rdf('js/help-terms.js')), 'Help & terms explains it');
+});
+
+test('v60: Departing from and Arriving at share a row, Add stop-off sits between them in its own colour', () => {
+  const ui = rdf('js/route-chart-ui.js'), css = rdf('css/styles.css');
+  const iDep = ui.indexOf('id="rc-q-dep"'), iAdd = ui.indexOf('id="rc-addstop"'), iArr = ui.indexOf('id="rc-q-arr"'), iStops = ui.indexOf('id="rc-stops"');
+  assert.ok(iDep > 0 && iDep < iAdd && iAdd < iArr && iArr < iStops, 'order: departing, add stop-off, arriving, then the stop list');
+  assert.ok(/\.rc-ends \{ grid-template-columns: minmax\(0,1fr\) 58px minmax\(0,1fr\)/.test(css), 'three columns');
+  assert.ok(/\.rc-addstop \{[^}]*background: #f59e0b/.test(css) && /\.rc-addstop \{[^}]*min-height: 46px/.test(css), 'amber, 46 px tall');
+  assert.ok(/aria-label="Add a stop-off between departure and arrival"/.test(ui), 'accessible name');
+  assert.ok(/\.rc-ends > \.rc-stops, \.rc-ends > #rc-stop-search \{ grid-column: 1 \/ -1/.test(css), 'stop rows use the full width');
+});
+
+test('v60: Route check sections have clear titles and cards; the lessons block matches Help & terms', () => {
+  const ui = rdf('js/route-chart-ui.js'), css = rdf('css/styles.css');
+  for (const t of ['Airspace you enter or fly under', 'NOTAMs along your route', 'Warnings', 'Procedures to follow']) assert.ok(ui.includes("'" + t + "'"), t);
+  assert.ok(!/<h4 class="rc-h4">/.test(ui), 'old small headings gone');
+  assert.ok(/\.rc-sec-t \{[^}]*font-size: 18px; font-weight: 800/.test(css) && /\.rc-sec \{[^}]*border-top: 4px solid/.test(css));
+  assert.ok(/class="card ht-row-card rc-learn"/.test(ui) && /data-go="help-terms"/.test(ui) && /data-go="chart"/.test(ui) && /Chart legend lessons and quiz/.test(ui), 'same card and rows as Settings');
+  assert.ok(!/class="rc-btn" data-go="chart"/.test(ui), 'old left-aligned button gone');
 });
 
 console.log(`\n${pass} passed`);

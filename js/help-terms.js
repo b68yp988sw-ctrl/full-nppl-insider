@@ -33,7 +33,7 @@ const HelpTerms = (() => {
     ] },
     { id: 'route', title: 'Using the UK route chart', blocks: [
       { h: 'Plan a route' },
-      'Search for a departure and an arrival. Add a stop-off if you are landing on the way and flying another leg. Each stop-off is a landing and a new departure.',
+      'Search for a departure and an arrival, side by side. Use the amber + Stop-off button between them if you are landing on the way and flying another leg. Each stop-off is a landing and a new departure.',
       'On the map, with \u201cTap adds point\u201d on, a tap adds a turning point (not a landing). With \u201cTap shows info\u201d on, a tap shows the airspace details at that spot instead. Press and hold the route line (about a third of a second), then drag, to bend the route through a new point. Press and hold a point, then drag, to move it. Tap a point and choose \u201cRemove this point\u201d (or use the \u00d7 beside it in the list) to remove it.',
       'Undo steps back one change. Clear removes the whole route; on the map it asks for a second tap (\u201cTap again to clear\u201d, for 3 seconds) so a route is not lost by accident.',
       { h: 'Set altitudes' },
@@ -50,7 +50,8 @@ const HelpTerms = (() => {
       'Zoom in to see each aerodrome with its runways. Runway ends, length, width and surface come from the UK Aeronautical Information Publication (AIP) AD 2.12 / 2.13, AIRAC 2612. A runway is never drawn thinner than 9 pixels, so on a wide view it looks wider than it is. Aerodromes that are not in the AIP show the runway mapped in OpenStreetMap, labelled \u201cnot official: Check with airfield\u201d, with no length. Aerodromes with no reliable runway data keep the chart symbol and say \u201cCheck with airfield\u201d.',
       { h: 'Radio script and simulator' },
       'Every call on your route in order, with a landing and a new departure at each stop-off. Words in [brackets] are values you are given on the day (squawk code, pressure setting, runway). Phraseology: CAP 413 and CAA Safety Sense Leaflet 22 (CAP 3275, July 2026). Units and frequencies: UK AIP AD 2.18 / ENR 2.2 (AIRAC 2612). Training aid only.',
-      'In the simulator, press Play. Each radio call appears as the plane reaches the point where you would make it.'
+      'In the simulator, press Play. Each radio call appears as the plane reaches the point where you would make it.',
+      'To skip ahead or go back, drag the plane along the route line: it stays on the line, and the radio panel shows the call for that spot, with the next call below it. Skip to next call and Previous call jump to a call and move the plane to the place where it is made. Dragging or skipping stops any radio call that is being spoken. Dragging starts only on the plane, so the rest of the map still pans as usual.'
     ] },
     { id: 'weather', title: 'Weather, forecasts and warnings', blocks: [
       { h: 'Live weather maps' },

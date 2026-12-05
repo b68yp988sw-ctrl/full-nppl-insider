@@ -4065,3 +4065,48 @@ html.rc-map-open .rc-stage.rc-full { background: #05050b; }
 .ht-sec .ht-ul { margin-top: 0; margin-bottom: 12px; padding-left: 18px; display: grid; gap: 8px; font-size: 0.86rem; line-height: 1.5; color: #d5d9e2; }
 .ht-sec a { color: #93c5fd; }
 .ht-sec[open] { padding-bottom: 6px; }
+
+/* v60: radio sim plane drag and call skipping */
+.rc-plane { touch-action: none; cursor: grab; }
+.rc-plane-hit { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; border-radius: 50%; touch-action: none; background: rgba(15,23,42,.28); box-shadow: 0 0 0 2px rgba(255,255,255,.55); }
+.rc-plane.rc-plane-drag { cursor: grabbing; }
+.rc-plane.rc-plane-drag .rc-plane-hit { background: rgba(250,204,21,.28); box-shadow: 0 0 0 3px #facc15; }
+.rc-plane.rc-plane-drag svg { transition: none; }
+.rc-simbar { display: grid; gap: 8px; }
+.rc-simbtns { display: grid; grid-template-columns: auto minmax(0,1fr) minmax(0,1.45fr); gap: 6px; align-items: stretch; }
+.rc-simbtns .rc-play { min-width: 0; min-height: 52px; padding: 0 14px; font-size: 16px; }
+.rc-simnav { min-height: 52px; padding: 0 8px; border-radius: 12px; border: 1.5px solid rgba(148,163,184,.55); background: #0f172a; color: #e2e8f0; font: 800 13.5px/1.2 var(--font); cursor: pointer; }
+.rc-simnext { background: #1d4ed8; border-color: #93c5fd; color: #fff; }
+.rc-simnav:disabled { opacity: .38; cursor: not-allowed; }
+.rc-simopts { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rc-simbar .rc-scrub { width: 100%; min-height: 30px; }
+.rc-simnext-l { margin: 2px 2px 0; font: 600 13px/1.35 var(--font); color: #cbd5e1; }
+
+/* v60: Your route / Arriving at side by side, Add stop-off between them */
+.rc-ends { grid-template-columns: minmax(0,1fr) 58px minmax(0,1fr); column-gap: 6px; row-gap: 0; align-items: end; }
+.rc-ends > .rc-stops, .rc-ends > #rc-stop-search { grid-column: 1 / -1; }
+.rc-ends > .rc-search { margin: 0 0 8px; }
+.rc-ends > .rc-stops:empty { display: none; }
+.rc-ends .rc-q { padding: 0 9px; text-overflow: ellipsis; }
+.rc-ends > [data-rc-end="dep"] .rc-suggest { right: auto; width: calc(200% + 70px); }
+.rc-ends > [data-rc-end="arr"] .rc-suggest { left: auto; right: 0; width: calc(200% + 70px); }
+.rc-addstop { width: 58px; min-height: 46px; margin: 0 0 8px; padding: 2px 0; border-radius: 12px; border: 2px solid #fcd34d; border-style: solid; background: #f59e0b; color: #1c1203; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; }
+.rc-add-plus { font: 900 22px/1 var(--font); }
+.rc-add-lab { font: 800 10.5px/1 var(--font); }
+.rc-addstop:disabled { background: #2a2108; border-color: #5b4a17; color: #a8905a; opacity: 1; }
+
+/* v60: Route check sections: clear titles, one card each */
+.rc-h-main { font-size: 20px; margin-bottom: 2px; }
+.rc-sec { --sec: #60a5fa; margin-top: 16px; padding: 12px 10px 10px; background: #0a0f1d; border: 1px solid #243049; border-top: 4px solid var(--sec); border-radius: 14px; }
+.rc-sec-asp { --sec: #60a5fa; }
+.rc-sec-nt { --sec: #f59e0b; }
+.rc-sec-warn { --sec: #ef4444; }
+.rc-sec-proc { --sec: #22c55e; }
+.rc-sec-h { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid #243049; }
+.rc-sec-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--sec); color: #0b1020; font: 900 16px/30px var(--font); text-align: center; }
+.rc-sec-t { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.2; color: #fff; }
+.rc-sec-s { margin: 4px 0 0; font-size: 13px; line-height: 1.35; color: #aab6c8; }
+
+/* v60: lessons / Help block, same card as Settings > Help & terms */
+.rc-learn { margin: 14px 0 8px; }
+.rc-learn .ht-row-2 { border-top: 1px solid var(--border); }

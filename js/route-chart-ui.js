@@ -220,14 +220,20 @@ const RouteChartUI = (() => {
         </div>
         <div class="rc-sim" id="rc-sim" hidden>
           <div class="rc-simbar">
-            <button type="button" class="rc-play" id="rc-play" aria-label="Play">▶ Play</button>
-            <input type="range" id="rc-scrub" class="rc-scrub" min="0" max="1000" value="0" aria-label="Position along the route">
-            <div class="rc-speed" role="group" aria-label="Simulation speed">
-              <button type="button" class="rc-chip" data-rc-speed="30">×30</button>
-              <button type="button" class="rc-chip on" data-rc-speed="60">×60</button>
-              <button type="button" class="rc-chip" data-rc-speed="180">×180</button>
+            <div class="rc-simbtns">
+              <button type="button" class="rc-play" id="rc-play" aria-label="Play">▶ Play</button>
+              <button type="button" class="rc-simnav" id="rc-prevcall" aria-label="Go back to the previous radio call" disabled>⏮ Previous call</button>
+              <button type="button" class="rc-simnav rc-simnext" id="rc-nextcall" aria-label="Skip to the next radio call" disabled>Skip to next call ⏭</button>
             </div>
-            <button type="button" class="rc-chip rc-speak on" id="rc-speak" aria-pressed="true" title="The simulated radio calls are spoken aloud (device voice). Tap to mute.">🔊 Sound on</button>
+            <input type="range" id="rc-scrub" class="rc-scrub" min="0" max="1000" value="0" aria-label="Position along the route">
+            <div class="rc-simopts">
+              <div class="rc-speed" role="group" aria-label="Simulation speed">
+                <button type="button" class="rc-chip" data-rc-speed="30">×30</button>
+                <button type="button" class="rc-chip on" data-rc-speed="60">×60</button>
+                <button type="button" class="rc-chip" data-rc-speed="180">×180</button>
+              </div>
+              <button type="button" class="rc-chip rc-speak on" id="rc-speak" aria-pressed="true" title="The simulated radio calls are spoken aloud (device voice). Tap to mute.">🔊 Sound on</button>
+            </div>
           </div>
           <p class="rc-simstat" id="rc-simstat"></p>
           <section class="rc-radio" id="rc-radio" aria-live="polite"></section>
@@ -239,20 +245,20 @@ const RouteChartUI = (() => {
         <div class="rc-ends">
           <div class="rc-search" data-rc-end="dep">
             <label for="rc-q-dep">Departing from</label>
-            <input type="search" id="rc-q-dep" class="rc-q" placeholder="e.g. Booker or EGTB" autocomplete="off" spellcheck="false" aria-label="Departing from: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code" aria-controls="rc-suggest-dep">
+            <input type="search" id="rc-q-dep" class="rc-q" placeholder="e.g. Booker" autocomplete="off" spellcheck="false" aria-label="Departing from: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Booker or EGTB" aria-controls="rc-suggest-dep">
             <div id="rc-suggest-dep" class="rc-suggest" role="listbox" hidden></div>
           </div>
+          <button type="button" class="rc-addstop" id="rc-addstop" disabled aria-label="Add a stop-off between departure and arrival"><span class="rc-add-plus" aria-hidden="true">+</span><span class="rc-add-lab">Stop-off</span></button>
+          <div class="rc-search" data-rc-end="arr">
+            <label for="rc-q-arr">Arriving at</label>
+            <input type="search" id="rc-q-arr" class="rc-q" placeholder="e.g. Shoreham" autocomplete="off" spellcheck="false" aria-label="Arriving at: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Shoreham or EGKA" aria-controls="rc-suggest-arr">
+            <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
+          </div>
           <div id="rc-stops" class="rc-stops"></div>
-          <button type="button" class="rc-btn rc-addstop" id="rc-addstop" disabled>+ Add stop-off</button>
           <div class="rc-search" id="rc-stop-search" hidden data-rc-end="stop">
             <label for="rc-q-stop">Stop-off</label>
             <input type="search" id="rc-q-stop" class="rc-q" placeholder="e.g. Popham or EGHP" autocomplete="off" spellcheck="false" aria-label="Stop-off: search an airfield to land at on the way" aria-controls="rc-suggest-stop">
             <div id="rc-suggest-stop" class="rc-suggest" role="listbox" hidden></div>
-          </div>
-          <div class="rc-search" data-rc-end="arr">
-            <label for="rc-q-arr">Arriving at</label>
-            <input type="search" id="rc-q-arr" class="rc-q" placeholder="e.g. Shoreham or EGKA" autocomplete="off" spellcheck="false" aria-label="Arriving at: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code" aria-controls="rc-suggest-arr">
-            <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
           </div>
         </div>
         <ol class="rc-wps" id="rc-wps"></ol>
@@ -286,10 +292,15 @@ const RouteChartUI = (() => {
         <div class="rc-profile-wrap"><p class="rc-sub">Altitude profile: your altitude against the airspace you fly under or through</p><div id="rc-profile" class="rc-profile"></div></div>
       </section>
       <section class="rc-card rc-analysis" id="rc-analysis" aria-label="Route check"></section>
-      <section class="rc-card rc-sources">
-        <h3 class="rc-h">About this chart</h3>
-        <button type="button" class="rc-btn" data-go="help-terms">Help &amp; terms: sources, credits and the full disclaimer</button>
-        <button type="button" class="rc-btn" data-go="chart">Chart legend lessons and quiz</button>
+      <section class="card ht-row-card rc-learn" aria-label="Help and chart lessons">
+        <button type="button" class="ht-row" data-go="help-terms">
+          <span class="ht-row-t"><b>Help &amp; terms</b><small>Sources, credits and the full disclaimer</small></span>
+          <span class="ht-row-go" aria-hidden="true">&rsaquo;</span>
+        </button>
+        <button type="button" class="ht-row ht-row-2" data-go="chart">
+          <span class="ht-row-t"><b>Chart legend lessons and quiz</b><small>Legend trainer: airspace, symbols and what they mean in a microlight</small></span>
+          <span class="ht-row-go" aria-hidden="true">&rsaquo;</span>
+        </button>
       </section>
     </div>`;
   }
@@ -1290,8 +1301,8 @@ const RouteChartUI = (() => {
         <span class="rc-wp-name">${esc(ptLabel(p, i, w))}${p.stop ? ' <small class="rc-stop-lab">stop-off</small>' : ''}${p.icao ? ' <small>' + esc(p.icao) + '</small>' : ''}${p.src === 'openAIP' ? '<small class="rc-chk">Not in the UK AIP: position and details from openAIP. Check with airfield.</small>' : (p.src === 'Visual reporting point' ? '<small class="rc-chk">Visual reporting point (VRP). Check with airfield.</small>' : '')}</span>
         <button type="button" class="rc-x" data-rc-del="${i}" aria-label="Remove ${esc(ptLabel(p, i, w))}">×</button></li>`).join('')
       : '';
-    const depTxt = (S.pendingArr || !w.length) ? '' : ((w[0].name || '') + (w[0].icao ? ' (' + w[0].icao + ')' : ''));
-    const arrTxt = (!w.length) ? '' : (S.pendingArr || w.length >= 2) ? ((w[w.length - 1].name || '') + (w[w.length - 1].icao ? ' (' + w[w.length - 1].icao + ')' : '')) : '';
+    const depTxt = (S.pendingArr || !w.length) ? '' : (w[0].short || ((w[0].name || '') + (w[0].icao ? ' (' + w[0].icao + ')' : '')));
+    const arrTxt = (!w.length) ? '' : (S.pendingArr || w.length >= 2) ? (w[w.length - 1].short || ((w[w.length - 1].name || '') + (w[w.length - 1].icao ? ' (' + w[w.length - 1].icao + ')' : ''))) : '';
     fillIfIdle('rc-q-dep', depTxt);
     fillIfIdle('rc-q-arr', arrTxt);
     const add = document.getElementById('rc-addstop');
@@ -1488,11 +1499,12 @@ const RouteChartUI = (() => {
     ], src: 'UK AIP ENR 1.6 / Skyway Code (CAP 1535)' });
     procs.push(afProc(arr, 'arr'));
     procs.sort((a, b) => a.at - b.at);
-    el.innerHTML = `<h3 class="rc-h">Route check at ${fmtFt(S.route.alt)}</h3>
-      <h4 class="rc-h4">1. Airspace you enter or fly under</h4><ul class="rc-list">${aspHtml}</ul>
-      <h4 class="rc-h4">2. NOTAMs along your route <small>(within 5 NM, next 24 hours)</small></h4><ul class="rc-list">${ntHtml}</ul>
-      <h4 class="rc-h4">3. Warnings: danger, restricted and prohibited areas, Aerodrome Traffic Zones (ATZs) and Military ATZs (MATZs)</h4><ul class="rc-list">${warnRows.length ? warnRows.join('') : '<li class="rc-row">None on or near this line.</li>'}</ul>
-      <h4 class="rc-h4">4. Procedures to follow</h4><ol class="rc-procs">${procs.map(p => `<li><div class="rc-row-h">${at(p.at)}<b>${p.title}</b></div><ul>${p.lines.map(l => `<li>${l}</li>`).join('')}</ul><p class="rc-src">Source: ${esc(p.src)}</p></li>`).join('')}</ol>`;
+    const sec = (n, cls, title, sub, body) => `<section class="rc-sec ${cls}" aria-labelledby="rc-sec-t${n}"><header class="rc-sec-h"><span class="rc-sec-n" aria-hidden="true">${n}</span><div class="rc-sec-hh"><h4 class="rc-sec-t" id="rc-sec-t${n}">${title}</h4><p class="rc-sec-s">${sub}</p></div></header>${body}</section>`;
+    el.innerHTML = `<h3 class="rc-h rc-h-main">Route check at ${fmtFt(S.route.alt)}</h3>
+      ${sec(1, 'rc-sec-asp', 'Airspace you enter or fly under', 'In route order, with its limits and whether you are inside or below it', `<ul class="rc-list">${aspHtml}</ul>`)}
+      ${sec(2, 'rc-sec-nt', 'NOTAMs along your route', 'Within 5 NM, next 24 hours', `<ul class="rc-list">${ntHtml}</ul>`)}
+      ${sec(3, 'rc-sec-warn', 'Warnings', 'Danger, restricted and prohibited areas, Aerodrome Traffic Zones (ATZs) and Military ATZs (MATZs)', `<ul class="rc-list">${warnRows.length ? warnRows.join('') : '<li class="rc-row">None on or near this line.</li>'}</ul>`)}
+      ${sec(4, 'rc-sec-proc', 'Procedures to follow', 'In route order, with the source for each', `<ol class="rc-procs">${procs.map(p => `<li><div class="rc-row-h">${at(p.at)}<b>${p.title}</b></div><ul>${p.lines.map(l => `<li>${l}</li>`).join('')}</ul><p class="rc-src">Source: ${esc(p.src)}</p></li>`).join('')}</ol>`)}`;
   }
 
   function renderKey() {
@@ -1572,9 +1584,10 @@ const RouteChartUI = (() => {
   }
 
   /* ---------- simulation ---------- */
+  /* The plane has a 64 px touch area (the drawing is 40 px) so a finger can pick it up easily. */
   function planeIcon(track) {
-    return L.divIcon({ className: 'rc-plane', iconSize: [40, 40], iconAnchor: [20, 20],
-      html: `<svg width="40" height="40" viewBox="0 0 40 40" style="transform:rotate(${track.toFixed(0)}deg)" aria-hidden="true"><path d="M20 3.5c1.3 0 2 1.4 2 3v7.2l12.5 6.3v3l-12.5-3.3v7.6l3.6 2.6v2.6L20 31.2l-5.6 1.3v-2.6l3.6-2.6v-7.6L5.5 23v-3L18 13.7V6.5c0-1.6.7-3 2-3z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>` });
+    return L.divIcon({ className: 'rc-plane', iconSize: [64, 64], iconAnchor: [32, 32],
+      html: `<div class="rc-plane-hit"><svg width="40" height="40" viewBox="0 0 40 40" style="transform:rotate(${track.toFixed(0)}deg)" aria-hidden="true"><path d="M20 3.5c1.3 0 2 1.4 2 3v7.2l12.5 6.3v3l-12.5-3.3v7.6l3.6 2.6v2.6L20 31.2l-5.6 1.3v-2.6l3.6-2.6v-7.6L5.5 23v-3L18 13.7V6.5c0-1.6.7-3 2-3z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg></div>` });
   }
   function simPrepare() {
     if (!S || !S.map) return;
@@ -1594,7 +1607,7 @@ const RouteChartUI = (() => {
     }
     if (S.tab !== 'sim') return;
     const p = C().pointAt(S.route, S.sim.s);
-    if (!S.plane) S.plane = L.marker([p.lat, p.lon], { icon: planeIcon(p.track), interactive: false, keyboard: false, zIndexOffset: 2000 }).addTo(S.map);
+    if (!S.plane) { S.plane = L.marker([p.lat, p.lon], { icon: planeIcon(p.track), interactive: true, keyboard: false, zIndexOffset: 2000 }).addTo(S.map); bindPlaneDrag(S.plane); }
     else {
       S.plane.setLatLng([p.lat, p.lon]);
       const el = S.plane.getElement && S.plane.getElement(); const svg = el && el.querySelector('svg');
@@ -1625,14 +1638,15 @@ const RouteChartUI = (() => {
     }
     /* on final: the banner moves on to the final call and its reply */
     if (cur && cur.kind === 'circuit' && !force && S.sim.playing && S.analysis && S.sim.s >= S.analysis.total - 0.6 && S.sim.finalShown !== idx) { S.sim.finalShown = idx; radioToast(cur); }
+    simNavState();
   }
   const UTN = { ATC: 'an air traffic control unit (Approach, Radar or Zone)', TWR: 'an air traffic control Tower', AFIS: 'an aerodrome flight information service (AFIS, callsign "Information")', AG: 'an air/ground radio station (callsign "Radio")' };
   /* Radio sim tab: audio first. Under the map only the call sign and where you are in the script; the words are
      spoken, with a one-line banner over the map. The full transcript is on the Radio script tab. */
   function simPanel(c) {
     const head = `<div class="rc-cs-row"><label for="rc-cs">Your call sign</label><input id="rc-cs" class="rc-cs" value="${esc(callsign())}" maxlength="8" autocomplete="off" spellcheck="false"><span class="rc-train">Training aid · C42</span></div>`;
-    const now = !c ? 'Press Play: the calls are spoken as the plane reaches each point.' : c.warn ? '⚠ ' + c.title : '📻 ' + (c.unit || '') + (c.f ? ' ' + c.f : '') + ' · ' + c.title;
-    return head + `<p class="rc-simnow">${esc(now)}</p><p class="rc-simhint">Full written script, grouped by unit: <button type="button" class="rc-linkbtn" data-rc-gotab="script">Radio script tab</button></p>`;
+    const now = !c ? 'Press Play: the calls are spoken as the plane reaches each point. You can also drag the plane along the route.' : c.warn ? '⚠ ' + c.title : '📻 ' + (c.unit || '') + (c.f ? ' ' + c.f : '') + ' · ' + c.title;
+    return head + `<p class="rc-simnow">${esc(now)}</p><p class="rc-simnext-l" id="rc-nextline">${nextLineHtml()}</p><p class="rc-simhint">Full written script, grouped by unit: <button type="button" class="rc-linkbtn" data-rc-gotab="script">Radio script tab</button></p>`;
   }
   function phaseLabel(c) { return (c.phase === 'call' && c.handed ? 'First call after handover' : c.phase === 'call' && c.kind === 'depzone' ? 'Departure report' : ({ call: 'Initial call', clear: 'Clearance', enter: 'Entering', leave: 'Leaving / handover' })[c.phase]) || c.title; }
   function renderScript() {
@@ -1798,6 +1812,77 @@ const RouteChartUI = (() => {
     S.sim.hold = 0;
   }
   function simSeek(s) { if (!S) return; S.sim.s = Math.max(0, Math.min(S.sim.total || 0, s)); simUpdate(false); }
+  /* radio calls only (not the airspace warnings), in route order */
+  function radioCalls() { return (S && S.calls || []).filter(c => !c.warn); }
+  function simNextCall() { if (!S || !S.sim) return null; const s = S.sim.s || 0; return radioCalls().find(c => c.s > s + 1e-6) || null; }
+  function simPrevCall() { if (!S || !S.sim) return null; const s = S.sim.s || 0; const a = radioCalls().filter(c => c.s < s - 0.05); return a.length ? a[a.length - 1] : null; }
+  function nextLineHtml() {
+    const nx = simNextCall();
+    const t = nx ? '📻 ' + (nx.unit || '') + (nx.f ? ' ' + nx.f : '') + ' · ' + nx.title + ' (in ' + Math.max(0, nx.s - (S.sim.s || 0)).toFixed(1) + ' NM)' : 'No more radio calls on this route';
+    return '<b>Next:</b> ' + esc(t);
+  }
+  function simNavState() {
+    const nl = document.getElementById('rc-nextline'); if (nl && S && S.analysis) nl.innerHTML = nextLineHtml();
+    const n = document.getElementById('rc-nextcall'), p = document.getElementById('rc-prevcall');
+    if (n) { n.disabled = !S || !S.analysis || !simNextCall(); }
+    if (p) { p.disabled = !S || !S.analysis || !(simPrevCall() || (S.sim.s || 0) > 0.05); }
+  }
+  function simStopAudio() {
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+    if (S && S.sim) S.sim.hold = 0;
+  }
+  /* Put the plane at distance s along the route, stop any audio, and show the radio call for that spot. */
+  function simJump(s, o) {
+    o = o || {};
+    if (!S || !S.analysis) return;
+    simPause(); simStopAudio();
+    S.sim.s = Math.max(0, Math.min(S.sim.total || 0, s));
+    S.sim.lastCall = -2;
+    simUpdate(true);
+    const cur = C().callAt(S.calls, S.sim.s);
+    if (cur && !cur.warn) { radioToast(cur); if (o.speak && S.sim.speak) speakCall(cur); }
+    /* on a skip, put the plane in the clear part of the map (about 62% down, below the radio banner), like the follow camera */
+    if (o.pan && S.map && S.plane) { try { const sz = S.map.getSize(), cp = S.map.latLngToContainerPoint(S.plane.getLatLng()); S.map.panBy([cp.x - sz.x / 2, cp.y - sz.y * 0.62], { animate: true }); } catch (_) {} }
+  }
+  function simNext() { const c = simNextCall(); if (c) simJump(c.s, { speak: true, pan: true }); }
+  function simPrev() { const c = simPrevCall(); simJump(c ? c.s : 0, { speak: true, pan: true }); }
+  /* Drag the plane: it follows a finger or mouse but stays on the route line (nearest point), forwards or backwards.
+     The drag starts only on the plane, so panning the map elsewhere is unchanged. */
+  function planeSnap(x, y) {
+    const r = S.map.getContainer().getBoundingClientRect();
+    const ll = S.map.containerPointToLatLng([x - r.left, y - r.top]);
+    const n = C().nearestOnRoute(S.route, { lat: ll.lat, lon: ll.lng });
+    return n && isFinite(n.s) ? n.s : null;
+  }
+  function bindPlaneDrag(m) {
+    const el = m.getElement && m.getElement(); if (!el || el._rcDrag) return;
+    el._rcDrag = true;
+    if (L.DomEvent && L.DomEvent.disableClickPropagation) L.DomEvent.disableClickPropagation(el);
+    el.setAttribute('aria-label', 'Plane: drag along the route');
+    const end = (ev) => {
+      const d = S && S.sim && S.sim.planeDrag; if (!d || (ev && ev.pointerId !== d.id)) return;
+      S.sim.planeDrag = null; el.classList.remove('rc-plane-drag');
+      try { el.releasePointerCapture(d.id); } catch (_) {}
+      try { S.map.dragging.enable(); } catch (_) {}
+      if (ev && ev.type === 'pointercancel') return;
+      simJump(S.sim.s, {});
+    };
+    el.addEventListener('pointerdown', ev => {
+      if (!S || !S.analysis || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+      ev.preventDefault(); ev.stopPropagation();
+      try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+      simPause(); simStopAudio();
+      S.sim.planeDrag = { id: ev.pointerId }; el.classList.add('rc-plane-drag');
+      try { S.map.dragging.disable(); } catch (_) {}
+    });
+    el.addEventListener('pointermove', ev => {
+      const d = S && S.sim && S.sim.planeDrag; if (!d || ev.pointerId !== d.id) return;
+      ev.preventDefault();
+      const s = planeSnap(ev.clientX, ev.clientY);
+      if (s != null) simSeek(s);
+    });
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
 
   /* ---------- expand ---------- */
   /* Clear the shared route (same as the Clear button in Your route). Undo brings it back; no pop-up bar. */
@@ -2023,6 +2108,8 @@ const RouteChartUI = (() => {
       ev.currentTarget.setAttribute('aria-expanded', k.hidden ? 'false' : 'true');
     });
     on('rc-play', () => { S.sim.playing ? simPause() : simPlay(); });
+    on('rc-nextcall', simNext);
+    on('rc-prevcall', simPrev);
     on('rc-simfab', ev => { ev.stopPropagation(); S.sim.playing ? simPause() : simPlay(); });
     on('rc-speak', () => {
       S.sim.speak = !S.sim.speak;
@@ -2159,6 +2246,6 @@ const RouteChartUI = (() => {
     try { if (s.map) s.map.remove(); } catch (_) {}
   }
 
-  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo, clearRoute } };
+  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo, clearRoute, simJump, simNext, simPrev, simNextCall, simPrevCall, planeSnap } };
 })();
 window.RouteChartUI = RouteChartUI;
