@@ -24,11 +24,14 @@ function calls(ids) {
     depUnit: C.airfieldUnit(wps[0], null, U.asp, U.ad), arrUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad, 'join'), arrCircuitUnit: C.airfieldUnit(wps[wps.length - 1], null, U.asp, U.ad) });
 }
 const A = calls(['EGTB', 'EGHP', 'EGKA']), B = calls(['EGKA', 'EGHR']);
+const SA = calls(['EGFF', 'Abergavenny Airstrip']), SD = calls(['Abergavenny Airstrip', 'EGFF']);
 const pick = (L, f) => L.find(f);
 const S = {
   'wycombe-radio-apron': pick(A, c => c.kind === 'departure'),
   'odiham-matz-request': pick(A, c => c.engType === 'matz' && c.phase === 'call'),
   'shoreham-tower-takeoff': pick(B, c => c.kind === 'takeoff'),
+  'safetycom-arrival': { x: SA.filter(c => c.sc).flatMap(c => c.x) },
+  'safetycom-departure': { x: SD.filter(c => c.sc).flatMap(c => c.x) },
 };
 const out = {};
 for (const [n, c] of Object.entries(S)) out[n] = (c.x || []).map(e => { const role = e[0] === 'atc' ? 'c' : 'p'; return { role, text: e[1], spoken: V.spoken(e[1]), plan: plan(e[1], role, 'G-XXXX') }; });
