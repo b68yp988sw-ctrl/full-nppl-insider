@@ -1188,7 +1188,7 @@ const RouteChartUI = (() => {
     const name = ad.a[1];
     if (!ad.dirs.length) {
       const pl = window.Circuits ? window.Circuits.plan(ad.a) : null, vari = pl && pl.loops.some(l => l.variable);
-      el.innerHTML = `<span class="rc-joinh">Circuit join at ${esc(name)}:</span> <span class="rc-joinnone">${vari ? 'Circuit direction variable: as notified by the airfield, so no join is offered here; the radio calls use the direction the airfield gives you' : 'Circuit: Check with airfield (no published circuit direction held)'}</span>`;
+      el.innerHTML = `<span class="rc-joinh">Circuit join at ${esc(name)}:</span> <span class="rc-joinnone">${vari ? 'Circuit direction (UK AIP): Variable: as notified by the airfield, so no join is offered here; the radio calls use the direction the airfield gives you' : 'Circuit: Check with airfield (no published circuit direction held)'}</span>`;
       return;
     }
     const jc = joinChoice(), cur = jc ? jc.dir.des : ad.dirs[0].des, type = jc ? jc.type : '';
@@ -2542,6 +2542,6 @@ const RouteChartUI = (() => {
     try { if (s.map) s.map.remove(); } catch (_) {}
   }
 
-  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo, clearRoute, simJump, simNext, simPrev, simNextCall, simPrevCall, planeSnap } };
+  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo, clearRoute, simJump, simNext, simPrev, simNextCall, simPrevCall, planeSnap, changed } };
 })();
 window.RouteChartUI = RouteChartUI;
