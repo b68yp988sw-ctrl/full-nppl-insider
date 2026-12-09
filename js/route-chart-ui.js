@@ -1105,7 +1105,7 @@ const RouteChartUI = (() => {
     }) : [];
     buildJoinTail();
   }
-  /* ---------- v70: circuit join chooser (radio sim) ----------
+  /* ---------- v71: circuit join chooser (radio sim) ----------
      Offered only where the UK AIP publishes the circuit direction for the arrival runway (data/uk-circuits.js).
      The plane flies an illustrative join and circuit (js/circuits.js joinTail) and the join / overhead / downwind / final calls move onto it. */
   const JOIN_KEY = 'nppl-rc-circjoin';

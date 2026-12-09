@@ -94,7 +94,7 @@
     p.loops.forEach(l => l.dirs.forEach(d => out.push(Object.assign({ height: l.height }, d))));
     return out;
   }
-  /* v70: the path the sim plane flies for a chosen join, from P0 (a point on the route about 2 NM out) to the end of the landing roll.
+  /* v71: the path the sim plane flies for a chosen join, from P0 (a point on the route about 2 NM out) to the end of the landing roll.
      All illustrative (the generic rectangle above): overhead = cross the middle of the runway, descend on the dead side,
      cross the upwind end and join crosswind; downwind = a 45-degree entry to the start of downwind; straight-in = a 2 NM final.
      -> { pts: [[lat, lon]...], cum: [metres], len, marks: { overhead?, downwind?, final, landed } (metres along the path) } */
