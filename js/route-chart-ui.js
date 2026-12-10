@@ -204,6 +204,7 @@ const RouteChartUI = (() => {
   function view(ctx, opt) {
     const fly = !!(opt && opt.fly) && typeof window.FlyNav !== 'undefined';
     const TB = fly ? TABS.filter(t => t.id === 'caa' || t.id === 'sat' || t.id === 'simple') : TABS;
+    if (fly) return viewFly(ctx, TB);
     ctx.setNav('home');
     ctx.titleEl.textContent = fly ? 'Plan a Flight' : 'UK route chart';
     ctx.btnBack.hidden = false;
@@ -217,7 +218,6 @@ const RouteChartUI = (() => {
           <div id="rc-map" class="rc-map rc-t-caa" aria-label="UK route chart"></div>
           <div id="rc-mapmsg" class="rc-mapmsg">Loading the chart…</div>
           <div id="rc-stamp" class="rc-stamp" role="note"><b>Not for primary navigation</b> · use the current official CAA chart and NOTAMs</div>
-          ${fly ? window.FlyNav.mapHtml() : ''}
           <button type="button" class="rc-fab rc-expand" id="rc-expand" aria-expanded="false" aria-label="Expand map">${EXPAND_HTML}</button>
           <div class="rc-fsbar" id="rc-fsbar" role="tablist" aria-label="Chart views (full screen)">
             ${TB.map((t, i) => `<button type="button" role="tab" class="rc-fstab${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
@@ -327,7 +327,6 @@ const RouteChartUI = (() => {
         ${fly ? '<section class="rc-analysis fn-analysis" id="rc-analysis" aria-label="Route check"></section></details>' : ''}
       </section>
       ${fly ? '' : '<section class="rc-card rc-analysis" id="rc-analysis" aria-label="Route check"></section>'}
-      ${fly ? window.FlyNav.panelHtml() : ''}
       <section class="card ht-row-card rc-learn" aria-label="Help and chart lessons">
         <button type="button" class="ht-row" data-go="help-terms">
           <span class="ht-row-t"><b>Help &amp; terms</b><small>Sources, credits and the full disclaimer</small></span>
@@ -339,6 +338,146 @@ const RouteChartUI = (() => {
         </button>
       </section>
     </div>`;
+  }
+
+  /* v73 Plan a Flight, full screen like Apple Maps: the map fills the screen; floating buttons top right (layers, Key,
+     Circuits, follow me, north up, traffic); a draggable bottom sheet with "Where to?", From, waypoints, the route card
+     with Go, favourites and recent routes; navigation banner and bar while flying (js/fly-nav.js). */
+  const LAYERS_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M12 3 2.5 8 12 13l9.5-5z"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="m2.5 12.5 9.5 5 9.5-5M2.5 16.5l9.5 5 9.5-5"/></svg>';
+  const KEY_ICON = '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.4" fill="currentColor"/><circle cx="4" cy="12" r="1.4" fill="currentColor"/><circle cx="4" cy="18" r="1.4" fill="currentColor"/></svg>';
+  function viewFly(ctx, TB) {
+    ctx.titleEl.textContent = 'Plan a Flight';
+    ctx.btnBack.hidden = true;
+    const F = window.FlyNav;
+    return `<div class="rc fp" id="rc" data-fly="1">
+      <div class="rc-stage fp-stage" id="rc-stage">
+        <div class="rc-mapwrap fp-mapwrap" id="rc-mapwrap">
+          <div id="rc-map" class="rc-map rc-t-caa" aria-label="Plan a Flight map"></div>
+          <div id="rc-mapmsg" class="rc-mapmsg">Loading the chart…</div>
+          <div id="rc-toast" class="rc-toast" hidden role="alert"></div>
+          <div class="rc-nmpill" id="rc-nmpill" hidden></div>
+          <div class="rc-mprof" id="rc-mprof" hidden></div>
+        </div>
+        <button type="button" class="fp-back" data-go="home" aria-label="Back to Home"><span aria-hidden="true">‹</span></button>
+        <div id="rc-stamp" class="rc-stamp fp-stamp" role="note"><b>Not for primary navigation</b></div>
+        ${F.overlayHtml()}
+        <div class="fp-stack" role="toolbar" aria-label="Map controls">
+          <button type="button" class="fp-btn" id="fp-layers" aria-expanded="false" aria-controls="fp-layerpop" aria-label="Map mode and disclaimer">${LAYERS_ICON}</button>
+          <button type="button" class="fp-btn rc-keybtn" id="rc-keybtn" aria-expanded="false" aria-label="Chart key">${KEY_ICON}</button>
+          <button type="button" class="fp-btn fp-circ rc-circbtn" id="rc-circbtn" hidden aria-pressed="false" title="Show or hide the aerodrome circuits (UK AIP direction and height, illustrative shape)">Circuits</button>
+          ${F.stackHtml()}
+        </div>
+        <div class="fp-pop" id="fp-layerpop" hidden role="dialog" aria-label="Map mode">
+          <h3>Map</h3>
+          <div class="fp-modes" role="tablist" aria-label="Map mode">
+            ${TB.map((t, i) => `<button type="button" role="tab" class="fp-mode${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
+          </div>
+          <p class="fp-disc"><b>Not for primary navigation:</b> use the current official Civil Aviation Authority (CAA) chart and Notices to Airmen (NOTAMs). Training aid only. Traffic is not for collision avoidance.</p>
+          <button type="button" class="fp-link" data-go="help-terms">Help &amp; terms: sources, credits and the full disclaimer ›</button>
+        </div>
+        <div class="rc-key fp-keypop" id="rc-key" hidden></div>
+        <div class="fp-edit" id="rc-moderow">
+          <button type="button" class="rc-fab rc-mode on" id="rc-mode" aria-pressed="true" title="When on, tapping the map adds a point">＋ Tap adds point</button>
+          <button type="button" class="rc-fab rc-fsundo" id="rc-fsundo" hidden aria-label="Undo the last change">${UNDO_HTML}</button>
+          <button type="button" class="rc-fab rc-fsclear" id="rc-fsclear" hidden aria-label="Clear the route">${CLEAR_HTML}</button>
+        </div>
+        <section class="fp-sheet" id="fp-sheet" aria-label="Where to? Route, favourites and recent routes" data-detent="collapsed">
+          <div class="fp-grab" id="fp-grab"><button type="button" class="fp-handle" id="fp-handle" aria-label="Show more or less of the panel"></button></div>
+          <div class="fp-body" id="fp-body">
+            <div class="rc-search fp-where" data-rc-end="arr">
+              <span class="fp-mag" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+              <input type="search" id="rc-q-arr" class="rc-q fp-q" placeholder="Where to?" autocomplete="off" spellcheck="false" aria-label="Where to? Search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Shoreham or EGKA" aria-controls="rc-suggest-arr">
+              <button type="button" class="fn-star" data-fn-star="arr" aria-pressed="false" aria-label="Save as a favourite">☆</button>
+              <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
+            </div>
+            <div class="fp-from">
+              <div class="rc-search fp-fromq" data-rc-end="dep">
+                <label for="rc-q-dep">From</label>
+                <input type="search" id="rc-q-dep" class="rc-q" placeholder="e.g. Booker" autocomplete="off" spellcheck="false" aria-label="From: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Booker or EGTB" aria-controls="rc-suggest-dep">
+                <button type="button" class="fn-star" data-fn-star="dep" aria-pressed="false" aria-label="Save as a favourite">☆</button>
+                <div id="rc-suggest-dep" class="rc-suggest" role="listbox" hidden></div>
+              </div>
+              <button type="button" class="fn-mypos" id="fn-mypos" aria-label="Use my GPS position as From">◎ My position</button>
+            </div>
+            <div class="fp-card fp-routecard" id="fp-routecard" hidden></div>
+            <div class="fp-sec">
+              <h3 class="fn-h">Waypoints and stop-offs</h3>
+              <div class="rc-search fn-via" data-rc-end="via">
+                <label for="rc-q-via">Add a waypoint <small>(flown over, not landed at; or tap the map)</small></label>
+                <input type="search" id="rc-q-via" class="rc-q" placeholder="e.g. Lasham or a VRP" autocomplete="off" spellcheck="false" aria-label="Add a waypoint: search an airfield or visual reporting point (VRP) to fly over on the way" aria-controls="rc-suggest-via">
+                <div id="rc-suggest-via" class="rc-suggest" role="listbox" hidden></div>
+              </div>
+              <button type="button" class="rc-btn fp-addstop" id="rc-addstop" disabled aria-label="Add a stop-off between departure and arrival">＋ Add a stop-off (landing on the way)</button>
+              <div id="rc-stops" class="rc-stops"></div>
+              <div class="rc-search" id="rc-stop-search" hidden data-rc-end="stop">
+                <label for="rc-q-stop">Stop-off</label>
+                <input type="search" id="rc-q-stop" class="rc-q" placeholder="e.g. Popham or EGHP" autocomplete="off" spellcheck="false" aria-label="Stop-off: search an airfield to land at on the way" aria-controls="rc-suggest-stop">
+                <div id="rc-suggest-stop" class="rc-suggest" role="listbox" hidden></div>
+              </div>
+              <ol class="rc-wps" id="rc-wps"></ol>
+              <div class="rc-btnrow">
+                <button type="button" class="rc-btn" id="rc-undo">Undo</button>
+                <button type="button" class="rc-btn" id="rc-reverse">Reverse</button>
+                <button type="button" class="rc-btn" id="rc-clear">Clear</button>
+              </div>
+            </div>
+            ${F.sheetHtml()}
+            <div class="fp-sec fp-more">
+              <h3 class="fn-h">More</h3>
+              <button type="button" class="fp-row" data-go="plan-hub"><span class="fp-row-ic" aria-hidden="true">✅</span><span><b>Checks and prep</b><small>Flight preparation, trip planner, aircraft checks, take-off and landing, emergencies</small></span><span aria-hidden="true">›</span></button>
+              <button type="button" class="fp-row" data-go="uk-chart"><span class="fp-row-ic" aria-hidden="true">📻</span><span><b>Radio sim and nav log</b><small>The UK route chart with the radio simulator and script for this route</small></span><span aria-hidden="true">›</span></button>
+              <button type="button" class="fp-row" data-go="help-terms"><span class="fp-row-ic" aria-hidden="true">ⓘ</span><span><b>Help &amp; terms</b><small>Sources, credits and the full disclaimer</small></span><span aria-hidden="true">›</span></button>
+            </div>
+            <details class="fn-more">
+              <summary>Altitude, wind, nav log and route check</summary>
+              <div class="rc-alt">
+                <label for="rc-alt-r" class="rc-alt-lab">Cruise altitude <small>feet (ft) above mean sea level (AMSL), on the regional QNH</small></label>
+                <div class="rc-alt-row">
+                  <button type="button" class="rc-step" data-rc-alt="-100" aria-label="100 feet lower">−</button>
+                  <output id="rc-alt-v" class="rc-alt-v">2,000 ft</output>
+                  <button type="button" class="rc-step" data-rc-alt="100" aria-label="100 feet higher">+</button>
+                  <input type="range" id="rc-alt-r" class="rc-alt-r" min="500" max="6000" step="100" value="2000" aria-label="Cruise altitude">
+                </div>
+              </div>
+              <div class="rc-wind" aria-label="Airspeed and wind">
+                <div class="rc-wind-row">
+                  <label>True airspeed (TAS)<span><input type="number" id="rc-tas" inputmode="numeric" min="30" max="200" step="1" value="80"> kt</span></label>
+                  <label>Wind from<span><input type="number" id="rc-wdir" inputmode="numeric" min="0" max="360" step="10" value="0"> °</span></label>
+                  <label>Wind speed<span><input type="number" id="rc-wkt" inputmode="numeric" min="0" max="99" step="1" value="0"> kt</span></label>
+                  <label>Fuel burn<span><input type="number" id="rc-fuel" inputmode="decimal" min="1" max="80" step="0.5" value="15"> L/h</span></label>
+                </div>
+                <div class="rc-wref" role="radiogroup" aria-label="Where the wind direction came from">
+                  <button type="button" class="rc-chip on" data-rc-wref="T" role="radio" aria-checked="true">Forecast or METAR: degrees true (°T)</button>
+                  <button type="button" class="rc-chip" data-rc-wref="M" role="radio" aria-checked="false">ATIS or tower: degrees magnetic (°M)</button>
+                </div>
+              </div>
+              <div id="rc-summary" class="rc-summary"></div>
+              <div class="rc-profile-wrap"><p class="rc-sub">Altitude profile: your altitude against the airspace you fly under or through</p><div id="rc-profile" class="rc-profile"></div></div>
+              <section class="rc-analysis fn-analysis" id="rc-analysis" aria-label="Route check"></section>
+            </details>
+          </div>
+        </section>
+      </div>
+    </div>`;
+  }
+  /* the route card in the sheet: From to To, distance, flying time, legs, and Go */
+  function renderFlyCard() {
+    const el = document.getElementById('fp-routecard');
+    if (!el || !S) return;
+    const w = S.route.wps, L_ = w.length >= 2 && !S.pendingArr ? C().legs(S.route) : [];
+    if (!L_.length) { el.hidden = true; el.innerHTML = ''; return; }
+    const tot = L_[L_.length - 1].end, anyBad = L_.some(l => l.wt && !l.wt.ok);
+    const mins = anyBad ? null : C().minutesAt(L_, tot, GS_KT);
+    const hm = (m) => m == null || !isFinite(m) ? '—' : (m >= 60 ? Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min' : Math.round(m) + ' min');
+    const nm = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)) + ' NM';
+    const nmTxt = (p, i) => esc(p.short || p.name || p.icao || ('Point ' + wpTag(i, w)));
+    const live = !!(window.FlyNav && window.FlyNav._t.A && window.FlyNav._t.A.watch != null);
+    el.hidden = false;
+    el.innerHTML = `<div class="fp-rc-h"><b>${nmTxt(w[0], 0)}</b><span aria-hidden="true">→</span><b>${nmTxt(w[w.length - 1], w.length - 1)}</b></div>
+      <div class="fp-rc-stats"><span><b>${nm(tot)}</b><small>distance</small></span><span><b>${hm(mins)}</b><small>flying time</small></span><span><b>${L_.length}</b><small>${L_.length === 1 ? 'leg' : 'legs'}</small></span></div>
+      <ol class="fp-legs">${L_.map((l, i) => `<li><span>${esc(shortLabel(l.from, i))} → ${esc(shortLabel(l.to, i + 1))}</span><span>${l.dist.toFixed(1)} NM · ${pad3(l.trackM)}°M${l.wt && l.wt.ok ? ' · ' + Math.round(l.minutes) + ' min' : ''}</span></li>`).join('')}</ol>
+      <p class="fp-rc-note">TAS ${S.route.tas}\u00a0kt${S.route.wind.kt > 0 ? `, wind ${pad3(S.route.wind.dir)}°${S.route.wind.ref} / ${S.route.wind.kt}\u00a0kt` : ', still air'}. Set them under Altitude, wind, nav log and route check.</p>
+      ${live ? '<button type="button" class="fp-go fp-go-end" data-fn-end="1">End navigation</button>' : '<button type="button" class="fp-go" data-fn-go="1">Go</button>'}`;
   }
 
   /* ---------- styles per tab ---------- */
@@ -697,7 +836,7 @@ const RouteChartUI = (() => {
     const CI = window.Circuits;
     if (!S.circOn || !list.length || !CI) return;
     const col = circColors(tab), tagBoxes = [], msz = S.map.getSize(), mr = S.map.getContainer().getBoundingClientRect();
-    const ctrl = [...document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-circbtn, #rc-moderow, #rc-fsbar, #rc-fscluster, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution')]
+    const ctrl = [...document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-circbtn, #rc-moderow, #rc-fsbar, #rc-fscluster, #rc-simfab, #rc-simbadge, .fp-stack, .fp-back, #fp-sheet, #fn-nav, #fn-navbar, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution')]
       .filter(e => !e.hidden && getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect()).filter(r => r.width)
       .map(r => ({ x0: r.left - mr.left - 4, x1: r.right - mr.left + 4, y0: r.top - mr.top - 4, y1: r.bottom - mr.top + 4 }));
     if (!S.circR && S.map.getPane('rc-circ')) S.circR = L.svg({ pane: 'rc-circ', padding: 0.4 });
@@ -1248,7 +1387,8 @@ const RouteChartUI = (() => {
       setArr: (p) => { if (S) setArr(p); },
       loadWps: (wps) => { if (!S) return; pushUndo(); S.route.wps = wps.map(p => cleanTp(Object.assign({}, p, { stop: !!p.stop }))); S.route.legAlts = []; S.pendingArr = false; changed({ altChanged: true }); },
       fitRoute: () => fitRoute(),
-      setAddMode: (on) => { if (S) setAddMode(on); }
+      setAddMode: (on) => { if (S) setAddMode(on); },
+      renderCard: () => { if (S) renderFlyCard(); }
     });
   }
   /* while following the GPS position, a tab change or full screen keeps the aircraft in view instead of fitting the route */
@@ -1314,7 +1454,7 @@ const RouteChartUI = (() => {
     if (!sz.x) return;
     /* keep-out: the buttons and notes drawn over the map */
     const mr = map.getContainer().getBoundingClientRect();
-    document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-circbtn, #rc-moderow, #rc-fsbar, #rc-fsalt, #rc-toast, #rc-nmpill, #rc-mprof, #rc-simfab, #rc-simbadge, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution').forEach(e => {
+    document.querySelectorAll('#rc-stamp, #rc-expand, #rc-keybtn, #rc-circbtn, #rc-moderow, #rc-fsbar, #rc-fsalt, #rc-toast, #rc-nmpill, #rc-mprof, #rc-simfab, #rc-simbadge, .fp-stack, .fp-back, #fp-sheet, #fn-nav, #fn-navbar, .rc-stage .leaflet-control-zoom, .rc-stage .leaflet-control-attribution').forEach(e => {
       const r = e.getBoundingClientRect(); if (!r.width || e.hidden || getComputedStyle(e).display === 'none') return;
       boxes.push({ x0: r.left - mr.left - 4, x1: r.right - mr.left + 4, y0: r.top - mr.top - 4, y1: r.bottom - mr.top + 4 });
     });
@@ -1644,6 +1784,7 @@ const RouteChartUI = (() => {
       }
     }
     renderProfile();
+    if (S.fly) renderFlyCard();
   }
 
   function renderProfile() {
@@ -2352,6 +2493,11 @@ const RouteChartUI = (() => {
   function fitRoute() {
     if (!S || !S.map) return;
     const w = S.route.wps;
+    if (w.length >= 2 && S.fly) {
+      const sh = (window.FlyNav && window.FlyNav.sheetPx && window.FlyNav.sheetPx()) || 120;
+      S.map.fitBounds(L.latLngBounds(w.map(p => [p.lat, p.lon])), { paddingTopLeft: [40, 80], paddingBottomRight: [70, sh + 100], animate: false, maxZoom: 11 });
+      return;
+    }
     if (w.length >= 2) S.map.fitBounds(L.latLngBounds(w.map(p => [p.lat, p.lon])), (S.map.getSize().y < 420 && !S.expanded) ? { paddingTopLeft: [16, 52], paddingBottomRight: [16, 44], animate: false, maxZoom: 11 } : { paddingTopLeft: [34, S.expanded ? 150 : 78], paddingBottomRight: [34, S.expanded ? 140 : 70], animate: false, maxZoom: 11 });
     else if (w.length === 1) S.map.setView([w[0].lat, w[0].lon], 9, { animate: false });
     else S.map.fitBounds(UK_FIT, { animate: false });
@@ -2365,7 +2511,7 @@ const RouteChartUI = (() => {
   function bind() {
     document.querySelectorAll('[data-rc-tab]').forEach(b => b.addEventListener('click', () => setTab(b.getAttribute('data-rc-tab'))));
     bindSearchInput(document.getElementById('rc-q-dep'), p => { setDep(p); fitRoute(); });
-    bindSearchInput(document.getElementById('rc-q-arr'), p => { setArr(p); fitRoute(); });
+    bindSearchInput(document.getElementById('rc-q-arr'), p => { setArr(p); if (S.fly && window.FlyNav && window.FlyNav.sheet) { const q = document.getElementById('rc-q-arr'); if (q) q.blur(); window.FlyNav.sheet('half'); } fitRoute(); });
     bindSearchInput(document.getElementById('rc-q-stop'), p => { addStop(p); fitRoute(); });
     bindSearchInput(document.getElementById('rc-q-via'), p => { addVia(p); const q = document.getElementById('rc-q-via'); if (q) q.value = ''; fitRoute(); });
     const root = document.getElementById('rc');
@@ -2437,7 +2583,26 @@ const RouteChartUI = (() => {
       ev.stopPropagation();
       const k = document.getElementById('rc-key'); k.hidden = !k.hidden;
       ev.currentTarget.setAttribute('aria-expanded', k.hidden ? 'false' : 'true');
+      if (!k.hidden) { const lp = document.getElementById('fp-layerpop'), lb = document.getElementById('fp-layers'); if (lp) lp.hidden = true; if (lb) lb.setAttribute('aria-expanded', 'false'); }
     });
+    /* v73 full screen: the layers button opens the map-mode popover (with the disclaimer); a tap elsewhere closes it and the key */
+    on('fp-layers', ev => {
+      ev.stopPropagation();
+      const lp = document.getElementById('fp-layerpop'); if (!lp) return;
+      lp.hidden = !lp.hidden;
+      ev.currentTarget.setAttribute('aria-expanded', lp.hidden ? 'false' : 'true');
+      if (!lp.hidden) { const k = document.getElementById('rc-key'), kb = document.getElementById('rc-keybtn'); if (k) k.hidden = true; if (kb) kb.setAttribute('aria-expanded', 'false'); }
+    });
+    if (S.fly) {
+      const closePops = (ev) => {
+        if (!S) return;
+        const lp = document.getElementById('fp-layerpop'), k = document.getElementById('rc-key');
+        if (ev && ev.target && ev.target.closest && ev.target.closest('#fp-layerpop, #fp-layers, #rc-key, #rc-keybtn')) return;
+        if (lp && !lp.hidden) { lp.hidden = true; const b = document.getElementById('fp-layers'); if (b) b.setAttribute('aria-expanded', 'false'); }
+        if (k && !k.hidden) { k.hidden = true; const b = document.getElementById('rc-keybtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+      };
+      const rootEl = document.getElementById('rc'); if (rootEl) rootEl.addEventListener('pointerdown', closePops, true);
+    }
     on('rc-play', () => { S.sim.playing ? simPause() : simPlay(); });
     on('rc-nextcall', simNext);
     on('rc-prevcall', simPrev);

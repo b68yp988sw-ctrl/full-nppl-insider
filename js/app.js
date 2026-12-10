@@ -58,7 +58,7 @@
   const ROOT_TABS = new Set(['home', 'airfields', 'study', 'exams', 'plan']);
   /* Which bottom tab each route belongs to (preview layout). */
   const TAB_FOR = {
-    home: 'home', log: 'home', settings: 'home', 'help-terms': 'home', weather: 'home', notams: 'home', 'uk-chart': 'home', fly: 'home',
+    home: 'home', log: 'home', settings: 'home', 'help-terms': 'home', weather: 'home', notams: 'home', 'uk-chart': 'home', fly: 'plan', 'plan-hub': 'plan',
     study: 'study', theory: 'study', subject: 'study', lesson: 'study', flashcards: 'study', 'flash-play': 'study',
     computer: 'study', 'crp-drills': 'study', 'frtol-drills': 'study', glossary: 'study', search: 'study',
     'met-daily': 'study', 'law-currency': 'study', signs: 'study', chart: 'study', 'half-million': 'study',
@@ -121,7 +121,8 @@
     if (n === 'emergency') return { name: 'emergencies' };
     if (n === 'microlight') return { name: 'microlights' };
     if (n === 'circuits') return { name: 'subject', id: 'law' };
-    if (n === 'c42' || n === 'microlights' || n === 'landing' || n === 'emergencies' || n === 'skills') return { name: 'plan' };
+    if (n === 'c42' || n === 'microlights' || n === 'landing' || n === 'emergencies' || n === 'skills') return { name: 'plan-hub' };
+    if (n === 'plan-hub' || n === 'fly') return { name: 'plan' };
     if (n === 'chart' && (route.mode === 'quiz' || route.mode === 'tour')) return { name: 'chart' };
     if (n === 'trip' && route.id) return { name: 'trip' };
     if (n === 'airfields' && route.id) return { name: 'airfields' };
@@ -129,6 +130,8 @@
     if (n === 'theory' || n === 'flashcards' || n === 'computer') return { name: 'study' };
     if (n === 'weak-detail' || n === 'weak-retest') return { name: 'weak' };
     if (n === 'help-terms') return { name: 'settings' };
+    /* v73: the Plan tab is the full-screen map; its checks and prep pages go back to the "Checks and prep" list */
+    if (TAB_FOR[n] === 'plan' && n !== 'plan' && !(n === 'trip' && route.id)) return { name: 'plan-hub' };
     if (TAB_FOR[n] && TAB_FOR[n] !== n) return { name: TAB_FOR[n] };
     if (n === 'settings' || n === 'search' || n === 'weak' || n === 'weak-detail' || n === 'weak-retest' || n === 'met-daily' || n === 'law-currency' || n === 'signs' || n === 'glossary' ||
         n === 'log' || n === 'circuits' || n === 'landing' || n === 'emergencies' ||
@@ -392,7 +395,7 @@
       { go: 'study', icon: 'study', c: 'violet', t: 'Study', s: 'Theory lessons' },
       { go: 'exams', icon: 'exams', c: 'rose', t: 'Exams', s: 'Practice tests' },
       { go: 'airfields', icon: 'airfields', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
-      { go: 'plan', icon: 'plan', c: 'amber', t: 'Plan a flight', s: 'Checks and prep' },
+      { go: 'plan', icon: 'plan', c: 'amber', t: 'Plan a flight', s: 'Map, route and checks' },
       { go: 'uk-chart', icon: 'chart', c: 'teal', t: 'Chart', s: 'Plan a route' },
       { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' }
     ];
@@ -405,11 +408,6 @@
       <div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>
       <nav class="th-grid th-grid-2 th-grid-big" aria-label="Choose what to open">
         ${T.map(tile).join('')}
-        <button type="button" class="th-tile th-wide th-gold" data-go="fly">
-          <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/chart.webp" alt="" width="256" height="256" decoding="async"></span>
-          <span class="th-wide-txt"><span class="th-t">Plan a Flight</span><span class="th-s">Moving map with GPS, live traffic and favourites</span></span>
-          <span class="th-wide-chev" aria-hidden="true">›</span>
-        </button>
         <button type="button" class="th-tile th-wide th-sky" data-go="weather">
           <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/weather.webp" alt="" width="256" height="256" decoding="async"></span>
           <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Satellite, rain, wind, temperature and pressure</span></span>
@@ -492,15 +490,15 @@
       ])}`;
   }
 
+  /* v73: "Checks and prep" (route plan-hub), opened from the bottom sheet of the full-screen Plan a Flight map */
   function viewPlan() {
     setNav('plan');
-    titleEl.textContent = tr('home.sec_plan', 'Plan a flight');
-    btnBack.hidden = true;
+    titleEl.textContent = 'Checks and prep';
+    btnBack.hidden = false;
     const acProf = (typeof AircraftPref !== 'undefined') ? AircraftPref.resolve() : null;
     const checksLabel = acProf ? (acProf.id === 'c42' ? t('aircraft.checks_c42') : t('aircraft.checks')) : t('home.c42');
     return `
       ${hubSection(tr('hub.before', 'Before you go'), [
-        { go: 'fly', icon: '🛩️', title: 'Plan a Flight: moving map', meta: 'From and To, waypoints, GPS position, live traffic, favourites and recent routes' },
         { go: 'flight-prep', icon: '📋', title: tr('home.flight_prep', 'Flight preparation'), meta: tr('hub.fp_meta', 'Aircraft & destination brief') },
         { go: 'trip', icon: '🗺️', title: tr('home.trip', 'Plan a trip'), meta: 'Weather, notices to airmen (NOTAMs), permission, fuel' },
         { go: 'weather', icon: '🌦️', title: 'Live weather', meta: 'Satellite, rain, wind, temperature and pressure maps' },
@@ -1036,7 +1034,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v72-20261210-plan-a-flight</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v73-20261210-fullscreen-map</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
@@ -1096,7 +1094,8 @@
       case 'home': html = viewHome(); break;
       case 'study': html = viewStudy(); break;
       case 'skills': html = viewPlan(); break; /* old Flying skills link */
-      case 'plan': html = viewPlan(); break;
+      case 'plan-hub': html = viewPlan(); break;
+      case 'plan': html = (typeof RouteChartUI !== 'undefined' && typeof FlyNav !== 'undefined') ? RouteChartUI.view(skillsCtx(), { fly: true }) : viewPlan(); break;
       case 'theory': html = viewTheory(); break;
       case 'subject': html = viewSubject(route.id); break;
       case 'lesson': html = viewLesson(route.id); break;
@@ -1149,9 +1148,11 @@
     syncBackButton();
     setNav();
     document.body.dataset.route = route.name;
+    /* v73: Plan a Flight is a full-screen map (no header, clock or tab bar), like Apple Maps */
+    document.documentElement.classList.toggle('fp-open', (route.name === 'plan' || route.name === 'fly') && !!document.getElementById('fp-sheet'));
     if (route.name === 'weather' && typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.mount();
     if (route.name === 'notams' && typeof NotamsUI !== 'undefined') NotamsUI.mount();
-    if ((route.name === 'uk-chart' || route.name === 'fly') && typeof RouteChartUI !== 'undefined') RouteChartUI.mount();
+    if ((route.name === 'uk-chart' || route.name === 'fly' || route.name === 'plan') && typeof RouteChartUI !== 'undefined') RouteChartUI.mount();
     recordActivity();
     if (Store.load().audioMode && route.name === 'lesson') {
       // gentle hint only — user taps Speak

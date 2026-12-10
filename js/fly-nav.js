@@ -1,4 +1,4 @@
-/* Plan a Flight (v72, 10 Dec 2026): the moving-map layer that sits on the UK route chart when it is opened as "Plan a Flight".
+/* Plan a Flight (v72, full screen v73, 10 Dec 2026): the moving-map layer that sits on the UK route chart when it is opened as "Plan a Flight".
  *   - GPS moving map from this phone (Geolocation watchPosition): own aircraft, track trail, follow me, north up,
  *     next waypoint with distance, bearing and time to go
  *   - live traffic overlay: PilotAware Rosetta through a native app bridge when one is present, otherwise an internet
@@ -25,31 +25,37 @@ const FlyNav = (() => {
   /* ---------- markup ---------- */
   const ICON_LOC = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 3 3 10.5l7.2 2.3L12.5 20z" fill="currentColor"/></svg>';
   const ICON_TFC = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M21 15.5v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V8.5l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
-  function mapHtml() {
+  const ICON_N = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.5 17 13h-10z" fill="#ef4444"/><path d="M12 21.5 7 11h10z" fill="currentColor" opacity=".55"/></svg>';
+  /* v73: the round buttons in the floating stack top right (layers and Key come from the route chart) */
+  function stackHtml() {
+    return `<button type="button" class="fp-btn" id="fn-locate" aria-pressed="false" aria-label="Show my position and follow me">${ICON_LOC}</button>
+      <div class="fp-btn fn-north" role="img" aria-label="Map orientation: north up" title="North up: the top of the map is true north">${ICON_N}<small>N</small></div>
+      <button type="button" class="fp-btn" id="fn-traffic" aria-pressed="false" aria-label="Show live traffic">${ICON_TFC}<span class="fn-count" id="fn-count" hidden></span></button>`;
+  }
+  /* navigation banner (top), navigation bar (bottom) and the traffic note */
+  function overlayHtml() {
     return `<div class="fn-nav" id="fn-nav" hidden aria-live="polite"></div>
-      <div class="fn-north" aria-label="Map orientation: north up" title="North up: the top of the map is true north">N<span aria-hidden="true">▲</span><small>North up</small></div>
-      <div class="fn-fabs">
-        <button type="button" class="fn-btn" id="fn-locate" aria-pressed="false" aria-label="Show my position and follow me">${ICON_LOC}</button>
-        <button type="button" class="fn-btn" id="fn-traffic" aria-pressed="false" aria-label="Show live traffic">${ICON_TFC}<span class="fn-count" id="fn-count" hidden></span></button>
+      <div class="fn-navbar" id="fn-navbar" hidden>
+        <span><b id="fn-nb-gs">—</b><small>ground speed (GS)</small></span>
+        <span><b id="fn-nb-trk">—</b><small>track</small></span>
+        <span><b id="fn-nb-alt">—</b><small>GPS altitude</small></span>
+        <button type="button" class="fn-end" data-fn-end="1">End</button>
       </div>
       <div class="fn-tfcnote" id="fn-tfcnote" hidden role="note"></div>`;
   }
-  function panelHtml() {
-    return `<section class="rc-card fn-card" id="fn-card" aria-label="Fly with GPS, favourites, recent routes and traffic">
-      <div class="fn-gpsrow">
-        <button type="button" class="fn-go" id="fn-gps" aria-pressed="false">▶ Start GPS moving map</button>
-      </div>
-      <p class="fn-gpsstat" id="fn-gpsstat" role="status">GPS is off. The moving map uses this phone's own position.</p>
-      <div class="fn-sec">
+  /* sheet sections: favourites, recent routes, live traffic */
+  function sheetHtml() {
+    return `<p class="fn-gpsstat" id="fn-gpsstat" role="status">GPS is off. Tap Go on a route to start the moving map; it uses this phone's own position.</p>
+      <div class="fp-sec fn-sec" id="fn-card">
         <h3 class="fn-h">Favourites</h3>
         <div class="fn-favs" id="fn-favs"></div>
         <div class="fn-favact" id="fn-favact" hidden></div>
       </div>
-      <div class="fn-sec">
+      <div class="fp-sec fn-sec">
         <h3 class="fn-h">Recent routes</h3>
         <ol class="fn-recents" id="fn-recents"></ol>
       </div>
-      <div class="fn-sec fn-tfc" id="fn-tfc">
+      <div class="fp-sec fn-sec fn-tfc" id="fn-tfc">
         <h3 class="fn-h">Live traffic</h3>
         <p class="fn-warn"><b>Not for collision avoidance.</b> Many aircraft carry no electronic conspicuity, and the internet feed can be a minute or more behind. Keep a good lookout.</p>
         <div class="fn-src" id="fn-src-paw"></div>
@@ -58,8 +64,114 @@ const FlyNav = (() => {
           <p class="fn-small">The internet feed (adsb.lol) does not allow a web page to read it directly, so the app reads it through a small relay you control. Paste its address (it starts with https://). Leave empty to try adsb.lol directly.</p>
           <div class="fn-relayrow"><input type="url" id="fn-relay" class="rc-q" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://your-relay.example.workers.dev" aria-label="Traffic relay address"><button type="button" class="rc-btn" id="fn-relay-save">Save</button></div>
         </details>
-      </div>
-    </section>`;
+      </div>`;
+  }
+
+  /* ---------- the bottom sheet (Apple Maps style): collapsed, half and full, dragged by its handle or its body ---------- */
+  const DETENTS = ['collapsed', 'half', 'full'];
+  function vh() { return window.innerHeight || document.documentElement.clientHeight || 800; }
+  function insets() {
+    let p = $('fp-inset');
+    if (!p) { p = document.createElement('div'); p.id = 'fp-inset'; p.setAttribute('aria-hidden', 'true'); p.style.cssText = 'position:fixed;left:0;top:0;width:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)'; document.body.appendChild(p); }
+    const cs = getComputedStyle(p);
+    return { t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0 };
+  }
+  function detentPx(name) {
+    const sh = $('fp-sheet'), wh = $('fp-body'), H = vh(), ins = insets();
+    if (!sh) return 0;
+    const where = sh.querySelector('.fp-where'), grab = $('fp-grab');
+    const col = Math.round((grab ? grab.offsetHeight : 22) + (where ? where.offsetHeight : 50) + 16 + ins.b);
+    if (name === 'collapsed') return col;
+    const full = Math.round(H - ins.t - 64);
+    if (name === 'full') return full;
+    return Math.max(col + 140, Math.min(full - 60, Math.round(H * 0.52)));
+    void wh;
+  }
+  function setSheetPx(h, anim) {
+    const sh = $('fp-sheet'), root = $('rc'); if (!sh || !root) return;
+    const H = vh(), full = detentPx('full');
+    h = Math.max(0, Math.min(full, h));
+    sh.style.height = full + 'px';
+    sh.classList.toggle('drag', !anim);
+    sh.style.transform = `translateY(${Math.round(full - h)}px)`;
+    if (A) A.sheetH = h;
+    if (!root.classList.contains('fp-nav')) root.style.setProperty('--fp-sheet-h', Math.round(h) + 'px');
+    void H;
+  }
+  function sheet(name) {
+    if (!A || !$('fp-sheet')) return;
+    if (DETENTS.indexOf(name) < 0) name = 'half';
+    A.det = name;
+    const sh = $('fp-sheet');
+    sh.setAttribute('data-detent', name);
+    const rt = $('rc'); if (rt) rt.classList.toggle('fp-full', name === 'full');
+    const b = $('fp-body'); if (b && name !== 'full') b.scrollTop = 0;
+    setSheetPx(detentPx(name), true);
+    const hd = $('fp-handle'); if (hd) hd.setAttribute('aria-label', name === 'full' ? 'Show less of the panel' : 'Show more of the panel');
+    if (name !== 'full') { const ae = document.activeElement; if (ae && sh.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) ae.blur(); }
+  }
+  function sheetPx() { return A && A.sheetH != null ? A.sheetH : 120; }
+  function bindSheet() {
+    const sh = $('fp-sheet'), body = $('fp-body'), grab = $('fp-grab');
+    if (!sh || !body || !grab) return;
+    let st = null, justDragged = 0;
+    const down = (e) => {
+      if (e.button > 0 || !A) return;
+      const fromBody = e.currentTarget === body;
+      if (fromBody && (A.det === 'full' && body.scrollTop > 0)) return;
+      if (fromBody && e.target.closest('input[type=range], .rc-suggest, .rc-wps, .rc-profile')) return;
+      st = { y0: e.clientY, h0: A.sheetH || detentPx(A.det), moved: false, id: e.pointerId, el: e.currentTarget, fromBody, t: performance.now(), y: e.clientY };
+    };
+    const move = (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      const dy = e.clientY - st.y0;
+      if (!st.moved) {
+        if (Math.abs(dy) < 8) return;
+        if (st.fromBody && A.det === 'full' && dy < 0) { st = null; return; } /* scroll the content */
+        st.moved = true; try { st.el.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      e.preventDefault();
+      st.vy = (e.clientY - st.y) / Math.max(1, performance.now() - st.t); st.t = performance.now(); st.y = e.clientY;
+      setSheetPx(st.h0 - dy, false);
+    };
+    const up = (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      const s = st; st = null;
+      if (!s.moved) { if (s.el === grab) sheet(A.det === 'collapsed' ? 'half' : A.det === 'half' ? 'full' : 'half'); return; }
+      justDragged = Date.now();
+      const h = A.sheetH, v = performance.now() - s.t > 100 ? 0 : (s.vy || 0), hs = DETENTS.map(detentPx); /* held still before letting go: no flick */
+      /* where the sheet would come to rest after a flick, then the nearest detent */
+      const aim = h - Math.max(-2.5, Math.min(2.5, v)) * 180;
+      let k = 0; hs.forEach((x, i) => { if (Math.abs(x - aim) < Math.abs(hs[k] - aim)) k = i; });
+      sheet(DETENTS[k]);
+    };
+    [grab, body].forEach(el => {
+      el.addEventListener('pointerdown', down);
+      el.addEventListener('pointermove', move, { passive: false });
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointercancel', up);
+    });
+    sh.addEventListener('click', (e) => { if (Date.now() - justDragged < 350) { e.preventDefault(); e.stopPropagation(); } }, true);
+    ['rc-q-arr', 'rc-q-dep', 'rc-q-via', 'rc-q-stop', 'fn-relay'].forEach(id => { const el = $(id); if (el) el.addEventListener('focus', () => { if (A && A.det !== 'full') sheet('full'); }); });
+    A._resize = () => { if (A && !A.navOn) sheet(A.det || 'collapsed'); };
+    window.addEventListener('resize', A._resize);
+    const w = A.api.wps() || [];
+    const hasRoute = w.length >= 2 && !(A.api.pendingArr && A.api.pendingArr());
+    sheet(hasRoute ? 'half' : 'collapsed');
+    if (hasRoute) setTimeout(() => { if (A && !A.own) A.api.fitRoute(); }, 350);
+  }
+  /* navigation mode: the sheet goes away; a banner on top and a small bar at the bottom */
+  function setNavMode(on) {
+    if (!A) return;
+    A.navOn = !!on;
+    const root = $('rc'); if (!root) return;
+    root.classList.toggle('fp-nav', !!on);
+    const bar = $('fn-navbar'); if (bar) bar.hidden = !on;
+    const n = $('fn-nav'); if (n) { n.hidden = !on; if (on && !A.own) n.innerHTML = '<div class="fn-nav-wp"><span class="fn-nav-to">GPS</span><b>Waiting for a GPS position…</b></div>'; }
+    if (on) {
+      const sh = $('fp-sheet'); if (sh) { const ae = document.activeElement; if (ae && sh.contains(ae)) ae.blur(); }
+      requestAnimationFrame(() => { const b = $('fn-navbar'); root.style.setProperty('--fp-sheet-h', (b ? b.offsetHeight : 70) + 'px'); try { A.map.invalidateSize(false); } catch (_) {} });
+    } else sheet('half');
   }
 
   /* ---------- attach / detach ---------- */
@@ -74,6 +186,7 @@ const FlyNav = (() => {
     A.tfcLayer = L.layerGroup().addTo(map);
     map.on('dragstart', onUserPan);
     bindUi();
+    bindSheet();
     renderFavs(); renderRecents(); renderSources(); syncButtons();
     const r = $('fn-relay'); if (r) r.value = prefs().relay || '';
     if (prefs().traffic) startTraffic();
@@ -89,17 +202,18 @@ const FlyNav = (() => {
     try { if (s.wake) s.wake.release(); } catch (_) {}
     clearTimeout(s.tfcTimer); clearInterval(s.fadeTimer);
     try { document.removeEventListener('visibilitychange', s._vis); } catch (_) {}
+    try { if (s._resize) window.removeEventListener('resize', s._resize); } catch (_) {}
   }
   function onUserPan() { if (A && A.follow) { A.follow = false; syncButtons(); } }
 
   /* ---------- UI wiring ---------- */
   function bindUi() {
     const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
-    on('fn-gps', () => { A.watch != null ? stopGps() : startGps(); });
     on('fn-locate', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       A.follow = true; setPref({ follow: true }); syncButtons();
       if (A.watch == null) startGps(); else if (A.own) centreOnOwn(true);
+      if (A.watch != null && !A.own) gpsStat('Waiting for a GPS position… Allow location access if the phone asks.');
     });
     on('fn-traffic', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
@@ -113,7 +227,7 @@ const FlyNav = (() => {
       setPref({ relay: v }); A.net.directBlocked = 0; A.net.backoff = 0; A.net.msg = v ? 'Relay saved. Checking…' : 'Relay removed.'; renderSources();
       if (prefs().traffic) pollSoon(200);
     });
-    const card = $('fn-card');
+    const card = $('fp-body') || $('fn-card');
     if (card) card.addEventListener('click', (ev) => {
       const fv = ev.target.closest('[data-fn-fav]');
       if (fv) { const i = Number(fv.getAttribute('data-fn-fav')); A.favSel = A.favSel === i ? null : i; renderFavs(); return; }
@@ -128,6 +242,10 @@ const FlyNav = (() => {
     });
     const root = $('rc');
     if (root) root.addEventListener('click', (ev) => {
+      const go = ev.target.closest('[data-fn-go]');
+      if (go) { ev.preventDefault(); startGps({ nav: true }); return; }
+      const end = ev.target.closest('[data-fn-end]');
+      if (end) { ev.preventDefault(); stopGps(); return; }
       const st = ev.target.closest('[data-fn-star]');
       if (st) { ev.preventDefault(); toggleStar(st.getAttribute('data-fn-star')); return; }
       const me = ev.target.closest('#fn-mypos');
@@ -136,8 +254,8 @@ const FlyNav = (() => {
   }
   function syncButtons() {
     if (!A) return;
-    const g = $('fn-gps'), on = A.watch != null;
-    if (g) { g.textContent = on ? '■ Stop GPS' : '▶ Start GPS moving map'; g.classList.toggle('on', on); g.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    const on = A.watch != null;
+    try { if (A.api.renderCard) A.api.renderCard(); } catch (_) {}
     const l = $('fn-locate');
     if (l) { const f = on && A.follow; l.classList.toggle('on', f); l.classList.toggle('gps', on && !A.follow); l.setAttribute('aria-pressed', f ? 'true' : 'false'); l.setAttribute('aria-label', f ? 'Following my position' : 'Show my position and follow me'); }
     const t = $('fn-traffic'), to = !!prefs().traffic;
@@ -147,9 +265,14 @@ const FlyNav = (() => {
   }
 
   /* ---------- GPS ---------- */
-  function gpsStat(t) { const el = $('fn-gpsstat'); if (el) el.innerHTML = t; }
-  function startGps() {
+  function gpsStat(t) {
+    const el = $('fn-gpsstat'); if (el) el.innerHTML = t;
+    if (A && A.navOn && !A.own) { const n = $('fn-nav'); if (n) { n.hidden = false; n.innerHTML = `<div class="fn-nav-wp"><span class="fn-nav-to">GPS</span><b class="fn-nav-msg">${t}</b></div>`; } }
+  }
+  function startGps(opt) {
     if (!A) return;
+    if (opt && opt.nav) { setNavMode(true); A.follow = true; setPref({ follow: true }); if (A.own) { updateNav(); centreOnOwn(true); } }
+    if (A.watch != null) { syncButtons(); return; }
     if (!('geolocation' in navigator)) { gpsStat('This browser has no location service, so the moving map cannot run.'); return; }
     A.follow = true; setPref({ follow: true });
     gpsStat('Waiting for a GPS position… Allow location access if the phone asks.');
@@ -167,6 +290,7 @@ const FlyNav = (() => {
     const n = $('fn-nav'); if (n) n.hidden = true;
     if (A.aim) { A.aim.remove(); A.aim = null; }
     gpsStat('GPS is off. Your track so far stays on the map until you leave this page.');
+    if (A.navOn) setNavMode(false);
     syncButtons();
   }
   async function requestWake() {
@@ -212,25 +336,26 @@ const FlyNav = (() => {
     map.setView([A.own.lat, A.own.lon], z, { animate: !!animate });
   }
   function updateNav() {
-    const el = $('fn-nav'); if (!el || !A || !A.own) return;
+    if (!A || !A.own) return;
+    const el = $('fn-nav');
     const o = A.own, wps = A.api.wps() || [];
     const C = K();
-    const nx = wps.length ? C.nextWaypoint(wps, o, A.next) : null;
+    const nx = wps.length >= 2 ? C.nextWaypoint(wps, o, A.next) : null;
     A.next = nx ? nx.idx : null;
-    const gs = o.gsKt != null ? Math.round(o.gsKt) + ' kt' : '—';
-    const trk = o.trk != null ? pad3(o.trk) + '°T' : '—';
-    const alt = o.altFt != null ? Math.round(o.altFt / 10) * 10 + ' ft' : '—';
+    const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+    set('fn-nb-gs', o.gsKt != null ? Math.round(o.gsKt) + ' kt' : '—');
+    set('fn-nb-trk', o.trk != null ? pad3(o.trk) + '°T' : '—');
+    set('fn-nb-alt', o.altFt != null ? Math.round(o.altFt / 10) * 10 + ' ft' : '—');
     let top = '<div class="fn-nav-wp"><span class="fn-nav-to">No route</span><b>Plan a route to see the next waypoint</b></div>';
     if (nx) {
       const p = wps[nx.idx], name = (p.short || p.name || p.icao || ('Point ' + nx.idx));
       const mins = C.minutesToGo(nx.dist, o.gsKt);
       const xt = Math.abs(nx.xtk) >= 0.1 && nx.idx > 0 ? `<span class="fn-xtk">${Math.abs(nx.xtk).toFixed(1)} NM ${nx.xtk > 0 ? 'right' : 'left'} of track</span>` : '';
       top = `<div class="fn-nav-wp"><span class="fn-nav-to">${nx.done ? 'Arrived' : 'Next'}</span><b>${esc(name)}</b>${xt}</div>
-        <div class="fn-nav-big"><span><b>${nm(nx.dist)}</b><small>distance</small></span><span><b>${pad3(nx.brg)}°T</b><small>bearing</small></span><span><b>${mins == null ? '—' : esc(C.fmtMins(mins))}</b><small>time to go</small></span><span><b>${mins == null ? '—' : esc(C.ukClock(Date.now() + mins * 60000))}</b><small>arrival time (ETA), UK</small></span></div>`;
+        <div class="fn-nav-big"><span><b>${nm(nx.dist)}</b><small>distance</small></span><span><b>${pad3(nx.brg)}°T</b><small>bearing</small></span><span><b>${mins == null ? '—' : esc(C.fmtMins(mins))}</b><small>time to go</small></span><span><b>${mins == null ? '—' : esc(C.ukClock(Date.now() + mins * 60000))}</b><small>arrival (ETA) UK</small></span></div>`;
       drawAim(p);
     } else if (A.aim) { A.aim.remove(); A.aim = null; }
-    el.innerHTML = `${top}<div class="fn-nav-row"><span>Ground speed (GS) <b>${gs}</b></span><span>Track <b>${trk}</b></span><span>GPS alt <b>${alt}</b></span></div>`;
-    el.hidden = false;
+    if (el) { el.innerHTML = top; el.hidden = !A.navOn; }
     const acc = o.acc != null ? Math.round(o.acc) + ' m' : 'unknown';
     gpsStat(`GPS on · accuracy about ${esc(acc)} · ${esc(C.ukClock(o.ts))} UK. GPS altitude is not pressure altitude: fly by your altimeter.`);
   }
@@ -491,6 +616,6 @@ const FlyNav = (() => {
     A._recT = setTimeout(() => { const w = A && A.api.wps(); if (w && w.length >= 2 && w[0].lat != null) recordRecent(); }, 4000);
   }
 
-  return { mapHtml, panelHtml, attach, detach, routeChanged, _t: { get A() { return A; }, feed, ingest, renderTargets, poll, startGps, stopGps, replot, recordRecent } };
+  return { stackHtml, overlayHtml, sheetHtml, attach, detach, routeChanged, sheet, sheetPx, _t: { get A() { return A; }, feed, ingest, renderTargets, poll, startGps, stopGps, replot, recordRecent, setNavMode } };
 })();
 if (typeof window !== 'undefined') window.FlyNav = FlyNav;

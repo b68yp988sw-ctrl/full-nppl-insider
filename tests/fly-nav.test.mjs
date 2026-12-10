@@ -157,4 +157,18 @@ test('relay worker: only the adsb.lol point request, only the app\'s own address
   assert.match(w, /https:\/\/api\.adsb\.lol/); assert.match(w, /'https:\/\/b68yp988sw-ctrl\.github\.io'/);
   assert.ok(!/Allow-Origin': '\*'/.test(w)); assert.match(w, /\\\/v2\\\/point\\\//);
 });
+
+test('v73 wiring: Plan a Flight is the full-screen Plan tab with a bottom sheet; no separate Home tile; checks hub kept', () => {
+  const rd = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const app = rd('js/app.js'), rc = rd('js/route-chart-ui.js'), fn = rd('js/fly-nav.js'), css = rd('css/styles.css');
+  assert.ok(!/data-go="fly"/.test(app), 'no separate Plan a Flight tile');
+  assert.ok(/case 'plan': html = \(typeof RouteChartUI[^\n]*fly: true/.test(app), 'Plan tab renders the map');
+  assert.ok(/case 'plan-hub': html = viewPlan\(\)/.test(app), 'checks hub kept as plan-hub');
+  assert.ok(/route\.name === 'plan'\) && typeof RouteChartUI/.test(app), 'map mounted on the Plan tab');
+  assert.ok(/classList\.toggle\('fp-open'/.test(app) && /html\.fp-open \.top-stack, html\.fp-open \.bottom-nav/.test(css), 'header and tab bar hidden on the map');
+  assert.ok(/data-go="plan-hub"[^]*Checks and prep/.test(rc), 'Checks and prep row in the sheet');
+  for (const id of ['fp-sheet', 'fp-handle', 'fp-layers', 'fp-layerpop', 'rc-q-arr', 'fp-routecard', 'rc-stamp', 'rc-moderow', 'rc-fsundo', 'rc-fsclear']) assert.ok(rc.includes('id="' + id + '"'), id);
+  assert.ok(/placeholder="Where to\?"/.test(rc));
+  assert.ok(/const DETENTS = \['collapsed', 'half', 'full'\]/.test(fn) && /function setNavMode/.test(fn) && /id="fn-navbar"/.test(fn));
+});
 console.log(`\n${pass} passed`);
