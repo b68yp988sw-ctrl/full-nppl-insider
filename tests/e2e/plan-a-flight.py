@@ -161,7 +161,8 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     check(tag + ': PilotAware GDL90 from an app bridge appears as traffic (orange)', n == 2 and sorted(pt) == [['G-PAWX', 1800, 90], ['G-PAWY', 2500, 180]], (n, pt))
     check(tag + ': PilotAware shows as connected', 'connected' in pg.inner_text('#fn-src-paw') and 'not connected' not in pg.inner_text('#fn-src-paw'))
     pg.click('#fn-paw-test'); pg.wait_for_timeout(4500)
-    check(tag + ': Check PilotAware Wi-Fi explains the result', '192.168.1.1' in pg.inner_text('#fn-src-paw'))
+    pm = pg.inner_text('#fn-src-paw')
+    check(tag + ': Check PilotAware Wi-Fi explains the result (on https: the browser blocks it)', ('blocked the check' in pm and 'https' in pm) if BASE.startswith('https:') else '192.168.1.1' in pm, pm)
     # modes
     for tb in ('sat', 'simple', 'caa'):
         pg.evaluate("(t)=>RouteChartUI._t.setTab(t)", tb); pg.wait_for_timeout(700)
