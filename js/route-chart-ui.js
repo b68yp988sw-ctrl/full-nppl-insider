@@ -199,23 +199,28 @@ const RouteChartUI = (() => {
   }
   const UNDO_HTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5.5 3 2.5 6l3 3"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M2.8 6h6.7a4 4 0 0 1 0 8H7"/></svg>Undo';
   const EXPAND_HTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 3h4v1.6H4.6V7H3V3zm6 0h4v4h-1.6V4.6H9V3zM3 9h1.6v2.4H7V13H3V9zm8.4 0H13v4H9v-1.6h2.4V9z"/></svg> Expand';
-  function view(ctx) {
+  /* v72: opt.fly = "Plan a Flight": the same chart and route editor with the GPS moving map, live traffic,
+     favourites and recent routes (js/fly-nav.js), and no radio simulator or script. */
+  function view(ctx, opt) {
+    const fly = !!(opt && opt.fly) && typeof window.FlyNav !== 'undefined';
+    const TB = fly ? TABS.filter(t => t.id === 'caa' || t.id === 'sat' || t.id === 'simple') : TABS;
     ctx.setNav('home');
-    ctx.titleEl.textContent = 'UK route chart';
+    ctx.titleEl.textContent = fly ? 'Plan a Flight' : 'UK route chart';
     ctx.btnBack.hidden = false;
-    return `<div class="rc" id="rc">
+    return `<div class="rc${fly ? ' rc-fly' : ''}" id="rc"${fly ? ' data-fly="1"' : ''}>
       <div class="rc-safety" role="note"><b>Not for primary navigation:</b> use the current official Civil Aviation Authority (CAA) chart and Notices to Airmen (NOTAMs). Training aid only.</div>
       <div class="rc-tabs" role="tablist" aria-label="Chart views">
-        ${TABS.map((t, i) => `<button type="button" role="tab" class="rc-tab${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
+        ${TB.map((t, i) => `<button type="button" role="tab" class="rc-tab${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
       </div>
       <div class="rc-stage" id="rc-stage">
         <div class="rc-mapwrap" id="rc-mapwrap">
           <div id="rc-map" class="rc-map rc-t-caa" aria-label="UK route chart"></div>
           <div id="rc-mapmsg" class="rc-mapmsg">Loading the chart…</div>
           <div id="rc-stamp" class="rc-stamp" role="note"><b>Not for primary navigation</b> · use the current official CAA chart and NOTAMs</div>
+          ${fly ? window.FlyNav.mapHtml() : ''}
           <button type="button" class="rc-fab rc-expand" id="rc-expand" aria-expanded="false" aria-label="Expand map">${EXPAND_HTML}</button>
           <div class="rc-fsbar" id="rc-fsbar" role="tablist" aria-label="Chart views (full screen)">
-            ${TABS.map((t, i) => `<button type="button" role="tab" class="rc-fstab${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
+            ${TB.map((t, i) => `<button type="button" role="tab" class="rc-fstab${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
           </div>
           <div class="rc-fscluster" id="rc-fscluster">
           <div class="rc-fsalt" id="rc-fsalt" aria-label="Cruise altitude">
@@ -263,25 +268,31 @@ const RouteChartUI = (() => {
         <section class="rc-script" id="rc-script" hidden aria-label="Radio script: every call on your route"></section>
       </div>
       <section class="rc-card rc-plan" aria-label="Your route">
-        <h3 class="rc-h">Your route</h3>
+        <h3 class="rc-h">${fly ? 'Where are you flying?' : 'Your route'}</h3>
         <div class="rc-ends">
           <div class="rc-search" data-rc-end="dep">
-            <label for="rc-q-dep">Departing from</label>
+            <label for="rc-q-dep">${fly ? 'From <button type="button" class="fn-star" data-fn-star="dep" aria-pressed="false" aria-label="Save as a favourite">☆</button>' : 'Departing from'}</label>
             <input type="search" id="rc-q-dep" class="rc-q" placeholder="e.g. Booker" autocomplete="off" spellcheck="false" aria-label="Departing from: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Booker or EGTB" aria-controls="rc-suggest-dep">
             <div id="rc-suggest-dep" class="rc-suggest" role="listbox" hidden></div>
           </div>
           <button type="button" class="rc-addstop" id="rc-addstop" disabled aria-label="Add a stop-off between departure and arrival"><span class="rc-add-plus" aria-hidden="true">+</span><span class="rc-add-lab">Stop-off</span></button>
           <div class="rc-search" data-rc-end="arr">
-            <label for="rc-q-arr">Arriving at</label>
+            <label for="rc-q-arr">${fly ? 'To <button type="button" class="fn-star" data-fn-star="arr" aria-pressed="false" aria-label="Save as a favourite">☆</button>' : 'Arriving at'}</label>
             <input type="search" id="rc-q-arr" class="rc-q" placeholder="e.g. Shoreham" autocomplete="off" spellcheck="false" aria-label="Arriving at: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Shoreham or EGKA" aria-controls="rc-suggest-arr">
             <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
           </div>
+          ${fly ? '<button type="button" class="fn-mypos fn-mypos-row" id="fn-mypos" aria-label="Use my GPS position as From">◎ Start From my GPS position</button>' : ''}
           <div id="rc-stops" class="rc-stops"></div>
           <div class="rc-search" id="rc-stop-search" hidden data-rc-end="stop">
             <label for="rc-q-stop">Stop-off</label>
             <input type="search" id="rc-q-stop" class="rc-q" placeholder="e.g. Popham or EGHP" autocomplete="off" spellcheck="false" aria-label="Stop-off: search an airfield to land at on the way" aria-controls="rc-suggest-stop">
             <div id="rc-suggest-stop" class="rc-suggest" role="listbox" hidden></div>
           </div>
+          ${fly ? `<div class="rc-search fn-via" data-rc-end="via">
+            <label for="rc-q-via">Add a waypoint <small>(flown over, not landed at; or tap the map)</small></label>
+            <input type="search" id="rc-q-via" class="rc-q" placeholder="e.g. Lasham or a VRP" autocomplete="off" spellcheck="false" aria-label="Add a waypoint: search an airfield or visual reporting point (VRP) to fly over on the way" aria-controls="rc-suggest-via">
+            <div id="rc-suggest-via" class="rc-suggest" role="listbox" hidden></div>
+          </div>` : ''}
         </div>
         <ol class="rc-wps" id="rc-wps"></ol>
         <div class="rc-btnrow">
@@ -289,6 +300,7 @@ const RouteChartUI = (() => {
           <button type="button" class="rc-btn" id="rc-reverse">Reverse</button>
           <button type="button" class="rc-btn" id="rc-clear">Clear</button>
         </div>
+        ${fly ? '<details class="fn-more"><summary>Altitude, wind, nav log and route check</summary>' : ''}
         <div class="rc-alt">
           <label for="rc-alt-r" class="rc-alt-lab">Cruise altitude <small>feet (ft) above mean sea level (AMSL), on the regional QNH</small></label>
           <div class="rc-alt-row">
@@ -312,8 +324,10 @@ const RouteChartUI = (() => {
         </div>
         <div id="rc-summary" class="rc-summary"></div>
         <div class="rc-profile-wrap"><p class="rc-sub">Altitude profile: your altitude against the airspace you fly under or through</p><div id="rc-profile" class="rc-profile"></div></div>
+        ${fly ? '<section class="rc-analysis fn-analysis" id="rc-analysis" aria-label="Route check"></section></details>' : ''}
       </section>
-      <section class="rc-card rc-analysis" id="rc-analysis" aria-label="Route check"></section>
+      ${fly ? '' : '<section class="rc-card rc-analysis" id="rc-analysis" aria-label="Route check"></section>'}
+      ${fly ? window.FlyNav.panelHtml() : ''}
       <section class="card ht-row-card rc-learn" aria-label="Help and chart lessons">
         <button type="button" class="ht-row" data-go="help-terms">
           <span class="ht-row-t"><b>Help &amp; terms</b><small>Sources, credits and the full disclaimer</small></span>
@@ -403,7 +417,7 @@ const RouteChartUI = (() => {
     renderMapExtras();
     if (id === 'sim') simPrepare();
     else { if (S.plane) { S.plane.remove(); S.plane = null; } drawJoinTail(); }
-    setTimeout(() => { try { S.map.invalidateSize(); if (S.route.wps.length >= 2) fitRoute(); } catch (_) {} }, 50);
+    setTimeout(() => { try { S.map.invalidateSize(); refit(); } catch (_) {} }, 50);
   }
   function applyBase() {
     if (!S || !S.map) return;
@@ -1221,6 +1235,27 @@ const RouteChartUI = (() => {
       if (S.tab === 'sim') simPrepare();
     }
     syncMapClear();
+    if (S.fly && window.FlyNav) window.FlyNav.routeChanged();
+  }
+  /* v72 Plan a Flight: what the moving map (js/fly-nav.js) may do with the route */
+  function attachFly() {
+    if (!S || !S.map || !window.FlyNav) return;
+    window.FlyNav.attach({
+      map: S.map,
+      wps: () => (S ? S.route.wps : []),
+      pendingArr: () => !!(S && S.pendingArr),
+      setDep: (p) => { if (S) setDep(p); },
+      setArr: (p) => { if (S) setArr(p); },
+      loadWps: (wps) => { if (!S) return; pushUndo(); S.route.wps = wps.map(p => cleanTp(Object.assign({}, p, { stop: !!p.stop }))); S.route.legAlts = []; S.pendingArr = false; changed({ altChanged: true }); },
+      fitRoute: () => fitRoute(),
+      setAddMode: (on) => { if (S) setAddMode(on); }
+    });
+  }
+  /* while following the GPS position, a tab change or full screen keeps the aircraft in view instead of fitting the route */
+  function refit() {
+    const A = S && S.fly && window.FlyNav && window.FlyNav._t.A;
+    if (A && A.own && A.follow) { try { S.map.setView([A.own.lat, A.own.lon], Math.max(S.map.getZoom(), 8), { animate: false }); } catch (_) {} return; }
+    if (S.route.wps.length >= 2) fitRoute();
   }
   /* Simple tab: distance / time pill at the top and a vertical profile strip along the bottom of the map */
   function renderMapExtras() {
@@ -2228,7 +2263,7 @@ const RouteChartUI = (() => {
       btn.innerHTML = S.expanded ? '✕ Close' : EXPAND_HTML;
     }
     syncMapClear();
-    setTimeout(() => { try { S.map.invalidateSize(); if (S.route.wps.length >= 2) fitRoute(); } catch (_) {} }, 60);
+    setTimeout(() => { try { S.map.invalidateSize(); refit(); } catch (_) {} }, 60);
   }
 
   /* ---------- binding ---------- */
@@ -2293,6 +2328,13 @@ const RouteChartUI = (() => {
     if (box) box.hidden = true;
     if (q) q.value = '';
   }
+  /* v72 Plan a Flight: a named waypoint flown over (not a stop-off), placed just before the arrival */
+  function addVia(p) {
+    const w = S.route.wps;
+    p = Object.assign({}, p, { stop: false });
+    if (w.length >= 2 && !S.pendingArr) insertWp(w.length - 1, p);
+    else { pushUndo(); w.push(p); changed(); }
+  }
   function replaceStop(i, p) {
     if (!(i > 0 && i < S.route.wps.length - 1)) return;
     pushUndo();
@@ -2325,6 +2367,7 @@ const RouteChartUI = (() => {
     bindSearchInput(document.getElementById('rc-q-dep'), p => { setDep(p); fitRoute(); });
     bindSearchInput(document.getElementById('rc-q-arr'), p => { setArr(p); fitRoute(); });
     bindSearchInput(document.getElementById('rc-q-stop'), p => { addStop(p); fitRoute(); });
+    bindSearchInput(document.getElementById('rc-q-via'), p => { addVia(p); const q = document.getElementById('rc-q-via'); if (q) q.value = ''; fitRoute(); });
     const root = document.getElementById('rc');
     if (root) root.addEventListener('click', ev => {
       const del = ev.target.closest('[data-rc-del]');
@@ -2434,7 +2477,7 @@ const RouteChartUI = (() => {
   async function mount() {
     const root = document.getElementById('rc');
     if (!root) return;
-    S = { tab: 'caa', route: readRoute(), undo: [], clearArmed: false, clearArm: 0, dragging: false, addMode: true, expanded: false, pendingArr: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
+    S = { fly: root.getAttribute('data-fly') === '1' && typeof window.FlyNav !== 'undefined', tab: 'caa', route: readRoute(), undo: [], clearArmed: false, clearArm: 0, dragging: false, addMode: true, expanded: false, pendingArr: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
       sim: { s: 0, total: 0, speed: 60, playing: false, lastCall: -2, speak: true, hold: 0 } };
     const mine = S;
     bind();
@@ -2515,6 +2558,7 @@ const RouteChartUI = (() => {
     analyseNow();
     renderPlan(); renderAnalysis(); renderKey();
     drawAirspace(); drawPoints(); drawRoute();
+    if (S.fly) attachFly();
     try {
       S.notamData = await loadNotams();
       if (S !== mine) return;
@@ -2534,6 +2578,7 @@ const RouteChartUI = (() => {
     try { if (s && s._legHoldEnd) s._legHoldEnd(); } catch (_) {}
     S = null;
     if (!s) return;
+    try { if (s.fly && window.FlyNav) window.FlyNav.detach(); } catch (_) {}
     try { if (s.sim.raf) cancelAnimationFrame(s.sim.raf); } catch (_) {}
     try { if (s._docClick) document.removeEventListener('click', s._docClick); } catch (_) {}
     try { if (s._onKey) document.removeEventListener('keydown', s._onKey); } catch (_) {}
@@ -2542,6 +2587,6 @@ const RouteChartUI = (() => {
     try { if (s.map) s.map.remove(); } catch (_) {}
   }
 
-  return { view, mount, unmount, _t: { get S() { return S; }, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo, clearRoute, simJump, simNext, simPrev, simNextCall, simPrevCall, planeSnap, changed } };
+  return { view, mount, unmount, _t: { get S() { return S; }, addVia, setTab, simSeek, simPlay, simPause, fitRoute, searchAirfields, styleFor, relevantSimple, setExpanded, bannerLine, renderScript, undo, clearRoute, simJump, simNext, simPrev, simNextCall, simPrevCall, planeSnap, changed } };
 })();
 window.RouteChartUI = RouteChartUI;

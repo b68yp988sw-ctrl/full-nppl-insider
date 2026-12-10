@@ -58,7 +58,7 @@
   const ROOT_TABS = new Set(['home', 'airfields', 'study', 'exams', 'plan']);
   /* Which bottom tab each route belongs to (preview layout). */
   const TAB_FOR = {
-    home: 'home', log: 'home', settings: 'home', 'help-terms': 'home', weather: 'home', notams: 'home', 'uk-chart': 'home',
+    home: 'home', log: 'home', settings: 'home', 'help-terms': 'home', weather: 'home', notams: 'home', 'uk-chart': 'home', fly: 'home',
     study: 'study', theory: 'study', subject: 'study', lesson: 'study', flashcards: 'study', 'flash-play': 'study',
     computer: 'study', 'crp-drills': 'study', 'frtol-drills': 'study', glossary: 'study', search: 'study',
     'met-daily': 'study', 'law-currency': 'study', signs: 'study', chart: 'study', 'half-million': 'study',
@@ -405,6 +405,11 @@
       <div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>
       <nav class="th-grid th-grid-2 th-grid-big" aria-label="Choose what to open">
         ${T.map(tile).join('')}
+        <button type="button" class="th-tile th-wide th-gold" data-go="fly">
+          <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/chart.webp" alt="" width="256" height="256" decoding="async"></span>
+          <span class="th-wide-txt"><span class="th-t">Plan a Flight</span><span class="th-s">Moving map with GPS, live traffic and favourites</span></span>
+          <span class="th-wide-chev" aria-hidden="true">›</span>
+        </button>
         <button type="button" class="th-tile th-wide th-sky" data-go="weather">
           <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/weather.webp" alt="" width="256" height="256" decoding="async"></span>
           <span class="th-wide-txt"><span class="th-t">Live weather</span><span class="th-s">Satellite, rain, wind, temperature and pressure</span></span>
@@ -495,6 +500,7 @@
     const checksLabel = acProf ? (acProf.id === 'c42' ? t('aircraft.checks_c42') : t('aircraft.checks')) : t('home.c42');
     return `
       ${hubSection(tr('hub.before', 'Before you go'), [
+        { go: 'fly', icon: '🛩️', title: 'Plan a Flight: moving map', meta: 'From and To, waypoints, GPS position, live traffic, favourites and recent routes' },
         { go: 'flight-prep', icon: '📋', title: tr('home.flight_prep', 'Flight preparation'), meta: tr('hub.fp_meta', 'Aircraft & destination brief') },
         { go: 'trip', icon: '🗺️', title: tr('home.trip', 'Plan a trip'), meta: 'Weather, notices to airmen (NOTAMs), permission, fuel' },
         { go: 'weather', icon: '🌦️', title: 'Live weather', meta: 'Satellite, rain, wind, temperature and pressure maps' },
@@ -1030,7 +1036,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v71-20261209-circuit-joins</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v72-20261210-plan-a-flight</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
@@ -1129,6 +1135,7 @@
       case 'weather': html = (typeof LiveWeatherUI !== 'undefined') ? LiveWeatherUI.view(skillsCtx()) : '<p>Live weather is unavailable.</p>'; break;
       case 'notams': html = (typeof NotamsUI !== 'undefined') ? NotamsUI.view(skillsCtx()) : '<p>NOTAMs are unavailable.</p>'; break;
       case 'uk-chart': html = (typeof RouteChartUI !== 'undefined') ? RouteChartUI.view(skillsCtx()) : '<p>The route chart is unavailable.</p>'; break;
+      case 'fly': html = (typeof RouteChartUI !== 'undefined' && typeof FlyNav !== 'undefined') ? RouteChartUI.view(skillsCtx(), { fly: true }) : '<p>Plan a Flight is unavailable.</p>'; break;
       case 'settings': html = viewSettings(); break;
       case 'help-terms': html = viewHelpTerms(); break;
       default: html = viewHome();
@@ -1144,7 +1151,7 @@
     document.body.dataset.route = route.name;
     if (route.name === 'weather' && typeof LiveWeatherUI !== 'undefined') LiveWeatherUI.mount();
     if (route.name === 'notams' && typeof NotamsUI !== 'undefined') NotamsUI.mount();
-    if (route.name === 'uk-chart' && typeof RouteChartUI !== 'undefined') RouteChartUI.mount();
+    if ((route.name === 'uk-chart' || route.name === 'fly') && typeof RouteChartUI !== 'undefined') RouteChartUI.mount();
     recordActivity();
     if (Store.load().audioMode && route.name === 'lesson') {
       // gentle hint only — user taps Speak
