@@ -85,9 +85,24 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     check(tag + ': floating buttons top right: layers, Key, follow me, north up, traffic', all(onscreen(x) for x in ('#fp-layers', '#rc-keybtn', '#fn-locate', '.fn-north', '#fn-traffic')) and st['r'] > W - 20 and st['t'] < 80, st)
     check(tag + ': Circuits button is in the floating stack', pg.evaluate("()=>!!document.querySelector('.fp-stack #rc-circbtn')"))
     check(tag + ': no simulator controls', pg.query_selector('#rc-simfab') is None and pg.query_selector('#rc-script') is None)
-    # bottom sheet: collapsed = "Where to?" only
+    # v74: Simple map by default, no route restored, new labels
+    check(tag + ': the map opens on the Simple style', pg.evaluate("()=>RouteChartUI._t.S.tab") == 'simple' and pg.evaluate("()=>document.getElementById('rc-map').classList.contains('rc-t-simple')"))
+    check(tag + ': the layers popover marks Simple as chosen', 'on' in (pg.get_attribute('#fp-layerpop [data-rc-tab="simple"]', 'class') or ''))
+    stored = pg.evaluate("""()=>{localStorage.setItem('nppl_uk_chart_route_v1', JSON.stringify({wps:[{lat:51.6117,lon:-0.8083,name:'Wycombe Air Park (Booker)',short:'Wycombe Air Park (Booker)',icao:'EGTB',src:'UK AIP',stop:false},{lat:50.8356,lon:-0.2972,name:'Shoreham',short:'Shoreham',icao:'EGKA',src:'UK AIP',stop:false}],alt:2000,legAlts:[],tas:80,wind:{dir:0,kt:0,ref:'T'}})); return localStorage.getItem('nppl_uk_chart_route_v1')}""")
+    pg.reload(); pg.wait_for_timeout(1500)
+    if pg.query_selector('#gate-ack') and pg.is_visible('#gate-ack'): pg.check('#gate-ack'); pg.click('#gate-enter'); pg.wait_for_timeout(500)
+    clickif('[data-lang="en"]'); clickif('#lang-continue'); clickif('[data-ac-variant]'); clickif('#ac-continue')
+    pg.evaluate("document.querySelectorAll('#pwa-install-hint,#splash').forEach(e=>e.remove())")
+    pg.click('.th-tile[data-go="plan"]')
+    pg.wait_for_function("()=>window.FlyNav && FlyNav._t.A && RouteChartUI._t.S && RouteChartUI._t.S.data", timeout=40000); pg.wait_for_timeout(1500)
+    check(tag + ': after a relaunch, Plan a Flight starts with no route even though a route was stored', pg.evaluate("()=>RouteChartUI._t.S.route.wps.length") == 0 and pg.evaluate("()=>document.getElementById('rc-q-arr').value") == '', pg.evaluate("()=>RouteChartUI._t.S.route.wps"))
+    check(tag + ': the stored route is left untouched for the UK route chart', 'EGKA' in (pg.evaluate("()=>localStorage.getItem('nppl_uk_chart_route_v1')") or ''))
+    check(tag + ': still on the Simple style after a relaunch', pg.evaluate("()=>RouteChartUI._t.S.tab") == 'simple')
+    labs = pg.evaluate("()=>[document.querySelector('.fp-tolab').textContent.trim(), document.querySelector('.fp-fromlab').textContent.trim()]")
+    check(tag + ': labels say Flying to and Flying from', labs == ['Flying to', 'Flying from'] and 'Where to' not in pg.inner_text('#fp-sheet'), labs)
+    # bottom sheet: collapsed = Flying to only
     check(tag + ': with no route the sheet opens collapsed', det() == 'collapsed', det())
-    check(tag + ': collapsed shows the "Where to?" search', onscreen('#rc-q-arr') and pg.get_attribute('#rc-q-arr', 'placeholder') == 'Where to?')
+    check(tag + ': collapsed shows the Flying to search and its label', onscreen('#rc-q-arr') and onscreen('.fp-tolab'))
     check(tag + ': collapsed hides everything else (From is below the screen)', not onscreen('#rc-q-dep') and not onscreen('#fn-recents'), R('#rc-q-dep'))
     # layers popover
     pg.click('#fp-layers'); pg.wait_for_timeout(300)
@@ -117,7 +132,7 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     check(tag + ': tapping again opens it full', det() == 'full' and R('#fp-sheet')['t'] < 120, (det(), R('#fp-sheet')))
     sheet('collapsed')
     pg.click('#rc-q-arr'); pg.wait_for_timeout(450)
-    check(tag + ': tapping "Where to?" opens the sheet full for searching', det() == 'full', det())
+    check(tag + ': tapping the Flying to search opens the sheet full for searching', det() == 'full', det())
     # plan: From and To by search
     def pick(sel, q):
         if det() != 'full': sheet('full')
@@ -138,7 +153,7 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     # favourites
     pg.click('[data-fn-star="arr"]'); pg.wait_for_timeout(300)
     favs = pg.evaluate("()=>JSON.parse(localStorage.getItem('nppl_fly_favs_v1')||'[]')")
-    check(tag + ': ☆ in the "Where to?" bar saves Shoreham as a favourite (localStorage)', len(favs) == 1 and favs[0]['icao'] == 'EGKA' and pg.inner_text('[data-fn-star="arr"]') == '★', favs)
+    check(tag + ': ☆ in the Flying to box saves Shoreham as a favourite (localStorage)', len(favs) == 1 and favs[0]['icao'] == 'EGKA' and pg.inner_text('[data-fn-star="arr"]') == '★', favs)
     check(tag + ': the favourite shows in Favourites', 'Shoreham' in pg.inner_text('#fn-favs'))
     # recents (recorded 4 s after the last change)
     pg.wait_for_timeout(4500)

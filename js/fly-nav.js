@@ -79,8 +79,13 @@ const FlyNav = (() => {
   function detentPx(name) {
     const sh = $('fp-sheet'), wh = $('fp-body'), H = vh(), ins = insets();
     if (!sh) return 0;
-    const where = sh.querySelector('.fp-where'), grab = $('fp-grab');
-    const col = Math.round((grab ? grab.offsetHeight : 22) + (where ? where.offsetHeight : 50) + 16 + ins.b);
+    const where = sh.querySelector('.fp-where'), grab = $('fp-grab'), body = $('fp-body');
+    /* v74: from the top of the sheet down to the bottom of the Flying to box (plus breathing room) */
+    let top = 22 + 50;
+    if (where) top = where.getBoundingClientRect().bottom - sh.getBoundingClientRect().top;
+    else if (grab) top = grab.offsetHeight + 50;
+    void body;
+    const col = Math.round(top + 14 + ins.b);
     if (name === 'collapsed') return col;
     const full = Math.round(H - ins.t - 64);
     if (name === 'full') return full;
@@ -559,7 +564,7 @@ const FlyNav = (() => {
     const el = $('fn-favs'); if (!el || !A) return;
     const favs = jget(FAV_KEY, []);
     el.innerHTML = favs.length ? favs.map((f, i) => `<button type="button" class="fn-fav${A.favSel === i ? ' on' : ''}" data-fn-fav="${i}" aria-expanded="${A.favSel === i}"><span aria-hidden="true">★</span>${esc(f.short || f.name || f.icao || 'Saved point')}${f.icao ? ` <small>${esc(f.icao)}</small>` : ''}</button>`).join('')
-      : '<p class="fn-small">No favourites yet. Tap the ☆ beside From or To to save a place here.</p>';
+      : '<p class="fn-small">No favourites yet. Tap the ☆ beside Flying from or Flying to to save a place here.</p>';
     const act = $('fn-favact');
     if (act) {
       const f = A.favSel != null ? favs[A.favSel] : null;
@@ -602,7 +607,7 @@ const FlyNav = (() => {
     const set = () => { const o = A.own; A.api.setDep({ lat: Math.round(o.lat * 1e5) / 1e5, lon: Math.round(o.lon * 1e5) / 1e5, name: 'My position', short: 'My position', icao: '', src: 'GPS', stop: false, tp: false }); A.api.fitRoute(); };
     if (A.own) { set(); return; }
     if (A.watch == null) startGps();
-    gpsStat('Waiting for a GPS position to use as From…');
+    gpsStat('Waiting for a GPS position to use as Flying from…');
     const t0 = Date.now();
     const iv = setInterval(() => { if (!A) { clearInterval(iv); return; } if (A.own) { clearInterval(iv); set(); } else if (Date.now() - t0 > 30000) clearInterval(iv); }, 500);
   }

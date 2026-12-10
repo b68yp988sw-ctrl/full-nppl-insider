@@ -90,6 +90,18 @@ const RouteChartUI = (() => {
     const b = afByIcao('EGTB');
     return { wps: b ? [b] : [], alt: 2000, legAlts: [], tas: DEF_TAS, wind: cleanWind(null), fuelLph: (window.RouteChartCore && RouteChartCore.DEF_FUEL_LPH) || 15 };
   }
+  /* v74: Plan a Flight starts with no route each time the app is launched (nothing stored is restored by itself). Altitude, true
+     airspeed (TAS), wind and fuel settings are kept; the route itself can be brought back by tapping a recent route. */
+  let flySession = null; /* v74: the route planned in Plan a Flight during this app session (memory only, gone when the app is closed) */
+  function flyStartRoute(fly) {
+    const r = readRoute();
+    if (fly) {
+      r.wps = flySession ? flySession.wps.map(p => cleanTp(Object.assign({}, p))) : [];
+      r.legAlts = flySession ? flySession.legAlts.slice() : [];
+    }
+    return r;
+  }
+  function flyStartPending(fly) { return !!(fly && flySession && flySession.pendingArr); }
   function cleanWind(w) {
     w = w || {};
     const dir = Number(w.dir), kt = Number(w.kt);
@@ -102,6 +114,8 @@ const RouteChartUI = (() => {
   }
   function saveRoute() {
     if (!S) return;
+    /* v74: Plan a Flight opens with no route; until the pilot plots one, the route stored by the UK route chart is left as it was */
+    if (S.fly && !S.routeDirty && !(S.route.wps && S.route.wps.length)) return;
     try { localStorage.setItem(KEY, JSON.stringify({ wps: S.route.wps.map(p => ({ lat: p.lat, lon: p.lon, name: p.name, short: p.short, icao: p.icao || '', src: p.src || '', stop: !!p.stop, tp: !!p.tp })), alt: S.route.alt, legAlts: S.route.legAlts, tas: S.route.tas, wind: S.route.wind, fuelLph: S.route.fuelLph })); } catch (_) {}
   }
   function callsign() { try { return (localStorage.getItem(CS_KEY) || 'G-XXXX').toUpperCase(); } catch (_) { return 'G-XXXX'; } }
@@ -352,7 +366,7 @@ const RouteChartUI = (() => {
     return `<div class="rc fp" id="rc" data-fly="1">
       <div class="rc-stage fp-stage" id="rc-stage">
         <div class="rc-mapwrap fp-mapwrap" id="rc-mapwrap">
-          <div id="rc-map" class="rc-map rc-t-caa" aria-label="Plan a Flight map"></div>
+          <div id="rc-map" class="rc-map rc-t-simple" aria-label="Plan a Flight map"></div>
           <div id="rc-mapmsg" class="rc-mapmsg">Loading the chart…</div>
           <div id="rc-toast" class="rc-toast" hidden role="alert"></div>
           <div class="rc-nmpill" id="rc-nmpill" hidden></div>
@@ -370,7 +384,7 @@ const RouteChartUI = (() => {
         <div class="fp-pop" id="fp-layerpop" hidden role="dialog" aria-label="Map mode">
           <h3>Map</h3>
           <div class="fp-modes" role="tablist" aria-label="Map mode">
-            ${TB.map((t, i) => `<button type="button" role="tab" class="fp-mode${i === 0 ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${i === 0}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
+            ${TB.map((t, i) => `<button type="button" role="tab" class="fp-mode${t.id === 'simple' ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${t.id === 'simple' ? 'true' : 'false'}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
           </div>
           <p class="fp-disc"><b>Not for primary navigation:</b> use the current official Civil Aviation Authority (CAA) chart and Notices to Airmen (NOTAMs). Training aid only. Traffic is not for collision avoidance.</p>
           <button type="button" class="fp-link" data-go="help-terms">Help &amp; terms: sources, credits and the full disclaimer ›</button>
@@ -381,23 +395,26 @@ const RouteChartUI = (() => {
           <button type="button" class="rc-fab rc-fsundo" id="rc-fsundo" hidden aria-label="Undo the last change">${UNDO_HTML}</button>
           <button type="button" class="rc-fab rc-fsclear" id="rc-fsclear" hidden aria-label="Clear the route">${CLEAR_HTML}</button>
         </div>
-        <section class="fp-sheet" id="fp-sheet" aria-label="Where to? Route, favourites and recent routes" data-detent="collapsed">
+        <section class="fp-sheet" id="fp-sheet" aria-label="Flying from and flying to, route, favourites and recent routes" data-detent="collapsed">
           <div class="fp-grab" id="fp-grab"><button type="button" class="fp-handle" id="fp-handle" aria-label="Show more or less of the panel"></button></div>
           <div class="fp-body" id="fp-body">
+            <div class="fp-sec fp-route" id="fp-route">
             <div class="rc-search fp-where" data-rc-end="arr">
+              <label class="fp-endlab fp-tolab" for="rc-q-arr"><i class="fp-dot fp-dot-b" aria-hidden="true"></i>Flying to</label>
               <span class="fp-mag" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
-              <input type="search" id="rc-q-arr" class="rc-q fp-q" placeholder="Where to?" autocomplete="off" spellcheck="false" aria-label="Where to? Search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Shoreham or EGKA" aria-controls="rc-suggest-arr">
+              <input type="search" id="rc-q-arr" class="rc-q fp-q" placeholder="e.g. Shoreham or EGKA" autocomplete="off" spellcheck="false" aria-label="Flying to: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Shoreham or EGKA" aria-controls="rc-suggest-arr">
               <button type="button" class="fn-star" data-fn-star="arr" aria-pressed="false" aria-label="Save as a favourite">☆</button>
               <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
             </div>
             <div class="fp-from">
               <div class="rc-search fp-fromq" data-rc-end="dep">
-                <label for="rc-q-dep">From</label>
-                <input type="search" id="rc-q-dep" class="rc-q" placeholder="e.g. Booker" autocomplete="off" spellcheck="false" aria-label="From: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Booker or EGTB" aria-controls="rc-suggest-dep">
+                <label class="fp-endlab fp-fromlab" for="rc-q-dep"><i class="fp-dot fp-dot-a" aria-hidden="true"></i>Flying from</label>
+                <input type="search" id="rc-q-dep" class="rc-q" placeholder="Flying from" autocomplete="off" spellcheck="false" aria-label="Flying from: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Booker or EGTB" aria-controls="rc-suggest-dep">
                 <button type="button" class="fn-star" data-fn-star="dep" aria-pressed="false" aria-label="Save as a favourite">☆</button>
                 <div id="rc-suggest-dep" class="rc-suggest" role="listbox" hidden></div>
               </div>
               <button type="button" class="fn-mypos" id="fn-mypos" aria-label="Use my GPS position as From">◎ My position</button>
+            </div>
             </div>
             <div class="fp-card fp-routecard" id="fp-routecard" hidden></div>
             <div class="fp-sec">
@@ -474,10 +491,11 @@ const RouteChartUI = (() => {
     const live = !!(window.FlyNav && window.FlyNav._t.A && window.FlyNav._t.A.watch != null);
     el.hidden = false;
     el.innerHTML = `<div class="fp-rc-h"><b>${nmTxt(w[0], 0)}</b><span aria-hidden="true">→</span><b>${nmTxt(w[w.length - 1], w.length - 1)}</b></div>
+      ${live ? '<button type="button" class="fp-go fp-go-end" data-fn-end="1">End navigation</button>' : '<button type="button" class="fp-go" data-fn-go="1">Go</button>'}
       <div class="fp-rc-stats"><span><b>${nm(tot)}</b><small>distance</small></span><span><b>${hm(mins)}</b><small>flying time</small></span><span><b>${L_.length}</b><small>${L_.length === 1 ? 'leg' : 'legs'}</small></span></div>
       <ol class="fp-legs">${L_.map((l, i) => `<li><span>${esc(shortLabel(l.from, i))} → ${esc(shortLabel(l.to, i + 1))}</span><span>${l.dist.toFixed(1)} NM · ${pad3(l.trackM)}°M${l.wt && l.wt.ok ? ' · ' + Math.round(l.minutes) + ' min' : ''}</span></li>`).join('')}</ol>
       <p class="fp-rc-note">TAS ${S.route.tas}\u00a0kt${S.route.wind.kt > 0 ? `, wind ${pad3(S.route.wind.dir)}°${S.route.wind.ref} / ${S.route.wind.kt}\u00a0kt` : ', still air'}. Set them under Altitude, wind, nav log and route check.</p>
-      ${live ? '<button type="button" class="fp-go fp-go-end" data-fn-end="1">End navigation</button>' : '<button type="button" class="fp-go" data-fn-go="1">Go</button>'}`;
+      `;
   }
 
   /* ---------- styles per tab ---------- */
@@ -1362,6 +1380,7 @@ const RouteChartUI = (() => {
   }
   function changed(opts) {
     if (!S) return;
+    if (S.route.wps && S.route.wps.length) S.routeDirty = true;
     saveRoute();
     analyseNow();
     renderPlan();
@@ -2642,7 +2661,7 @@ const RouteChartUI = (() => {
   async function mount() {
     const root = document.getElementById('rc');
     if (!root) return;
-    S = { fly: root.getAttribute('data-fly') === '1' && typeof window.FlyNav !== 'undefined', tab: 'caa', route: readRoute(), undo: [], clearArmed: false, clearArm: 0, dragging: false, addMode: true, expanded: false, pendingArr: false, data: null, notamData: null, analysis: null, notams: null, calls: [],
+    S = { fly: root.getAttribute('data-fly') === '1' && typeof window.FlyNav !== 'undefined', tab: (root.getAttribute('data-fly') === '1' && typeof window.FlyNav !== 'undefined') ? 'simple' : 'caa', route: flyStartRoute(root.getAttribute('data-fly') === '1' && typeof window.FlyNav !== 'undefined'), undo: [], clearArmed: false, clearArm: 0, dragging: false, addMode: true, expanded: false, pendingArr: flyStartPending(root.getAttribute('data-fly') === '1' && typeof window.FlyNav !== 'undefined'), data: null, notamData: null, analysis: null, notams: null, calls: [],
       sim: { s: 0, total: 0, speed: 60, playing: false, lastCall: -2, speak: true, hold: 0 } };
     const mine = S;
     bind();
@@ -2743,6 +2762,7 @@ const RouteChartUI = (() => {
     try { if (s && s._legHoldEnd) s._legHoldEnd(); } catch (_) {}
     S = null;
     if (!s) return;
+    try { if (s.fly) flySession = s.route.wps.length ? { wps: JSON.parse(JSON.stringify(s.route.wps)), legAlts: (s.route.legAlts || []).slice(), pendingArr: !!s.pendingArr } : null; } catch (_) {}
     try { if (s.fly && window.FlyNav) window.FlyNav.detach(); } catch (_) {}
     try { if (s.sim.raf) cancelAnimationFrame(s.sim.raf); } catch (_) {}
     try { if (s._docClick) document.removeEventListener('click', s._docClick); } catch (_) {}

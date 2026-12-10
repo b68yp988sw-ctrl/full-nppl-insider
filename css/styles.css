@@ -4422,3 +4422,89 @@ html.fp-open .main { padding: 0; min-height: 0; }
 .main .fp .fp-where input.rc-q[type=search] { background: transparent; border: 0; }
 .main .fp .fp-fromq input.rc-q[type=search] { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.18); }
 .fp.fp-full .leaflet-bottom { display: none; }
+
+/* ===== v74 Plan a Flight bottom sheet: clear, separated, high-contrast sections (Route: Flying from / Flying to, route card, waypoints, favourites, recent routes, live traffic, More) ===== */
+.fp-sheet { background: #0b0b14; -webkit-backdrop-filter: none; backdrop-filter: none; border-top: 2px solid #d4af37; }
+.fp-body { padding: 2px 12px calc(env(safe-area-inset-bottom, 0px) + 28px); }
+.fp .fp-sec, .fp .fp-card.fp-routecard, .fp .fn-more {
+  margin: 0 0 14px; padding: 14px; border-radius: 16px;
+  background: #16162a; border: 1.5px solid #7c7cb0; color: #f1f3f8;
+}
+.fp .fp-sec > .fn-h, .fp .fn-more > summary {
+  margin: 0 0 12px; font-size: 17px; font-weight: 900; color: #f5d76e; letter-spacing: .2px;
+  padding-bottom: 8px; border-bottom: 1px solid #3a3a5c;
+}
+.fp .fn-more > summary { margin-bottom: 0; border-bottom: 0; padding-bottom: 0; min-height: 44px; }
+.fp .fn-more[open] > summary { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #3a3a5c; }
+/* Route card: Flying to (top, the collapsed view) then Flying from */
+.fp-to { display: block; }
+.fp .fp-endlab { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; font-weight: 900; color: #ffffff; }
+.fp-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid #ffffff; flex: 0 0 auto; }
+.fp-dot-a { background: #22c55e; }
+.fp-dot-b { background: #ef4444; }
+.fp-where { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0 6px 0 12px; min-height: 52px; border-radius: 12px; background: #0b0b14; border: 2px solid #8b93b8; }
+.fp-where:focus-within { border-color: #f5d76e; }
+.fp .fp-where .rc-q, .main .fp .fp-where input.rc-q[type=search] { flex: 1; min-width: 0; min-height: 48px; background: transparent; border: 0; box-shadow: none; padding: 0 2px; font-size: 18px; color: #ffffff; }
+.fp-where .rc-q::placeholder { color: #c9ced8; opacity: 1; }
+.fp-where .fp-mag { color: #c9ced8; }
+.fp .fn-star { min-width: 44px; min-height: 44px; width: 44px; height: 44px; border-radius: 50%; border: 2px solid #d4af37; background: #1e1a08; color: #f5d76e; font-size: 22px; margin: 0; padding: 0; }
+.fp .fn-star.on { background: #d4af37; color: #1c1203; }
+.fp-from { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; align-items: stretch; }
+.fp-fromq { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; margin: 0; }
+.fp-fromq > .fp-endlab { grid-column: 1 / -1; }
+.fp .fp-fromq .rc-q, .main .fp .fp-fromq input.rc-q[type=search] { min-height: 52px; border-radius: 12px; border: 2px solid #8b93b8; background: #0b0b14; color: #ffffff; font-size: 18px; }
+.fp .fp-fromq .rc-q::placeholder { color: #c9ced8; opacity: 1; }
+.fp .fp-from .fn-mypos { justify-self: start; margin: 0; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 2px solid #22d3ee; background: #062430; color: #cffafe; font-size: 15px; font-weight: 800; }
+/* route summary card */
+.fp .fp-card.fp-routecard { border-color: #d4af37; background: #1a1708; }
+.fp-rc-h { font-size: 18px; }
+.fp-rc-stats b { font-size: 24px; color: #fde68a; }
+.fp-rc-stats small { font-size: 13px; color: #c9ced8; }
+.fp-legs li { font-size: 14px; color: #f1f3f8; border-top-color: #3a3a5c; padding: 6px 0 2px; }
+.fp-rc-note { font-size: 13px; color: #c9ced8; }
+.fp-go { min-height: 56px; font-size: 21px; }
+/* inputs and buttons inside sections */
+.fp .fp-body .rc-search > label:not(.fp-endlab) { font-size: 15px; color: #ffffff; font-weight: 800; margin-bottom: 6px; }
+.fp .fp-body .rc-search > label small { color: #c9ced8; font-weight: 600; }
+.fp .fp-body .rc-q, .main .fp .fp-body input.rc-q { min-height: 50px; border-radius: 12px; border: 2px solid #8b93b8; background: #0b0b14; color: #ffffff; font-size: 17px; }
+.fp .fp-body .rc-q::placeholder { color: #c9ced8; opacity: 1; }
+.fp .fp-body .rc-btn { min-height: 46px; padding: 0 16px; border-radius: 12px; border: 2px solid #8b93b8; background: #1e1e36; color: #ffffff; font-size: 15px; font-weight: 800; }
+.fp .fp-body .rc-btn:disabled { opacity: .55; }
+.fp .fp-body .rc-btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.fp .fp-addstop { width: 100%; margin: 0 0 10px; border-color: #d4af37 !important; color: #fde68a !important; }
+.fp .rc-wp-row { background: #0b0b14; border: 1.5px solid #7c7cb0; border-radius: 12px; min-height: 52px; padding: 6px 8px 6px 10px; }
+.fp .rc-wp-name { font-size: 16px; color: #ffffff; }
+.fp .rc-wp-name small { color: #c9ced8; }
+.fp .rc-x { min-width: 44px; min-height: 44px; }
+/* favourites / recents */
+.fp .fn-fav { min-height: 46px; border: 2px solid #d4af37; background: #0b0b14; font-size: 15px; }
+.fp .fn-small { font-size: 14px; color: #c9ced8; }
+.fp .fn-rec-go { min-height: 58px; background: #0b0b14; border: 1.5px solid #7c7cb0; border-radius: 12px; }
+.fp .fn-rec-t b { font-size: 16px; }
+.fp .fn-rec-t small { font-size: 13.5px; color: #c9ced8; }
+.fp .fn-gpsstat { margin: -4px 4px 14px; font-size: 14px; color: #c9ced8; }
+.fp .fn-warn { font-size: 14px; background: #2a1606; border: 2px solid #f59e0b; color: #fef3c7; }
+.fp .fn-src { background: #0b0b14; border: 1.5px solid #7c7cb0; }
+.fp .fn-src-h span { color: #c9ced8; }
+/* More */
+.fp .fp-row { min-height: 64px; background: #0b0b14; border: 1.5px solid #7c7cb0; border-radius: 12px; margin: 0 0 8px; }
+.fp .fp-row b { font-size: 16px; color: #ffffff; }
+.fp .fp-row small { font-size: 13.5px; color: #c9ced8; }
+.fp .fp-row-ic { background: #1e1e36; }
+/* Flying to: label on its own line above the search box, like Flying from */
+.fp-where { flex-wrap: wrap; align-items: center; padding: 8px 6px 8px 12px; row-gap: 4px; }
+.fp .fp-where > .fp-endlab { flex: 0 0 100%; margin: 0 0 2px; }
+.fp .fp-where .fn-star { align-self: center; }
+.fp-where { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.fp .fp-where > .fp-endlab { grid-column: 1 / -1; }
+.fp .fp-rc-h { flex-wrap: wrap; row-gap: 2px; }
+.fp .fp-rc-h b, .fp .fp-rc-h b:first-child, .fp .fp-rc-h b:last-child { flex: 0 1 auto; max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; }
+/* v74: tighter but still clear, so the half sheet shows Flying to, Flying from and the route card with Go */
+.fp .fp-sec, .fp .fp-card.fp-routecard, .fp .fn-more { margin-bottom: 12px; padding: 12px; }
+.fp-where { margin-bottom: 10px; padding: 6px 6px 6px 12px; }
+.fp-from { gap: 6px; }
+.fp .fp-endlab { margin-bottom: 4px; }
+.fp-rc-stats { margin: 6px 0; }
+.fp-rc-stats b { font-size: 22px; }
+.fp-go { min-height: 52px; }
+.fp .fp-go { margin: 8px 0 10px; }

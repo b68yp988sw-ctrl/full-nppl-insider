@@ -168,7 +168,7 @@ test('v73 wiring: Plan a Flight is the full-screen Plan tab with a bottom sheet;
   assert.ok(/classList\.toggle\('fp-open'/.test(app) && /html\.fp-open \.top-stack, html\.fp-open \.bottom-nav/.test(css), 'header and tab bar hidden on the map');
   assert.ok(/data-go="plan-hub"[^]*Checks and prep/.test(rc), 'Checks and prep row in the sheet');
   for (const id of ['fp-sheet', 'fp-handle', 'fp-layers', 'fp-layerpop', 'rc-q-arr', 'fp-routecard', 'rc-stamp', 'rc-moderow', 'rc-fsundo', 'rc-fsclear']) assert.ok(rc.includes('id="' + id + '"'), id);
-  assert.ok(/placeholder="Where to\?"/.test(rc));
+  assert.ok(/class="fp-endlab fp-tolab"[^]*Flying to<\/label>/.test(rc) && /class="fp-endlab fp-fromlab"[^]*Flying from<\/label>/.test(rc), "Flying from / Flying to labels");
   assert.ok(/const DETENTS = \['collapsed', 'half', 'full'\]/.test(fn) && /function setNavMode/.test(fn) && /id="fn-navbar"/.test(fn));
 });
 console.log(`\n${pass} passed`);
