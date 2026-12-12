@@ -1072,7 +1072,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v90-20261212-remove-mixed-mock</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v91-20261212-logbook-sheet-tabs</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
@@ -1127,6 +1127,7 @@
   /* ---------- RENDER ---------- */
   function render() {
     syncAudioBtn();
+    if (route.name !== 'log' && typeof LogbookUI !== 'undefined' && LogbookUI.leave) LogbookUI.leave(); /* v91: the logbook is a full-screen layer; tidy it up when another screen is drawn */
     let html = '';
     switch (route.name) {
       case 'home': html = viewHome(); break;

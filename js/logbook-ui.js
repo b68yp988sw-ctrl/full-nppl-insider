@@ -1,4 +1,5 @@
-/* My Log Book: a digital version of a UK microlight pilot's logbook (click a box, type, Tab on).
+/* v91: opens straight into the zoomed-out paper sheet (Done = back) with four tabs: Logbook, Photo Calculator, Upload, My Logbook Folder.
+ * My Log Book: a digital version of a UK microlight pilot's logbook (click a box, type, Tab on).
  * Original NPPL INSIDER design. Totals, the 90-day passenger countdown, logbook photo storage (IndexedDB) and
  * "photo for logbook calculation" (on-device text reading) all live here. */
 const LogbookUI = (() => {
@@ -106,7 +107,7 @@ const LogbookUI = (() => {
   /* ---------- totals ---------- */
   function totalsHTML() {
     const t = L.totals(st.rows, st.bf), c = L.currency(st.rows, todayISO());
-    const big = (cls, label, v) => '<div class="lb-big ' + cls + '"><span>' + label + '</span><b>' + L.fmtDec(v, '0.0') + '</b><small>' + L.fmtHM(v) + '</small></div>';
+    const stat = (cls, label, v, sub) => '<div class="lb-stat ' + cls + '"><span>' + label + '</span><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
     const line = (name, p1, put) => '<tr><th>' + name + '</th><td>' + L.fmtDec(p1, '0.0') + '</td><td>' + L.fmtDec(put, '0.0') + '</td><td>' + L.fmtDec(p1 + put, '0.0') + '</td></tr>';
     const cats = [];
     if (t.ws) cats.push(line('Weightshift', t.wsP1, t.wsPUT));
@@ -114,15 +115,15 @@ const LogbookUI = (() => {
     if (t.pp) cats.push(line('Powered Parachute', t.ppP1, t.ppPUT));
     const extra = [];
     if (t.pax) extra.push('<tr class="lb-tt-x"><th>Passenger (interest only)</th><td colspan="3">' + L.fmtDec(t.pax, '0.0') + '</td></tr>');
-    if (t.ldg) extra.push('<tr class="lb-tt-x"><th>Landings</th><td colspan="3">' + t.ldg + '</td></tr>');
     const need = c.need || 3, plural = need === 1 ? '' : 's';
     let cls, status;
     if (c.current) { cls = c.daysLeft <= 14 ? 'warn' : 'ok'; status = 'Current to carry passengers: ' + c.daysLeft + (c.daysLeft === 1 ? ' day' : ' days') + ' left (until ' + longDate(c.lastDay) + ').'; }
     else if (c.never) { cls = 'bad'; status = 'Not current to carry passengers: you need 3 take-offs and landings as Pilot in Command in the last 90 days. Log a flight above to start.'; }
     else { cls = 'bad'; status = 'Not current to carry passengers: need ' + need + ' more take-off' + plural + ' and landing' + plural + ' as Pilot in Command' + (c.lastDay ? ' (ran out after ' + longDate(c.lastDay) + ')' : '') + '.'; }
-    return '<div class="lb-bigs">' + big('lb-big-all', 'Total (all flying)', t.all) + big('lb-big-cap', 'Total as Captain', t.captain) + '</div>' +
-      (cats.length ? '<table class="lb-tt"><thead><tr><th></th><th>P1</th><th>PUT</th><th>Total</th></tr></thead><tbody>' + cats.join('') + extra.join('') + '</tbody></table>'
-        : '<p class="lb-tt-empty">Log a flight above to see your totals.</p>') +
+    return '<div class="lb-stats">' + stat('lb-stat-all', 'Total Hours', L.fmtDec(t.all, '0.0'), L.fmtHM(t.all)) + stat('lb-stat-p1', 'Pilot in Command (P1)', L.fmtDec(t.captain, '0.0'), L.fmtHM(t.captain)) +
+      stat('lb-stat-put', 'Pilot Under Training (PUT)', L.fmtDec(t.dual, '0.0'), L.fmtHM(t.dual)) + stat('lb-stat-ldg', 'Landings', String(t.ldg || 0), t.flights + (t.flights === 1 ? ' flight' : ' flights') + ' logged') + '</div>' +
+      (cats.length ? '<table class="lb-tt"><thead><tr><th></th><th>P1</th><th>PUT</th><th>Total</th></tr></thead><tbody>' + cats.join('') + extra.join('') + '</tbody></table>' : '') +
+      '<div class="lb-tact"><button type="button" class="lb-chip" data-act="addflight">＋ Add flight</button><button type="button" class="lb-chip" data-act="editbf">✎ Brought forward</button></div>' +
       '<details class="lb-cur lb-cur-' + cls + '"><summary><b>90-Day Passenger Currency (3 Take-offs &amp; Landings)</b><span>' + esc(status) + '</span><em>Tap for the rule</em></summary>' +
       '<p>To carry a passenger you must have done at least 3 take-offs and 3 landings, as the pilot flying (P1, or supervised solo P1/S), in the last 90 days. This counts the Ldgs box on each flight. A flight with P1 hours and a date counts as 1 unless you type more (e.g. 3 for touch-and-goes).</p>' +
       '<p><b>The exact UK Air Navigation Order 2016 rule</b></p><p><b>' + esc(L.RULE.cite) + '</b></p><blockquote>' + esc(L.RULE.quote) + '</blockquote>' +
@@ -137,36 +138,77 @@ const LogbookUI = (() => {
   }
 
   /* ---------- view ---------- */
+  let ctx0 = null, tab = 'log';
+  const TABS = [['log', '📒', 'Logbook', 'lb-paper'], ['calc', '🧮', 'Photo Calculator', 'lbt-calc'], ['up', '⬆️', 'Upload', 'lbt-up'], ['folder', '🗂', 'My Logbook Folder', 'lbt-folder']];
   function view(ctx) {
-    ctx.setNav('computer'); ctx.titleEl.textContent = 'My Log Book'; ctx.btnBack.hidden = false;
-    st = load();
-    return '<div class="lb" id="lb-root">' +
-      '<section class="lb-paper" id="lb-paper" aria-label="Logbook"><div class="lb-fs-bar" id="lb-fs-bar"><button type="button" class="lb-fs-done" id="lb-fs-done">Done</button><span class="lb-fs-sp"></span><button type="button" id="lb-zout" aria-label="Zoom out">−</button><b id="lb-zpct">100%</b><button type="button" id="lb-zin" aria-label="Zoom in">+</button><button type="button" id="lb-zfit">Fit</button></div><div class="lb-paper-top"><label>Class/Type Expires <input type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
-      '<label>Medical Expires <input type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label><button type="button" class="lb-fs-btn" id="lb-fs">⛶ Full screen</button></div>' +
-      '<div class="lb-scroll" id="lb-scroll"><table class="lb-table"><thead>' + headHTML() + '</thead><tbody id="lb-body">' + bfRowHTML() + st.rows.map(rowHTML).join('') + '</tbody><tfoot id="lb-foot">' + cfRowHTML() + '</tfoot></table></div>' +
+    ctx0 = ctx; ctx.setNav('computer'); ctx.titleEl.textContent = 'My Log Book'; ctx.btnBack.hidden = false;
+    st = load(); tab = 'log';
+    const tabs = TABS.map((t) => '<button type="button" role="tab" class="lb-tab' + (t[0] === 'log' ? ' on' : '') + '" id="lbtab-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + (t[0] === 'log') + '" aria-controls="' + t[3] + '"><span class="lb-tab-ic" aria-hidden="true">' + t[1] + '</span><span class="lb-tab-tx">' + t[2] + (t[0] === 'folder' ? '<span id="lb-count"></span>' : '') + '</span></button>').join('');
+    const photoBtns = (cam, pick, multi) => '<div class="lb-btns"><label class="lb-btn lb-btn-gold lb-file">📷 Take a photo<input type="file" accept="image/*" capture="environment" id="' + cam + '" hidden></label>' +
+      '<label class="lb-btn lb-btn-blue lb-file">🖼 Choose from photos<input type="file" accept="image/*"' + (multi ? ' multiple' : '') + ' id="' + pick + '" hidden></label></div>';
+    return '<div class="lb lb-screen" id="lb-root">' +
+      '<div class="lb-fs-bar" id="lb-fs-bar"><button type="button" class="lb-fs-done" id="lb-fs-done">Done</button><span class="lb-fs-sp"></span><span class="lb-zctl" id="lb-zctl"><button type="button" id="lb-zout" aria-label="Zoom out">−</button><b id="lb-zpct">30%</b><button type="button" id="lb-zin" aria-label="Zoom in">+</button><button type="button" id="lb-zfit">Fit</button></span></div>' +
+      '<nav class="lb-tabs" role="tablist" aria-label="Logbook sections">' + tabs + '</nav>' +
+      '<section class="lb-panel lb-paper" id="lb-paper" role="tabpanel" aria-labelledby="lbtab-log"><div class="lb-paper-top"><label>Class/Type Expires <input type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
+      '<label>Medical Expires <input type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
+      '<div class="lb-scroll" id="lb-scroll"><div class="lb-sheet"><table class="lb-table"><thead>' + headHTML() + '</thead><tbody id="lb-body">' + bfRowHTML() + st.rows.map(rowHTML).join('') + '</tbody><tfoot id="lb-foot">' + cfRowHTML() + '</tfoot></table>' +
+      '<section class="lb-totals" aria-label="Totals"><h2>Totals</h2><div id="lb-totals-body">' + totalsHTML() + '</div></section></div></div>' +
       '<div class="lb-paper-bot"><span>Click a box and type. Tab or Enter moves on.</span><button type="button" class="lb-addrow" id="lb-addrow">+ Row</button></div></section>' +
-      '<section class="lb-totals" aria-label="Totals"><h2>Totals</h2><div id="lb-totals-body">' + totalsHTML() + '</div></section>' +
-      '<div class="lb-two"><label class="lb-btn lb-btn-gold lb-file" id="lb-scan-btn">📷 Photo for logbook calculation<input type="file" accept="image/*" id="lb-scan" hidden></label>' +
-      '<button type="button" class="lb-btn lb-btn-blue" id="lb-store-btn">🗂 Photo for storage<span id="lb-count"></span></button></div>' +
+      '<section class="lb-panel lb-pane" id="lbt-calc" role="tabpanel" aria-labelledby="lbtab-calc" hidden><h2>Photo Calculator</h2>' +
+      '<p class="lb-hint">Photograph a page of your paper logbook and the app reads the flights on it and adds up the hours for you. You check every flight before it is added, then your totals are recalculated.</p>' +
+      photoBtns('lb-scan-cam', 'lb-scan', false) +
+      '<ol class="lb-steps"><li>Take a clear, flat photo of one page, in good light.</li><li>Check each flight the app finds against the photo and fix anything wrong.</li><li>Tap <b>Add to Logbook &amp; Recalculate</b>. The photo is also kept in My Logbook Folder.</li></ol>' +
+      '<p class="lb-hint">The page is read on your phone. The first time it needs an internet connection to download the reader (about 3 MB). Handwriting can be hard to read, so you can always type the flights in yourself while looking at the photo.</p></section>' +
+      '<section class="lb-panel lb-pane" id="lbt-up" role="tabpanel" aria-labelledby="lbtab-up" hidden><h2>Upload logbook photos</h2>' +
+      '<p class="lb-hint">Keep a photo of each page of your logbook in case you lose the book. Photos are saved on this phone in My Logbook Folder, even with no signal. This does not change your hours; use Photo Calculator for that.</p>' +
+      '<div class="lb-mform"><label class="lb-wide">Label (optional)<input type="text" id="lbp-label" placeholder="e.g. Logbook page 12" autocomplete="off"></label><label>Date (optional)<input type="date" id="lbp-date"></label><label>Page number (optional)<input type="text" id="lbp-page" inputmode="numeric" placeholder="e.g. 12" autocomplete="off"></label><label class="lb-wide">Notes (optional)<input type="text" id="lbp-note" placeholder="e.g. Nov 2026 flights" autocomplete="off"></label></div>' +
+      photoBtns('lbp-cam', 'lbp-pick', true) + '<p class="lb-msg" id="lbp-msg" hidden></p>' +
+      '<button type="button" class="lb-btn lb-btn-ghost" data-tab-go="folder">🗂 Open My Logbook Folder</button></section>' +
+      '<section class="lb-panel lb-pane" id="lbt-folder" role="tabpanel" aria-labelledby="lbtab-folder" hidden><h2>My Logbook Folder</h2>' +
+      '<p class="lb-hint">Your saved logbook photos, kept on this phone. Tap a photo to view it full screen, zoom, rename, save a copy or delete it.</p>' +
+      '<div class="lb-grid" id="lbp-grid"><p class="lb-hint lb-none">Loading photos…</p></div>' +
+      '<button type="button" class="lb-btn lb-btn-blue" data-tab-go="up">⬆️ Upload more photos</button></section>' +
       '<div id="lb-dl">' + datalists() + '</div></div>';
+  }
+  function showTab(id) {
+    tab = id;
+    document.querySelectorAll('.lb-tab').forEach((b) => { const on = b.dataset.tab === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    TABS.forEach((t) => { const p = $(t[3]); if (p) p.hidden = t[0] !== id; });
+    const z = $('lb-zctl'); if (z) z.style.visibility = id === 'log' ? '' : 'hidden';
+    if (id === 'folder') renderPhotos();
+    const p = $(TABS.find((t) => t[0] === id)[3]); if (p && p.classList.contains('lb-pane')) p.scrollTop = 0;
   }
 
   /* ---------- binding & Excel-style behaviour ---------- */
   function bind() {
     const root = $('lb-root'); if (!root) return;
     st = st || load();
+    document.documentElement.classList.add('lb-fs-open'); document.body.classList.add('lb-modal-open');
     root.addEventListener('input', onInput); root.addEventListener('change', onChange); root.addEventListener('keydown', onKey);
     root.addEventListener('focusin', (e) => { const el = e.target; if (el.classList && el.classList.contains('lb-in')) { try { el.select(); } catch (_) {} } });
     root.addEventListener('click', onClick);
     $('lb-cls').addEventListener('change', (e) => { st.settings.cls = e.target.value; save(); });
     $('lb-med').addEventListener('change', (e) => { st.settings.med = e.target.value; save(); });
-    $('lb-addrow').addEventListener('click', () => { addRow(); const ins = $('lb-body').querySelectorAll('tr[data-row]'); const last = ins[ins.length - 1]; last.scrollIntoView({ block: 'nearest' }); last.querySelector('input').focus(); });
-    $('lb-scan').addEventListener('change', (e) => startScan(e.target));
-    bindFull();
-    $('lb-store-btn').addEventListener('click', openStorage);
+    $('lb-addrow').addEventListener('click', addRowAndFocus);
+    $('lb-scan').addEventListener('change', (e) => startScan(e.target)); $('lb-scan-cam').addEventListener('change', (e) => startScan(e.target));
+    $('lbp-cam').addEventListener('change', (e) => addPhotos(e.target)); $('lbp-pick').addEventListener('change', (e) => addPhotos(e.target));
+    $('lbp-date').value = todayISO();
+    bindZoom();
     updateCount();
   }
-  /* ---------- full screen + zoom ---------- */
+  function addRowAndFocus() {
+    addRow(); const ins = $('lb-body').querySelectorAll('tr[data-row]'); const last = ins[ins.length - 1]; last.scrollIntoView({ block: 'nearest' }); last.querySelector('input').focus();
+  }
+  function editBroughtForward() {
+    setZoom(1); const sc = $('lb-scroll'); sc.scrollLeft = 0; const bf = document.querySelector('.lb-bf'); if (bf) { sc.scrollTop = bf.offsetTop; const i = bf.querySelector('input'); if (i) i.focus(); }
+  }
+  /* leaving the logbook screen (called by the app whenever another screen is drawn) */
+  function leave() {
+    document.documentElement.classList.remove('lb-fs-open'); closeModal(); closeModal('lb-modal2');
+    if (!document.querySelector('.lb-modal')) document.body.classList.remove('lb-modal-open');
+    while (urls.length) URL.revokeObjectURL(urls.pop());
+  }
+  /* ---------- zoom (the sheet opens zoomed out so the whole width can be seen) ---------- */
   let zoom = 1;
   function setZoom(z, px, py) {
     const sc = $('lb-scroll'), tb = document.querySelector('.lb-table'); if (!sc || !tb) return;
@@ -176,32 +218,29 @@ const LogbookUI = (() => {
     sc.scrollLeft = cx * zoom - (px == null ? sc.clientWidth / 2 : px); sc.scrollTop = cy * zoom - (py == null ? sc.clientHeight / 2 : py);
     const p = $('lb-zpct'); if (p) p.textContent = Math.round(zoom * 100) + '%';
   }
-  function openFull() {
-    $('lb-paper').classList.add('lb-full'); document.documentElement.classList.add('lb-fs-open'); document.body.classList.add('lb-modal-open'); setZoom(1); { const sc = $('lb-scroll'); sc.scrollLeft = 0; sc.scrollTop = 0; }
+  function fitZoom() {
+    const sc = $('lb-scroll'), tb = document.querySelector('.lb-table'); setZoom(1); sc.scrollLeft = 0; sc.scrollTop = 0;
+    setZoom(Math.min(1, (sc.clientWidth - 2) / tb.offsetWidth)); sc.scrollLeft = 0; sc.scrollTop = 0;
   }
-  function closeFull() {
-    const p = $('lb-paper'); if (!p || !p.classList.contains('lb-full')) return;
-    setZoom(1); p.classList.remove('lb-full'); document.documentElement.classList.remove('lb-fs-open'); if (!document.querySelector('.lb-modal')) document.body.classList.remove('lb-modal-open');
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  }
-  function bindFull() {
-    document.documentElement.classList.remove('lb-fs-open');
-    $('lb-fs').addEventListener('click', openFull); $('lb-fs-done').addEventListener('click', closeFull);
+  function bindZoom() {
+    zoom = 1; const sc = $('lb-scroll');
+    $('lb-fs-done').addEventListener('click', () => { if (ctx0 && ctx0.goBack) ctx0.goBack(); else history.back(); });
     $('lb-zin').addEventListener('click', () => setZoom(zoom + 0.25)); $('lb-zout').addEventListener('click', () => setZoom(zoom - 0.25));
-    $('lb-zfit').addEventListener('click', () => { const sc = $('lb-scroll'), tb = document.querySelector('.lb-table'); setZoom(1); sc.scrollLeft = 0; sc.scrollTop = 0; setZoom(Math.min(1, (sc.clientWidth - 2) / tb.offsetWidth)); sc.scrollLeft = 0; sc.scrollTop = 0; });
-    document.addEventListener('keydown', escClose);
-    const sc = $('lb-scroll'); let d0 = 0, z0 = 1;
+    $('lb-zfit').addEventListener('click', fitZoom);
+    /* starting position: zoomed right out (30%) on a phone; fitted to the screen on a wide display */
+    if (window.innerWidth < 700) setZoom(0.3); else fitZoom();
+    sc.scrollLeft = 0; sc.scrollTop = 0;
+    let d0 = 0, z0 = 1;
     const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    sc.addEventListener('touchstart', (e) => { if (e.touches.length === 2 && $('lb-paper').classList.contains('lb-full')) { d0 = dist(e.touches); z0 = zoom; } }, { passive: true });
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = zoom; } }, { passive: true });
     sc.addEventListener('touchmove', (e) => {
-      if (e.touches.length !== 2 || !d0 || !$('lb-paper').classList.contains('lb-full')) return;
+      if (e.touches.length !== 2 || !d0) return;
       e.preventDefault();
       const r = sc.getBoundingClientRect();
       setZoom(z0 * dist(e.touches) / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
     }, { passive: false });
     sc.addEventListener('touchend', (e) => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
   }
-  function escClose(e) { if (!$('lb-paper')) { document.removeEventListener('keydown', escClose); return; } if (e.key === 'Escape') closeFull(); }
   function defaultLdg(row) {
     if (row.ldg || row.ldgSet || !row.date || !L.isSole(row) || (row.wsP1 + row.axP1 + row.ppP1) <= 0) return;
     row.ldg = 1; putCell(row, 'ldg');
@@ -281,6 +320,10 @@ const LogbookUI = (() => {
   }
   function onClick(ev) {
     const el = ev.target;
+    const tbt = el.closest && el.closest('[data-tab]'); if (tbt) { showTab(tbt.dataset.tab); return; }
+    const tg = el.closest && el.closest('[data-tab-go]'); if (tg) { showTab(tg.dataset.tabGo); return; }
+    const ac = el.closest && el.closest('[data-act]');
+    if (ac) { if (ac.dataset.act === 'addflight') addRowAndFocus(); else if (ac.dataset.act === 'editbf') editBroughtForward(); return; }
     if (el.dataset && el.dataset.f === 'date' && !el.value.trim()) {
       const row = rowOf(el); if (!row) return; row.date = todayISO(); el.value = L.fmtDate(row.date); el.select(); firstTouch(row); defaultLdg(row); ensureTrailingBlank(); save(); refreshTotals();
     }
@@ -349,10 +392,14 @@ const LogbookUI = (() => {
     if (!blob) throw new Error('Could not save that picture.');
     return { blob, w: cw, h: ch };
   }
-  async function savePhoto(file, page, note) {
+  async function savePhoto(file, meta) {
+    meta = meta || {};
     const s = await shrink(file);
-    const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: Date.now(), page: page || '', note: note || '', blob: s.blob, w: s.w, h: s.h };
-    await Photos.put(p); return p;
+    let thumb = null; try { thumb = (await shrink(s.blob, 420, 0.72)).blob; } catch (_) { /* the full photo is used instead */ }
+    const p = { id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: Date.now(), label: meta.label || '', date: meta.date || '', page: meta.page || '', note: meta.note || '', blob: s.blob, thumb, w: s.w, h: s.h };
+    await Photos.put(p);
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (_) { /* best effort */ }
+    return p;
   }
   async function updateCount() { try { const n = (await Photos.all()).length; const c = $('lb-count'); if (c) c.textContent = n ? ' (' + n + ')' : ''; } catch (_) {} }
   function msg(id, text, ok) { const m = $(id); if (!m) return; m.hidden = !text; m.textContent = text || ''; m.className = 'lb-msg ' + (ok ? 'ok' : 'bad'); }
@@ -372,61 +419,56 @@ const LogbookUI = (() => {
   }
 
   const urls = [];
+  function photoDate(p) { return p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? new Date(p.date + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC' }) : new Date(p.created).toLocaleDateString('en-GB'); }
+  function photoTitle(p) { return p.label || (p.page ? 'Page ' + p.page : 'Logbook photo'); }
   async function renderPhotos() {
     const g = $('lbp-grid'); if (!g) return;
     let list = [];
-    try { list = await Photos.all(); } catch (e) { g.innerHTML = '<p class="lb-hint">Photos cannot be stored in this browser: ' + esc(e.message || e) + '</p>'; return; }
+    try { list = await Photos.all(); } catch (e) { g.innerHTML = '<p class="lb-hint lb-none">Photos cannot be stored in this browser: ' + esc(e.message || e) + '</p>'; return; }
     while (urls.length) URL.revokeObjectURL(urls.pop());
     updateCount();
-    if (!list.length) { g.innerHTML = '<p class="lb-hint lb-none">No photos saved yet.</p>'; return; }
-    g.innerHTML = list.map((p) => { const u = URL.createObjectURL(p.blob); urls.push(u);
-      return '<button type="button" class="lb-ph" data-ph="' + esc(p.id) + '"><img src="' + u + '" alt="Logbook photo' + (p.page ? ' page ' + esc(p.page) : '') + '"><span>' + (p.page ? 'Page ' + esc(p.page) + ' · ' : '') + esc(new Date(p.created).toLocaleDateString('en-GB')) + (p.note ? '<br>' + esc(p.note) : '') + '</span></button>'; }).join('');
+    if (!list.length) { g.innerHTML = '<p class="lb-empty lb-none">No photos in your folder yet.<br>Use the <b>Upload</b> tab to add a photo of a logbook page.</p>'; return; }
+    g.innerHTML = list.map((p) => { const u = URL.createObjectURL(p.thumb || p.blob); urls.push(u);
+      return '<button type="button" class="lb-ph" data-ph="' + esc(p.id) + '"><img src="' + u + '" alt="' + esc(photoTitle(p)) + '"><span><b>' + esc(photoTitle(p)) + '</b><br>' + esc(photoDate(p)) + (p.label && p.page ? ' · Page ' + esc(p.page) : '') + (p.note ? '<br>' + esc(p.note) : '') + '</span></button>'; }).join('');
     g.querySelectorAll('[data-ph]').forEach((b) => b.addEventListener('click', () => openPhoto(b.dataset.ph)));
   }
   async function addPhotos(input) {
     const files = Array.from(input.files || []); input.value = ''; if (!files.length) return;
     msg('lbp-msg', 'Saving ' + files.length + ' photo' + (files.length > 1 ? 's' : '') + '…', true);
     try {
-      const page = ($('lbp-page').value || '').trim(), note = ($('lbp-note').value || '').trim();
-      for (const f of files) await savePhoto(f, page, note);
-      $('lbp-page').value = ''; $('lbp-note').value = '';
-      msg('lbp-msg', files.length + ' photo' + (files.length > 1 ? 's' : '') + ' saved.', true); renderPhotos();
+      const meta = { label: ($('lbp-label').value || '').trim(), date: $('lbp-date').value || '', page: ($('lbp-page').value || '').trim(), note: ($('lbp-note').value || '').trim() };
+      for (const f of files) await savePhoto(f, meta);
+      $('lbp-label').value = ''; $('lbp-page').value = ''; $('lbp-note').value = ''; $('lbp-date').value = todayISO();
+      msg('lbp-msg', files.length + ' photo' + (files.length > 1 ? 's' : '') + ' saved to My Logbook Folder.', true); updateCount();
     } catch (e) { msg('lbp-msg', 'Could not save the photo: ' + (e && e.message || e)); }
-  }
-  function openStorage() {
-    const m = modal('<div class="lb-modal-h"><b>Photo for storage</b><button type="button" class="lb-xbtn" id="lbp-close" aria-label="Close">✕</button></div>' +
-      '<p class="lb-hint">Keep a photo of each logbook page in case you lose the book. Photos are stored on this phone, even with no signal. Use “Save to phone” on a photo for a copy in your Photos or Files.</p>' +
-      '<div class="lb-mform"><label>Page number (optional)<input type="text" id="lbp-page" inputmode="numeric" placeholder="e.g. 12"></label><label>Note (optional)<input type="text" id="lbp-note" placeholder="e.g. Nov 2026"></label></div>' +
-      '<div class="lb-btns"><label class="lb-btn lb-btn-gold lb-file">📷 Take a photo<input type="file" accept="image/*" capture="environment" id="lbp-cam" hidden></label>' +
-      '<label class="lb-btn lb-btn-blue lb-file">🖼 Choose from photos<input type="file" accept="image/*" multiple id="lbp-pick" hidden></label></div>' +
-      '<p class="lb-msg" id="lbp-msg" hidden></p><div class="lb-grid" id="lbp-grid"><p class="lb-hint">Loading photos…</p></div>', 'lb-modal-store');
-    m.querySelector('#lbp-close').onclick = () => closeModal();
-    m.addEventListener('click', (e) => { if (e.target === m) closeModal(); });
-    m.querySelector('#lbp-cam').addEventListener('change', (e) => addPhotos(e.target)); m.querySelector('#lbp-pick').addEventListener('change', (e) => addPhotos(e.target));
-    renderPhotos();
   }
   async function openPhoto(id) {
     const p = await Photos.get(id); if (!p) return;
     const u = URL.createObjectURL(p.blob);
-    const m = modal('<div class="lb-modal-h"><b>' + (p.page ? 'Page ' + esc(p.page) : 'Logbook photo') + '</b><button type="button" class="lb-xbtn" id="lbm-close" aria-label="Close">✕</button></div>' +
-      '<div class="lb-zoom"><img id="lbm-img" src="' + u + '" data-url="' + u + '" alt="Logbook photo"></div>' +
-      '<div class="lb-modal-tools"><button type="button" class="lb-chip" id="lbm-out">−</button><button type="button" class="lb-chip" id="lbm-fit">Fit</button><button type="button" class="lb-chip" id="lbm-in">＋</button></div>' +
-      '<div class="lb-mform"><label>Page number<input type="text" id="lbm-page" value="' + esc(p.page) + '"></label><label>Note<input type="text" id="lbm-note" value="' + esc(p.note) + '"></label></div>' +
-      '<div class="lb-btns"><button type="button" class="lb-btn lb-btn-gold" id="lbm-save">Save to phone</button><button type="button" class="lb-btn lb-btn-blue" id="lbm-upd">Update note</button><button type="button" class="lb-btn lb-btn-red" id="lbm-del">Delete photo</button></div>', 'lb-modal-photo lb-modal-top', 'lb-modal2');
+    const m = modal('<div class="lb-modal-h"><b id="lbm-title">' + esc(photoTitle(p)) + '</b><button type="button" class="lb-xbtn" id="lbm-close" aria-label="Close">✕</button></div>' +
+      '<div class="lb-zoom"><img id="lbm-img" src="' + u + '" data-url="' + u + '" alt="' + esc(photoTitle(p)) + '"></div>' +
+      '<div class="lb-modal-tools"><button type="button" class="lb-chip" id="lbm-out" aria-label="Zoom out">−</button><button type="button" class="lb-chip" id="lbm-fit">Fit</button><button type="button" class="lb-chip" id="lbm-in" aria-label="Zoom in">＋</button></div>' +
+      '<label class="lb-rename">Name<input type="text" id="lbm-label" value="' + esc(p.label) + '" placeholder="Give this photo a name" autocomplete="off"></label>' +
+      '<details class="lb-more"><summary>Date, page and notes</summary><div class="lb-mform"><label>Date<input type="date" id="lbm-date" value="' + esc(p.date || '') + '"></label><label>Page number<input type="text" id="lbm-page" value="' + esc(p.page) + '"></label><label class="lb-wide">Notes<input type="text" id="lbm-note" value="' + esc(p.note) + '"></label></div></details>' +
+      '<div class="lb-btns"><button type="button" class="lb-btn lb-btn-gold" id="lbm-upd">Save changes</button><button type="button" class="lb-btn lb-btn-blue" id="lbm-save">Download</button><button type="button" class="lb-btn lb-btn-red" id="lbm-del">Delete</button></div><p class="lb-msg" id="lbm-msg" hidden></p>', 'lb-modal-photo lb-modal-top', 'lb-modal2');
     let z = 1; const img = m.querySelector('#lbm-img');
     const setZ = (v) => { z = Math.max(1, Math.min(5, v)); img.style.width = (z * 100) + '%'; };
     m.querySelector('#lbm-in').onclick = () => setZ(z + 0.5); m.querySelector('#lbm-out').onclick = () => setZ(z - 0.5); m.querySelector('#lbm-fit').onclick = () => setZ(1);
     img.addEventListener('dblclick', () => setZ(z > 1 ? 1 : 2.5));
     const close = () => closeModal('lb-modal2');
-    m.querySelector('#lbm-close').onclick = close; m.addEventListener('click', (e) => { if (e.target === m) close(); });
-    const name = 'logbook-' + (p.page ? 'page-' + p.page.replace(/[^\w-]/g, '') + '-' : '') + new Date(p.created).toISOString().slice(0, 10) + '.jpg';
+    m.querySelector('#lbm-close').onclick = close;
+    const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const fname = () => 'logbook-' + (slug(p.label) || (p.page ? 'page-' + slug(p.page) : 'photo')) + '-' + new Date(p.created).toISOString().slice(0, 10) + '.jpg';
     m.querySelector('#lbm-save').onclick = async () => {
-      const file = new File([p.blob], name, { type: 'image/jpeg' });
+      const name = fname(), file = new File([p.blob], name, { type: 'image/jpeg' });
       try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Logbook photo' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
       download(p.blob, name);
     };
-    m.querySelector('#lbm-upd').onclick = async () => { p.page = m.querySelector('#lbm-page').value.trim(); p.note = m.querySelector('#lbm-note').value.trim(); await Photos.put(p); close(); renderPhotos(); msg('lbp-msg', 'Photo note updated.', true); };
-    m.querySelector('#lbm-del').onclick = async () => { if (!confirm('Delete this logbook photo from the app?')) return; await Photos.del(p.id); close(); renderPhotos(); msg('lbp-msg', 'Photo deleted.', true); };
+    m.querySelector('#lbm-upd').onclick = async () => {
+      p.label = m.querySelector('#lbm-label').value.trim(); p.date = m.querySelector('#lbm-date').value || ''; p.page = m.querySelector('#lbm-page').value.trim(); p.note = m.querySelector('#lbm-note').value.trim();
+      await Photos.put(p); m.querySelector('#lbm-title').textContent = photoTitle(p); msg('lbm-msg', 'Saved.', true); renderPhotos();
+    };
+    m.querySelector('#lbm-del').onclick = async () => { if (!confirm('Delete this logbook photo from the app?')) return; await Photos.del(p.id); close(); renderPhotos(); updateCount(); };
   }
 
   /* ---------- photo for logbook calculation ---------- */
@@ -496,9 +538,9 @@ const LogbookUI = (() => {
         out.push(L.normalize(Object.assign({ date, reg: o.reg, type: o.type, captain: s.lastCaptain, cap: o.cap, from: o.from, to: o.to, dep: L.normClock(o.dep) || '', arr: L.normClock(o.arr) || '', ldg: parseInt(o.ldg, 10) || 0, remarks: 'From photo' }, L.allocate(o.cat, o.cap, tenths))));
       }
       if (!out.length) return msg('lbs-msg', 'There are no flights to add yet.');
-      if (m.querySelector('#lbs-keep').checked) { try { await savePhoto(shr.blob, '', 'Scanned ' + new Date().toLocaleDateString('en-GB')); } catch (_) { /* carry on */ } }
+      if (m.querySelector('#lbs-keep').checked) { try { await savePhoto(shr.blob, { label: 'Scanned logbook page', date: todayISO(), note: 'Scanned ' + new Date().toLocaleDateString('en-GB') }); } catch (_) { /* carry on */ } }
       const keep = st.rows.filter((r) => !L.isBlank(r)); st.rows = keep.concat(out); pad(st); st.settings.lastCap = out[out.length - 1].cap || st.settings.lastCap; save();
-      closeModal(); rerender(); updateCount(); const row = document.querySelector('tr[data-row="' + out[out.length - 1].id + '"]'); if (row) row.scrollIntoView({ block: 'center' });
+      closeModal(); showTab('log'); rerender(); updateCount(); const row = document.querySelector('tr[data-row="' + out[out.length - 1].id + '"]'); if (row) row.scrollIntoView({ block: 'center' });
     };
     draw();
     const status = m.querySelector('#lbs-status');
@@ -524,5 +566,5 @@ const LogbookUI = (() => {
     refreshTotals(); $('lb-scroll').scrollLeft = sl; window.scrollTo(0, y);
   }
 
-  return { view, bind, KEY, _photos: Photos };
+  return { view, bind, leave, KEY, _photos: Photos };
 })();
