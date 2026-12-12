@@ -89,6 +89,7 @@
     o.reg = o.reg.toUpperCase().trim(); o.from = o.from.toUpperCase().trim(); o.to = o.to.toUpperCase().trim();
     TENTH_KEYS.forEach(function (k) { o[k] = toInt(e[k]); });
     o.ldg = toInt(e.ldg);
+    o.ldgSet = e.ldgSet ? 1 : 0; /* the pilot typed the landings himself */
     o.auto = e.auto ? 1 : 0; /* hours were worked out from the times (not typed) */
     return o;
   }
@@ -145,7 +146,8 @@
     var t = dnum(today), list = [];
     (rows || []).map(normalize).forEach(function (e) {
       var d = dnum(parseDate(e.date)); if (d == null || d > t || !isSole(e)) return;
-      for (var i = 0; i < e.ldg; i++) list.push(d);
+      var n = e.ldg; if (!n && !e.ldgSet && (e.wsP1 + e.axP1 + e.ppP1) > 0) n = 1; /* a P1 flight with hours is at least one take-off and landing */
+      for (var i = 0; i < n; i++) list.push(d);
     });
     list.sort(function (a, b) { return b - a; });
     var recent = list.filter(function (d) { return t - d <= RULE.days; }).length;
@@ -172,7 +174,8 @@
       var clocks = [], m, re = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g;
       while ((m = re.exec(rest))) clocks.push(pad2(+m[1]) + ':' + m[2]);
       if (clocks.length < 2) { clocks = []; var re4 = /\b([01]\d|2[0-3])([0-5]\d)\b/g; while ((m = re4.exec(rest))) clocks.push(m[1] + ':' + m[2]); }
-      var row = { date: date || '', reg: reg ? 'G-' + reg[1] : '', type: type ? type[1].replace('IKARUS', 'C42') : '', from: icao[0] || '', to: icao[1] || icao[0] || '', dep: '', arr: '', tenths: 0, ldg: 1 };
+      var cat = /WEIGHT\s*-?\s*SHIFT|FLEX\s*WING|\bWS\b/.test(L) ? 'ws' : (/POWERED\s*PARACHUTE|\bPPC\b|\bPP\b/.test(L) ? 'pp' : '');
+      var row = { cat: cat, date: date || '', reg: reg ? 'G-' + reg[1] : '', type: type ? type[1].replace('IKARUS', 'C42') : '', from: icao[0] || '', to: icao[1] || icao[0] || '', dep: '', arr: '', tenths: 0, ldg: 1 };
       if (clocks.length >= 2) { row.dep = clocks[0]; row.arr = clocks[1]; var b = blockTenths(row.dep, row.arr); row.tenths = b != null && b <= 120 ? b : 0; }
       rows.push(row);
     });

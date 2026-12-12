@@ -44,4 +44,25 @@ t('OCR text parsing', () => {
   assert.deepEqual([rows[0].date, rows[0].reg, rows[0].type, rows[0].from, rows[0].to, rows[0].dep, rows[0].arr, rows[0].tenths], ['2026-11-12', 'G-CMVD', 'C42', 'EGTB', 'EGTB', '10:05', '11:10', 11]);
   assert.deepEqual([rows[1].date, rows[1].to, rows[1].tenths], ['2026-11-14', 'EGHO', 13]);
 });
+t('currency edge cases: 3 landings over 3 flights, touch-and-goes, 90-day drop-off, dual excluded, default 1 landing', () => {
+  const today = '2026-12-12';
+  const three = L.currency([{ date: '2026-12-01', cap: 'P1', axP1: 8, ldg: 1 }, { date: '2026-12-05', cap: 'P1', axP1: 8, ldg: 1 }, { date: '2026-12-10', cap: 'P1/S', axP1: 8, ldg: 1 }], today);
+  assert.equal(three.current, true); assert.equal(three.lastDay, '2027-03-01'); assert.equal(three.daysLeft, 79);
+  const tng = L.currency([{ date: '2026-12-10', cap: 'P1', axP1: 8, ldg: 3 }], today); assert.equal(tng.current, true); assert.equal(tng.daysLeft, 88);
+  const two = L.currency([{ date: '2026-12-10', cap: 'P1', axP1: 8, ldg: 2 }], today); assert.equal(two.current, false); assert.equal(two.need, 1);
+  const old = L.currency([{ date: '2026-12-10', cap: 'P1', axP1: 8, ldg: 2 }, { date: '2026-09-01', cap: 'P1', axP1: 8, ldg: 5 }], today);
+  assert.equal(old.have, 2); assert.equal(old.current, false); /* the 3rd most recent landing (1 Sep) is more than 90 days ago */
+}); 
+t('P/UT dual does not count unless sole; P1 hours default to 1 landing; typed 0 stops the default', () => {
+  const today = '2026-12-12';
+  assert.equal(L.currency([{ date: '2026-12-10', cap: 'P/UT', axPUT: 8, ldg: 3 }], today).never, true);
+  assert.equal(L.currency([{ date: '2026-12-10', cap: 'P/UT', axPUT: 8, ldg: 3, sole: true }], today).never, true); /* dual is never sole in the new book */
+  const d = L.currency([{ date: '2026-12-01', axP1: 8 }, { date: '2026-12-05', axP1: 8 }, { date: '2026-12-10', cap: 'P1', axP1: 8 }], today); assert.equal(d.current, true); assert.equal(d.daysLeft, 79);
+  assert.equal(L.currency([{ date: '2026-12-01', axP1: 8, ldgSet: 1 }], today).never, true);
+  assert.equal(L.currency([{ axP1: 8 }], today).never, true); /* no date, no landing */
+});
+t('scan text reads the class of aircraft only when written', () => {
+  const r = L.parseOcrText('12/11/26 C42 G-CMVD EGTB EGTB 10:05 11:10\n13/11/26 PEGASUS WEIGHTSHIFT G-ABCD EGTB 10:05 11:10\n14/11/26 PPC G-EFGH EGTB 10:05 11:10\n');
+  assert.deepEqual([r[0].cat, r[1].cat, r[2].cat], ['', 'ws', 'pp']);
+});
 console.log('logbook tests passed:', n);

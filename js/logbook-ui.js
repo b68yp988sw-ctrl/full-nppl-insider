@@ -108,17 +108,25 @@ const LogbookUI = (() => {
     const t = L.totals(st.rows, st.bf), c = L.currency(st.rows, todayISO());
     const big = (cls, label, v) => '<div class="lb-big ' + cls + '"><span>' + label + '</span><b>' + L.fmtDec(v, '0.0') + '</b><small>' + L.fmtHM(v) + '</small></div>';
     const line = (name, p1, put) => '<tr><th>' + name + '</th><td>' + L.fmtDec(p1, '0.0') + '</td><td>' + L.fmtDec(put, '0.0') + '</td><td>' + L.fmtDec(p1 + put, '0.0') + '</td></tr>';
-    let cls, head, sub;
-    if (c.never) { cls = 'idle'; head = 'Passenger check (90 days): fill in the date, capacity and Ldgs on your flights'; sub = ''; }
-    else if (c.current) { cls = c.daysLeft <= 14 ? 'warn' : 'ok'; head = 'Passengers: ' + c.daysLeft + (c.daysLeft === 1 ? ' day' : ' days') + ' left'; sub = 'Last day ' + longDate(c.lastDay) + '. Then you need 3 more take-offs and landings.'; }
-    else { cls = 'bad'; head = 'No passengers: ' + (c.need || 3) + ' more take-off' + ((c.need || 3) === 1 ? '' : 's') + ' and landing' + ((c.need || 3) === 1 ? '' : 's') + ' needed'; sub = c.lastDay ? 'Ran out after ' + longDate(c.lastDay) + '.' : ''; }
+    const cats = [];
+    if (t.ws) cats.push(line('Weightshift', t.wsP1, t.wsPUT));
+    if (t.ax) cats.push(line('3 Axis, 2 Axis, Hybrid, FLM', t.axP1, t.axPUT));
+    if (t.pp) cats.push(line('Powered Parachute', t.ppP1, t.ppPUT));
+    const extra = [];
+    if (t.pax) extra.push('<tr class="lb-tt-x"><th>Passenger (interest only)</th><td colspan="3">' + L.fmtDec(t.pax, '0.0') + '</td></tr>');
+    if (t.ldg) extra.push('<tr class="lb-tt-x"><th>Landings</th><td colspan="3">' + t.ldg + '</td></tr>');
+    const need = c.need || 3, plural = need === 1 ? '' : 's';
+    let cls, status;
+    if (c.current) { cls = c.daysLeft <= 14 ? 'warn' : 'ok'; status = 'Current to carry passengers: ' + c.daysLeft + (c.daysLeft === 1 ? ' day' : ' days') + ' left (until ' + longDate(c.lastDay) + ').'; }
+    else if (c.never) { cls = 'bad'; status = 'Not current to carry passengers: you need 3 take-offs and landings as Pilot in Command in the last 90 days. Log a flight above to start.'; }
+    else { cls = 'bad'; status = 'Not current to carry passengers: need ' + need + ' more take-off' + plural + ' and landing' + plural + ' as Pilot in Command' + (c.lastDay ? ' (ran out after ' + longDate(c.lastDay) + ')' : '') + '.'; }
     return '<div class="lb-bigs">' + big('lb-big-all', 'Total (all flying)', t.all) + big('lb-big-cap', 'Total as Captain', t.captain) + '</div>' +
-      '<table class="lb-tt"><thead><tr><th></th><th>P1</th><th>PUT</th><th>Total</th></tr></thead><tbody>' +
-      line('Weightshift', t.wsP1, t.wsPUT) + line('3 Axis, 2 Axis, Hybrid, FLM', t.axP1, t.axPUT) + line('Powered Parachute', t.ppP1, t.ppPUT) +
-      '<tr class="lb-tt-x"><th>Passenger (interest only)</th><td colspan="3">' + L.fmtDec(t.pax, '0.0') + '</td></tr><tr class="lb-tt-x"><th>Landings</th><td colspan="3">' + t.ldg + '</td></tr></tbody></table>' +
-      '<details class="lb-cur lb-cur-' + cls + '"><summary><b>' + esc(head) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</summary>' +
-      '<p><b>' + esc(L.RULE.cite) + '</b></p><blockquote>' + esc(L.RULE.quote) + '</blockquote>' +
-      '<p>Counted: take-offs and landings (the Ldgs box) on flights where you were the sole manipulator of the controls (capacity P1 or P1/S). Dual (P/UT) does not count. Take-offs are taken as equal to landings; a touch-and-go is one of each, so add it to Ldgs. The rule does not name touch-and-goes, so check with your instructor if unsure. A landing counts until 90 days after it.</p>' +
+      (cats.length ? '<table class="lb-tt"><thead><tr><th></th><th>P1</th><th>PUT</th><th>Total</th></tr></thead><tbody>' + cats.join('') + extra.join('') + '</tbody></table>'
+        : '<p class="lb-tt-empty">Log a flight above to see your totals.</p>') +
+      '<details class="lb-cur lb-cur-' + cls + '"><summary><b>90-Day Passenger Currency (3 Take-offs &amp; Landings)</b><span>' + esc(status) + '</span><em>Tap for the rule</em></summary>' +
+      '<p>To carry a passenger you must have done at least 3 take-offs and 3 landings, as the pilot flying (P1, or supervised solo P1/S), in the last 90 days. This counts the Ldgs box on each flight. A flight with P1 hours and a date counts as 1 unless you type more (e.g. 3 for touch-and-goes).</p>' +
+      '<p><b>The exact UK Air Navigation Order 2016 rule</b></p><p><b>' + esc(L.RULE.cite) + '</b></p><blockquote>' + esc(L.RULE.quote) + '</blockquote>' +
+      '<p>Dual flights (P/UT) do not count. Take-offs are taken as equal to landings; a touch-and-go is one of each. The rule does not name touch-and-goes, so check with your instructor if unsure. A landing counts until 90 days after it.</p>' +
       '<p>Exception (paragraph 2): one passenger who is also qualified to act as pilot in command, if you tell them first that you are not current. Night passengers also need 1 night take-off and landing in the last 90 days.</p>' +
       '<p><a href="' + L.RULE.url + '" target="_blank" rel="noopener">legislation.gov.uk: Air Navigation Order 2016, Schedule 8, Part 1, Chapter 1</a></p></details>';
   }
@@ -133,8 +141,8 @@ const LogbookUI = (() => {
     ctx.setNav('computer'); ctx.titleEl.textContent = 'My Log Book'; ctx.btnBack.hidden = false;
     st = load();
     return '<div class="lb" id="lb-root">' +
-      '<section class="lb-paper" aria-label="Logbook"><div class="lb-paper-top"><label>Class/Type Expires <input type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
-      '<label>Medical Expires <input type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
+      '<section class="lb-paper" id="lb-paper" aria-label="Logbook"><div class="lb-fs-bar" id="lb-fs-bar"><button type="button" class="lb-fs-done" id="lb-fs-done">Done</button><span class="lb-fs-sp"></span><button type="button" id="lb-zout" aria-label="Zoom out">−</button><b id="lb-zpct">100%</b><button type="button" id="lb-zin" aria-label="Zoom in">+</button><button type="button" id="lb-zfit">Fit</button></div><div class="lb-paper-top"><label>Class/Type Expires <input type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
+      '<label>Medical Expires <input type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label><button type="button" class="lb-fs-btn" id="lb-fs">⛶ Full screen</button></div>' +
       '<div class="lb-scroll" id="lb-scroll"><table class="lb-table"><thead>' + headHTML() + '</thead><tbody id="lb-body">' + bfRowHTML() + st.rows.map(rowHTML).join('') + '</tbody><tfoot id="lb-foot">' + cfRowHTML() + '</tfoot></table></div>' +
       '<div class="lb-paper-bot"><span>Click a box and type. Tab or Enter moves on.</span><button type="button" class="lb-addrow" id="lb-addrow">+ Row</button></div></section>' +
       '<section class="lb-totals" aria-label="Totals"><h2>Totals</h2><div id="lb-totals-body">' + totalsHTML() + '</div></section>' +
@@ -154,8 +162,49 @@ const LogbookUI = (() => {
     $('lb-med').addEventListener('change', (e) => { st.settings.med = e.target.value; save(); });
     $('lb-addrow').addEventListener('click', () => { addRow(); const ins = $('lb-body').querySelectorAll('tr[data-row]'); const last = ins[ins.length - 1]; last.scrollIntoView({ block: 'nearest' }); last.querySelector('input').focus(); });
     $('lb-scan').addEventListener('change', (e) => startScan(e.target));
+    bindFull();
     $('lb-store-btn').addEventListener('click', openStorage);
     updateCount();
+  }
+  /* ---------- full screen + zoom ---------- */
+  let zoom = 1;
+  function setZoom(z, px, py) {
+    const sc = $('lb-scroll'), tb = document.querySelector('.lb-table'); if (!sc || !tb) return;
+    const z0 = zoom; zoom = Math.max(0.3, Math.min(3, Math.round(z * 100) / 100));
+    const cx = (sc.scrollLeft + (px == null ? sc.clientWidth / 2 : px)) / z0, cy = (sc.scrollTop + (py == null ? sc.clientHeight / 2 : py)) / z0;
+    tb.style.zoom = zoom === 1 ? '' : zoom;
+    sc.scrollLeft = cx * zoom - (px == null ? sc.clientWidth / 2 : px); sc.scrollTop = cy * zoom - (py == null ? sc.clientHeight / 2 : py);
+    const p = $('lb-zpct'); if (p) p.textContent = Math.round(zoom * 100) + '%';
+  }
+  function openFull() {
+    $('lb-paper').classList.add('lb-full'); document.documentElement.classList.add('lb-fs-open'); document.body.classList.add('lb-modal-open'); setZoom(1); { const sc = $('lb-scroll'); sc.scrollLeft = 0; sc.scrollTop = 0; }
+  }
+  function closeFull() {
+    const p = $('lb-paper'); if (!p || !p.classList.contains('lb-full')) return;
+    setZoom(1); p.classList.remove('lb-full'); document.documentElement.classList.remove('lb-fs-open'); if (!document.querySelector('.lb-modal')) document.body.classList.remove('lb-modal-open');
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  function bindFull() {
+    document.documentElement.classList.remove('lb-fs-open');
+    $('lb-fs').addEventListener('click', openFull); $('lb-fs-done').addEventListener('click', closeFull);
+    $('lb-zin').addEventListener('click', () => setZoom(zoom + 0.25)); $('lb-zout').addEventListener('click', () => setZoom(zoom - 0.25));
+    $('lb-zfit').addEventListener('click', () => { const sc = $('lb-scroll'), tb = document.querySelector('.lb-table'); setZoom(1); sc.scrollLeft = 0; sc.scrollTop = 0; setZoom(Math.min(1, (sc.clientWidth - 2) / tb.offsetWidth)); sc.scrollLeft = 0; sc.scrollTop = 0; });
+    document.addEventListener('keydown', escClose);
+    const sc = $('lb-scroll'); let d0 = 0, z0 = 1;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length === 2 && $('lb-paper').classList.contains('lb-full')) { d0 = dist(e.touches); z0 = zoom; } }, { passive: true });
+    sc.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 2 || !d0 || !$('lb-paper').classList.contains('lb-full')) return;
+      e.preventDefault();
+      const r = sc.getBoundingClientRect();
+      setZoom(z0 * dist(e.touches) / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
+    }, { passive: false });
+    sc.addEventListener('touchend', (e) => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
+  }
+  function escClose(e) { if (!$('lb-paper')) { document.removeEventListener('keydown', escClose); return; } if (e.key === 'Escape') closeFull(); }
+  function defaultLdg(row) {
+    if (row.ldg || row.ldgSet || !row.date || !L.isSole(row) || (row.wsP1 + row.axP1 + row.ppP1) <= 0) return;
+    row.ldg = 1; putCell(row, 'ldg');
   }
   function rowOf(el) { const id = el.dataset.id; return st.rows.find((r) => r.id === id); }
   function cellEl(row, k) { return document.querySelector('input[data-id="' + row.id + '"][data-f="' + k + '"]'); }
@@ -172,7 +221,7 @@ const LogbookUI = (() => {
     if (!el.dataset.f) return;
     const row = rowOf(el), f = el.dataset.f; if (!row) return;
     if (L.TENTH_KEYS.includes(f)) { const v = L.parseHours(el.value); if (v != null) { row[f] = v; if (f !== 'pax') row.auto = 0; refreshTotals(); } }
-    else if (f === 'ldg') { row.ldg = Math.max(0, parseInt(el.value, 10) || 0); refreshTotals(); }
+    else if (f === 'ldg') { row.ldg = Math.max(0, parseInt(el.value, 10) || 0); row.ldgSet = 1; refreshTotals(); }
     ensureTrailingBlankSoon();
   }
   let tb1 = 0;
@@ -213,7 +262,7 @@ const LogbookUI = (() => {
     if (f === 'date') { const p = L.parseDate(v); if (v && !p) { el.classList.add('lb-bad'); row.date = ''; } else { row.date = p || ''; el.value = L.fmtDate(row.date); } }
     else if (f === 'dep' || f === 'arr') { const n = L.normClock(v); if (v && !n) el.classList.add('lb-bad'); row[f] = n; if (n) el.value = n; }
     else if (L.TENTH_KEYS.includes(f)) { const p = L.parseHours(v); if (v && p == null) { el.classList.add('lb-bad'); return; } row[f] = p || 0; if (f !== 'pax') row.auto = 0; el.value = L.fmtDec(row[f]); }
-    else if (f === 'ldg') { row.ldg = Math.max(0, parseInt(v, 10) || 0); el.value = row.ldg || ''; }
+    else if (f === 'ldg') { row.ldg = Math.max(0, parseInt(v, 10) || 0); row.ldgSet = 1; el.value = row.ldg || ''; }
     else { row[f] = (el.dataset.f === 'reg' || f === 'from' || f === 'to' || f === 'cap') ? v.toUpperCase() : v; if (el.value !== row[f]) el.value = row[f]; }
     if (f === 'reg' && row.reg) st.settings.lastReg = row.reg;
     if (f === 'type' && row.type) { st.settings.lastType = row.type; st.settings.lastCat = L.guessCat(row.type, st.settings.lastCat); }
@@ -222,7 +271,7 @@ const LogbookUI = (() => {
     if (['dep', 'arr', 'cap', 'type'].includes(f)) autoHours(row);
     firstTouch(row);
     if (['dep', 'arr', 'cap', 'type', 'wsP1', 'wsPUT', 'axP1', 'axPUT', 'ppP1', 'ppPUT'].includes(f)) autoHours(row);
-    ensureTrailingBlank(); save(); refreshTotals();
+    defaultLdg(row); ensureTrailingBlank(); save(); refreshTotals();
     if (['reg', 'type', 'from', 'to'].includes(f) && row[f]) addOpt(f === 'reg' ? 'lb-regs' : f === 'type' ? 'lb-types' : 'lb-afs', row[f]);
   }
   function addOpt(listId, v) {
@@ -233,7 +282,7 @@ const LogbookUI = (() => {
   function onClick(ev) {
     const el = ev.target;
     if (el.dataset && el.dataset.f === 'date' && !el.value.trim()) {
-      const row = rowOf(el); if (!row) return; row.date = todayISO(); el.value = L.fmtDate(row.date); el.select(); firstTouch(row); ensureTrailingBlank(); save(); refreshTotals();
+      const row = rowOf(el); if (!row) return; row.date = todayISO(); el.value = L.fmtDate(row.date); el.select(); firstTouch(row); defaultLdg(row); ensureTrailingBlank(); save(); refreshTotals();
     }
     const d = el.closest && el.closest('[data-del]');
     if (d) {
@@ -423,7 +472,7 @@ const LogbookUI = (() => {
     try { shr = await shrink(file, 2000, 0.85); } catch (e) { alert('Could not open that picture: ' + (e.message || e)); return; }
     const u = URL.createObjectURL(shr.blob), s = st.settings;
     let rows = [];
-    const blank = () => ({ date: '', reg: s.lastReg, type: s.lastType, cap: s.lastCap || 'P1', cat: s.lastCat || 'ax', from: '', to: '', dep: '', arr: '', tenths: 0, ldg: 1 });
+    const blank = () => ({ date: '', reg: s.lastReg, type: s.lastType, cap: s.lastCap || 'P1', cat: L.guessCat(s.lastType, 'ax'), from: '', to: '', dep: '', arr: '', tenths: 0, ldg: 1 });
     const m = modal('<div class="lb-modal-h"><b>Photo for logbook calculation</b><button type="button" class="lb-xbtn" id="lbs-close" aria-label="Close">✕</button></div>' +
       '<div class="lb-zoom lb-zoom-scan"><img id="lbs-img" src="' + u + '" data-url="' + u + '" alt="Your logbook page"></div>' +
       '<p class="lb-scan-note">Review and confirm. On-device Optical Character Recognition (OCR) works best on clear writing. Check every number against the photo before you add the flights.</p>' +
@@ -456,7 +505,7 @@ const LogbookUI = (() => {
     try {
       const text = await readText(shr.blob, (p, f) => { if (status.isConnected) status.textContent = 'Reading the page… ' + (p === 'recognizing text' ? Math.round(f * 100) + '%' : (p === 'loading language traineddata' ? 'first time: downloading the reader (about 3 MB)' : p)); });
       if (!m.isConnected) return;
-      const found = L.parseOcrText(text).map((r) => Object.assign(r, { cap: s.lastCap || 'P1', cat: L.guessCat(r.type, s.lastCat) }));
+      const found = L.parseOcrText(text).map((r) => Object.assign(r, { cap: s.lastCap || 'P1', cat: r.cat || L.guessCat(r.type, 'ax') }));
       rows = scanVals(m).map(fromVals).concat(found); draw();
       status.textContent = found.length ? 'Found ' + found.length + ' possible flight' + (found.length > 1 ? 's' : '') + '. Check each one against the photo, fix anything wrong, then add them.'
         : 'No flights could be read automatically (handwriting is hard for the reader). Type them in below while looking at the photo.';
