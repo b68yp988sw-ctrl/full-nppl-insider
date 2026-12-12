@@ -261,7 +261,7 @@ const I18N_STRINGS = {
     "home.sec_skills_meta": "Checks, circuits, landing, emergencies",
     "home.sec_plan": "Plan a flight",
     "home.sec_plan_meta": "Flight prep, trip, airfields",
-    "home.sec_log": "My log",
+    "home.sec_log": "My Log Book",
     "home.sec_log_meta": "Hours & landings",
     "home.sec_settings_meta": "Language, aircraft, backup",
     "home.weak_count": "{n} questions to revise",

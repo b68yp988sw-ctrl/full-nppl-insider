@@ -397,7 +397,7 @@
       { go: 'airfields', icon: 'airfields', c: 'blue', t: 'Airfields', s: 'Maps and radio' },
       { go: 'plan', icon: 'plan', c: 'amber', t: 'Plan a flight', s: 'Map, route and checks' },
       { go: 'uk-chart', icon: 'chart', c: 'teal', t: 'Chart', s: 'Plan a route' },
-      { go: 'log', icon: 'log', c: 'pink', t: 'My log', s: 'Hours and flights' }
+      { go: 'log', icon: 'log', c: 'pink', t: 'My Log Book', s: 'Hours and flights' }
     ];
     const tile = (o) => `<button type="button" class="th-tile th-${o.c}" data-go="${o.go}">
       <span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/${o.icon}.webp" alt="" width="256" height="256" decoding="async"></span>
@@ -542,7 +542,7 @@
       ])}
       ${hubSection(tr('hub.tools', 'Tools'), [
         { go: 'chart', icon: '🧭', title: '1:500,000 Chart', meta: tr('hub.chart_meta', 'Chart legend & quiz') },
-        { go: 'log', icon: '📒', title: tr('home.sec_log', 'My log'), meta: tr('hub.log_meta', 'Hours and flights') }
+        { go: 'log', icon: '📒', title: tr('home.sec_log', 'My Log Book'), meta: tr('hub.log_meta', 'Hours and flights') }
       ])}`;
   }
 
@@ -1070,7 +1070,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v80-20261212-exam-full-bleed</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v81-20261212-my-log-book</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
