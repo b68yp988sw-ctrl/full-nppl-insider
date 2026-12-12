@@ -4591,3 +4591,19 @@ html.fp-open .main { padding: 0; min-height: 0; }
     linear-gradient(90deg, color-mix(in srgb, var(--c2) 45%, transparent) 0%, color-mix(in srgb, var(--c2) 22%, transparent) 30%, transparent 55%),
     var(--bgimg);
   background-size: 100% 100%, 100% 100%, cover; }
+
+/* v82: exam tiles back to the same oval pill as the Study subject tiles; wide exam picture (paper on the right) covers the whole tile */
+.st-page .th-grid-big .th-wide.st-bg-exam { aspect-ratio: auto; min-height: 92px; height: auto; align-items: center; gap: 14px; }
+.st-bg-exam::before { inset: 0; -webkit-mask-image: none; mask-image: none;
+  background-image:
+    linear-gradient(90deg, rgba(4, 3, 18, .55) 0%, rgba(4, 3, 18, .38) 34%, rgba(4, 3, 18, .08) 56%, transparent 70%),
+    linear-gradient(90deg, color-mix(in srgb, var(--c2) 40%, transparent) 0%, color-mix(in srgb, var(--c2) 18%, transparent) 36%, transparent 60%),
+    var(--bgimg);
+  background-size: 100% 100%, 100% 100%, cover; background-position: 0 0, 0 0, center; background-repeat: no-repeat; }
+.st-bg-exam .th-wide-txt { max-width: 60%; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-t { font-size: 19px; line-height: 1.2; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-s { font-size: 14px; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-ico { width: 46px; height: 46px; border-radius: 14px; }
+.st-bg-exam .th-wide-chev { top: 50%; bottom: auto; transform: translateY(-50%); right: 10px; }
+/* v82: keep the long Communications label clear of the FRTOL COMMS paper title */
+.st-page .th-grid-big .th-wide.st-bg-exam.st-bg-radio .th-t { font-size: 16px; }
