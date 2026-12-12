@@ -990,35 +990,45 @@ Thank you.
 
   function listMeta(a) {
     const d = detailFor(a);
-    if (!d) return `<div class="af-lc-line">${esc((a.freqs && (a.freqs.afis || a.freqs.other)) || 'No frequency yet')}${a.ppr ? ' · ' + esc(String(a.ppr).slice(0, 48)) : ''}</div>
-          <div class="af-lc-pills"><span class="af-pill af-pill-mine sm">My card</span></div>`;
+    if (!d) {
+      const f = (a.freqs && (a.freqs.afis || a.freqs.other)) || '';
+      const pprTxt = a.ppr ? String(a.ppr).slice(0, 48) : '';
+      return `<div class="af-lc-line2"><span class="af-lc-area">${esc(a.area || '')}</span><span class="af-pill af-pill-mine sm">My card</span></div>
+          <div class="af-lc-radio af-lc-radio-note">${ic('radio')}<span class="af-lc-radio-t">${f ? esc(f) : 'No frequency yet'}${pprTxt ? `<span class="af-lc-note-ppr"> · ${esc(pprTxt)}</span>` : ''}</span></div>`;
+    }
     const main = mainSvc(d) || { cs: '', f: '' };
-    const sk = svcKind(d), ppr = pprNeeded(d);
-    return `<div class="af-lc-line">${ic('radio')}<span>${esc(main.cs)} <span class="af-mono">${esc(main.f)}</span> megahertz (MHz)</span></div>
-            <div class="af-lc-status ${ppr ? 'warn' : 'ok'}">${ppr ? 'Prior permission required (PPR)' : 'No prior permission (PPR)'}</div>`;
+    const ppr = pprNeeded(d);
+    return `<div class="af-lc-line2"><span class="af-lc-area">${esc(a.area || '')}</span><span class="af-lc-status ${ppr ? 'warn' : 'ok'}"><span class="af-lc-dot" aria-hidden="true"></span><span>${ppr ? 'Prior permission required (PPR)' : 'No prior permission (PPR)'}</span></span></div>
+            <div class="af-lc-radio">${ic('radio')}${main.cs ? `<span class="af-lc-cs">${esc(main.cs)}</span>` : ''}<span class="af-lc-fq"><span class="af-mono">${esc(main.f)}</span> <span class="af-lc-unit">megahertz (MHz)</span></span></div>`;
   }
 
   function viewList(ctx) {
     const lm = 'A';
     const list = search(filter);
     const searchBar = `
-      <div class="af-tools">
-        <input type="search" id="af-q" placeholder="Search airfield name or code" aria-label="Search airfields" value="${esc(filter)}" />
-        <button type="button" class="btn btn-secondary af-add-btn" id="af-new" aria-label="Add airfield card">＋</button>
+      <div class="af-tools af-tools-modern">
+        <label class="af-search">
+          <svg class="af-search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="af-q" placeholder="Search airfield name or code" aria-label="Search airfields" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" value="${esc(filter)}" />
+        </label>
+        <button type="button" class="btn btn-secondary af-add-btn" id="af-new" aria-label="Add airfield card"><svg class="af-add-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>`;
 
     return `
       ${searchBar}
-      ${lm === 'A' ? `<div class="la-list-head"><span>${list.length} airfields</span><span>Tap any field for frequencies &amp; maps</span></div>` : ''}
+      ${lm === 'A' ? `<div class="la-list-head af-list-head"><span class="af-count-badge"><b>${list.length}</b> ${list.length === 1 ? 'airfield' : 'airfields'}${filter.trim() ? ' found' : ''}</span><span class="af-list-hint">Tap any field for frequencies &amp; maps</span></div>` : ''}
       ${list.map(a => `
         <div class="card card-tap af-lc" data-af-open="${esc(a.id)}">
-          <div class="af-lc-icao">${esc(a.icao || '—')}</div>
           <div class="af-lc-body">
-            <h3>${esc(a.name || 'Untitled')}</h3>
-            <div class="af-lc-area">${esc(a.area || '')}</div>
-            ${listMeta(a)}
+            <div class="af-lc-icao">${esc(a.icao || '—')}</div>
+            <div class="af-lc-main">
+              <div class="af-lc-line1">
+                <h3>${esc(a.name || 'Untitled')}</h3>
+                <span class="af-lc-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
+              </div>
+              ${listMeta(a)}
+            </div>
           </div>
-          <span class="af-lc-chev" aria-hidden="true">›</span>
         </div>`).join('') || '<div class="empty-state">No airfields match. Add one.</div>'}
       <button type="button" class="btn btn-ghost" id="af-reseed" style="width:100%;margin-top:8px">Restore seed cards (keeps your extras)</button>
     `;
