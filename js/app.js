@@ -732,8 +732,8 @@
     titleEl.textContent = t('exams.title');
     btnBack.hidden = true;
     const hist = Store.load().examHistory.slice(-5).reverse();
-    const tiles = [{ id: 'mixed', c: 'rose', pic: 'exams', title: 'Mixed mock', n: questions().length }]
-      .concat(SUBJ_ORDER.filter(sid => subjects().some(x => x.id === sid)).map(sid => ({ id: sid, c: SUBJ_TILE[sid].c, pic: SUBJ_TILE[sid].pic, title: SUBJ_TILE[sid].title, n: questions().filter(q => q.subject === sid).length })));
+    /* v90 (12 Dec 2026): Mixed mock removed at Christopher's request — one tile per exam subject only. */
+    const tiles = SUBJ_ORDER.filter(sid => subjects().some(x => x.id === sid)).map(sid => ({ id: sid, c: SUBJ_TILE[sid].c, pic: SUBJ_TILE[sid].pic, title: SUBJ_TILE[sid].title, n: questions().filter(q => q.subject === sid).length }));
     return '<div class="th-home st-page">' +
       '<h2 class="th-welcome st-h">Practice exams</h2>' +
       '<div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>' +
@@ -745,6 +745,8 @@
   }
 
   function viewExamSetup(sid) {
+    /* v90: Mixed mock removed — an old saved 'mixed' route (Continue where you left off) goes back to the Exams list. */
+    if (sid === 'mixed' || !sid) return viewExams();
     const s = sid === 'mixed' ? { name: 'Mixed mock', id: 'mixed' } : subjects().find(x => x.id === sid);
     setNav('exams');
     titleEl.textContent = t('exams.setup');
@@ -1070,7 +1072,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v89-20261212-splash-3a</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v90-20261212-remove-mixed-mock</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">

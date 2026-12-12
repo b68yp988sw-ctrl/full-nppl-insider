@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v89-20261212-splash-3a';
+const CACHE_VERSION = CACHE_PREFIX + 'v90-20261212-remove-mixed-mock';
 /* v66: farm strips, microlight and gliding sites mapped only in OpenStreetMap (data/uk-airstrips.js). */
 /* v64: recorded radio voice clips. Their file names are content hashes in a versioned folder, so they never change:
    cache-first in their own cache that survives app updates (only a new voice set, a new folder, replaces it). */
@@ -163,7 +163,6 @@ const SHELL = [
   './assets/img/tiles/bg/exam-hpl.webp',
   './assets/img/tiles/bg/exam-tech.webp',
   './assets/img/tiles/bg/exam-radio.webp',
-  './assets/img/tiles/bg/exam-mixed.webp',
   './assets/img/tiles/bg/airfield-tarmac.webp',
   './assets/img/tiles/bg/airfield-grass.webp',
   './assets/img/tiles/bg/airfield-dusk.webp',

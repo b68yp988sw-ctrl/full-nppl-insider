@@ -4537,7 +4537,6 @@ html.fp-open .main { padding: 0; min-height: 0; }
 .st-bg-exam.st-bg-hpl   { --bgimg: url(../assets/img/tiles/bg/exam-hpl.webp); }
 .st-bg-exam.st-bg-tech  { --bgimg: url(../assets/img/tiles/bg/exam-tech.webp); }
 .st-bg-exam.st-bg-radio { --bgimg: url(../assets/img/tiles/bg/exam-radio.webp); }
-.st-bg-exam.st-bg-mixed { --bgimg: url(../assets/img/tiles/bg/exam-mixed.webp); }
 .ex-note { margin: 0 2px 12px; font-size: 15px; color: #e4e7f2; }
 
 /* v76 tuning: picture clearer on the right, text side stays dark and readable */

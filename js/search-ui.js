@@ -94,13 +94,6 @@ const SearchUI = (() => {
 
     // Exams / subjects
     try {
-      items.push({
-        group: 'Exams',
-        title: 'Mixed mock exam',
-        subtitle: 'Questions from all subjects',
-        hay: 'mixed mock exam practice all subjects',
-        go: { name: 'exam-setup', id: 'mixed' }
-      });
       LESSONS_DATA.subjects.forEach(s => {
         items.push({
           group: 'Exams',
