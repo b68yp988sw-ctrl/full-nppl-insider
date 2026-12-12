@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v88-20261212-splash-tredegar';
+const CACHE_VERSION = CACHE_PREFIX + 'v89-20261212-splash-3a';
 /* v66: farm strips, microlight and gliding sites mapped only in OpenStreetMap (data/uk-airstrips.js). */
 /* v64: recorded radio voice clips. Their file names are content hashes in a versioned folder, so they never change:
    cache-first in their own cache that survives app updates (only a new voice set, a new folder, replaces it). */
@@ -15,18 +15,18 @@ const VOICE_CACHE = 'nppl-voice-v1';
 const SHELL = [
   './',
   './index.html',
-  './manifest.webmanifest',
+  './manifest.webmanifest?v=v89',
   './css/styles.css',
   './css/logbook.css',
-  './assets/icons/icon-192.png',
-  './assets/icons/icon-512.png',
-  './assets/icons/apple-touch-icon.png',
-  './assets/icons/icon-maskable-512.png',
-  './assets/icons/favicon-32.png',
-  './assets/icons/splash-logo.jpg',
-  './assets/img/splash-portrait.jpg',
-  './assets/img/splash-landscape.jpg',
-  './assets/img/logo-small.jpg',
+  './assets/icons/icon-192.png?v=v89',
+  './assets/icons/icon-512.png?v=v89',
+  './assets/icons/apple-touch-icon.png?v=v89',
+  './assets/icons/icon-maskable-512.png?v=v89',
+  './assets/icons/favicon-32.png?v=v89',
+  './assets/icons/splash-logo.jpg?v=v89',
+  './assets/img/splash-portrait.jpg?v=v89',
+  './assets/img/splash-landscape.jpg?v=v89',
+  './assets/img/logo-small.jpg?v=v89',
   './assets/img/web.svg',
   './assets/img/space-opt-c.webp',
   './assets/img/logo-plane.png',
