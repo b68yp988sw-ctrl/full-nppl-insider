@@ -34,7 +34,7 @@ const SearchUI = (() => {
       { title: 'Microlights', subtitle: 'Aircraft parts · specs · fuel/weight calculator', route: 'microlights', keywords: 'aircraft c42 foxbat eurostar skyranger thruster rans weight mtow fuel' },
       { title: 'Plan a trip', subtitle: 'PPR · weather · NOTAMs · fuel · IMSAFE', route: 'trip', keywords: 'planning airfield destination' },
       { title: 'CRP-1 Flight computer', subtitle: 'Whizz-wheel · time · fuel · wind', route: 'computer', keywords: 'crp1 e6b navigation calculator' },
-      { title: 'Pilot log', subtitle: 'Hours & landings (local study log)', route: 'log', keywords: 'logbook hours' },
+      { title: 'My log', subtitle: 'Pilot logbook, totals, 90-day passenger countdown, logbook photos', route: 'log', keywords: 'logbook log book hours totals landings touch and go passenger currency 90 day recency photo scan' },
       { title: 'Abbreviations A–Z', subtitle: 'MATZ, ATZ, FRTOL, FREDA…', route: 'glossary', keywords: 'glossary acronyms mnemonics dictionary' },
       { title: '1:500k Chart', subtitle: 'Half-Million VFR legend · airspace · symbols', route: 'chart', keywords: 'chart half million 1:500000 vfr legend atz matz airspace navigation map' },
       { title: 'Legend walk-through', subtitle: 'Step-by-step 1:500k legend tour', route: 'chart', keywords: 'chart tour legend walkthrough half million', params: { mode: 'tour' } },

@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v76-20261212-study-bg-tiles';
+const CACHE_VERSION = CACHE_PREFIX + 'v77-20261212-pilot-logbook';
 /* v66: farm strips, microlight and gliding sites mapped only in OpenStreetMap (data/uk-airstrips.js). */
 /* v64: recorded radio voice clips. Their file names are content hashes in a versioned folder, so they never change:
    cache-first in their own cache that survives app updates (only a new voice set, a new folder, replaces it). */
@@ -17,6 +17,7 @@ const SHELL = [
   './index.html',
   './manifest.webmanifest',
   './css/styles.css',
+  './css/logbook.css',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/apple-touch-icon.png',
@@ -58,6 +59,8 @@ const SHELL = [
   './js/animations.js',
   './js/youtube.js',
   './js/skills.js',
+  './js/logbook-core.js',
+  './js/logbook-ui.js',
   './js/c42-checks-ui.js',
   './js/trip-plan-ui.js',
   './js/glossary-ui.js',
