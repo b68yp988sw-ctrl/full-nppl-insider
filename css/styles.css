@@ -4563,3 +4563,10 @@ html.fp-open .main { padding: 0; min-height: 0; }
 .st-bg-exam .th-t { font-size: 16px; }
 .st-bg-exam::before { -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.5) 10%, #000 24%); mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.5) 10%, #000 24%); }
 .st-bg-exam .th-wide-chev { top: auto; bottom: 8px; }
+.st-page .th-grid-big .th-wide.st-bg-exam { gap: 10px; }
+.st-bg-exam .th-ico { width: 36px; height: 36px; border-radius: 11px; }
+.st-bg-exam .th-t { font-size: 15px; }
+.st-bg-exam .th-s { font-size: 13px; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-ico { width: 38px; height: 38px; border-radius: 11px; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-t { font-size: 15.5px; line-height: 1.2; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-s { font-size: 13px; }
