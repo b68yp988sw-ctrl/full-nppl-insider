@@ -1070,7 +1070,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v83-20261212-logbook-fullscreen</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v84-20261212-exam-paper-full-oval</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">

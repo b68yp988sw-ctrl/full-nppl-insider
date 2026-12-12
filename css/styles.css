@@ -4607,3 +4607,20 @@ html.fp-open .main { padding: 0; min-height: 0; }
 .st-bg-exam .th-wide-chev { top: 50%; bottom: auto; transform: translateY(-50%); right: 10px; }
 /* v82: keep the long Communications label clear of the FRTOL COMMS paper title */
 .st-page .th-grid-big .th-wide.st-bg-exam.st-bg-radio .th-t { font-size: 16px; }
+
+/* v84: original full exam-paper picture (v79 artwork) covers the whole oval tile edge to edge;
+   each paper is shifted up so its printed title sits in the top band, and the tile label is one compact line along the bottom */
+.st-bg-exam::before { inset: 0; -webkit-mask-image: none; mask-image: none;
+  background-image:
+    linear-gradient(90deg, rgba(4, 3, 18, .62) 0%, rgba(4, 3, 18, .5) 38%, rgba(4, 3, 18, .22) 62%, rgba(4, 3, 18, .12) 100%),
+    var(--bgimg);
+  background-size: 100% 100%, 100% auto; background-position: 0 0, center 14%; background-repeat: no-repeat; }
+.st-bg-exam.st-bg-tech::before  { background-position: 0 0, center 5%; }
+.st-bg-exam.st-bg-radio::before { background-position: 0 0, center 22%; }
+.st-bg-exam .th-t, .st-bg-exam .th-s { text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 6px rgba(0,0,0,.95), 0 0 14px rgba(0,0,0,.9); }
+.st-page .th-grid-big .th-wide.st-bg-exam { align-items: flex-end; padding-top: 6px; padding-bottom: 5px; }
+.st-bg-exam .th-wide-txt { flex-direction: row; align-items: baseline; gap: 8px; max-width: none; flex-wrap: nowrap; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-t,
+.st-page .th-grid-big .th-wide.st-bg-exam.st-bg-radio .th-t { font-size: 16px; line-height: 1.1; white-space: nowrap; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-s { font-size: 12px; white-space: nowrap; }
+.st-page .th-grid-big .th-wide.st-bg-exam .th-ico { width: 34px; height: 34px; border-radius: 10px; }
