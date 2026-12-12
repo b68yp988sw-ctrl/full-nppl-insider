@@ -4508,3 +4508,29 @@ html.fp-open .main { padding: 0; min-height: 0; }
 .fp-rc-stats b { font-size: 22px; }
 .fp-go { min-height: 52px; }
 .fp .fp-go { margin: 8px 0 10px; }
+
+/* ===== v75: Study + Exams picture tiles (same look as the Home page tiles) ===== */
+.st-page .st-h { margin-top: 2px; }
+.st-page .st-h2 { margin-top: 18px; }
+.st-page .th-grid-big .th-wide { min-height: 84px; }
+.st-page .th-wide .th-t { font-size: 19px; line-height: 1.2; }
+.st-page .th-wide .th-s { font-size: 14px; line-height: 1.25; }
+.st-prog { display: block; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .2); margin: 4px 0 1px; overflow: hidden; }
+.st-prog i { display: block; height: 100%; border-radius: 4px; background: var(--neon); box-shadow: 0 0 6px var(--neon); }
+.st-page .th-wide .st-meta { font-size: 13px; color: #e4e7f2; }
+.st-aids .th-tile { min-height: 132px; justify-content: flex-start; }
+.st-aids .th-t { font-size: 17px; line-height: 1.2; }
+.st-aids .th-s { font-size: 13.5px; line-height: 1.25; }
+.th-grid-big .th-orange { --c1: #ea580c; --c2: #7c2d12; --neon: #fdba74; --glow: rgba(234, 88, 12, .45); }
+/* exam tiles: dashed gold "exam paper" border, an EXAM pill and a clipboard badge on the picture */
+.th-grid-big .th-exam { border: 2px dashed #e8c46a; box-shadow: 0 0 16px var(--glow), 0 0 0 1px rgba(232, 196, 106, .25), inset 0 1px 0 rgba(255, 255, 255, .18); min-height: 92px; }
+.th-grid-big .th-exam .th-ico { position: relative; overflow: visible; }
+.th-grid-big .th-exam .th-ico .th-pic { border-radius: 16px; }
+.th-grid-big .th-exam .th-wide .th-ico, .th-grid-big .th-exam.th-wide .th-ico { border-radius: 14px; }
+.ex-badge { position: absolute; right: -7px; bottom: -7px; width: 24px; height: 24px; border-radius: 50%; background: #e8c46a; color: #2a1360; display: flex; align-items: center; justify-content: center; border: 2px solid #07061a; box-shadow: 0 0 8px rgba(232, 196, 106, .8); z-index: 2; }
+.ex-badge .i { width: 15px; height: 15px; stroke-width: 2.4; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; filter: none; }
+.ex-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px 1px 6px; border-radius: 999px; background: linear-gradient(180deg, #f6d77e, #d9a73a); color: #2a1360; font-size: 12px; font-weight: 900; letter-spacing: .12em; text-shadow: none; box-shadow: 0 0 8px rgba(232, 196, 106, .55); margin-bottom: 2px; }
+.ex-pill .i { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; filter: none; }
+.ex-note { margin: 0 2px 12px; font-size: 15px; color: #f0e2b0; }
+.th-grid-big .th-ico .ex-badge .i { width: 15px; height: 15px; filter: none; }
+.th-grid-big .th-exam .ex-badge { width: 24px; height: 24px; background: #e8c46a; border: 2px solid #07061a; border-radius: 50%; padding: 0; }

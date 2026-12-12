@@ -465,29 +465,58 @@
   }
 
   /* ---------- HUBS ---------- */
+  /* v75 (12 Dec 2026): Study = six subject tiles + "Extra learning aids", in the Home page picture-tile style. */
+  const SUBJ_TILE = {
+    law:   { c: 'violet', pic: 'subj-law',   title: 'Air Law',               sub: 'UK airspace, rules and licence' },
+    met:   { c: 'sky',    pic: 'subj-met',   title: 'Meteorology',           sub: 'UK weather for microlights' },
+    nav:   { c: 'teal',   pic: 'subj-nav',   title: 'Navigation',            sub: 'Maps, charts and route planning' },
+    hpl:   { c: 'pink',   pic: 'subj-hpl',   title: 'Human Performance',     sub: 'Body, mind and safe decisions' },
+    tech:  { c: 'amber',  pic: 'subj-tech',  title: 'Aircraft Tech',         sub: 'General knowledge and the C42' },
+    radio: { c: 'blue',   pic: 'subj-radio', title: 'Communications (FRTOL)', sub: "Flight Radiotelephony Operator's Licence" }
+  };
+  const SUBJ_ORDER = ['law', 'met', 'nav', 'hpl', 'tech', 'radio'];
+  const tilePic = (name) => '<span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/' + name + '.webp" alt="" width="256" height="256" decoding="async"></span>';
+  function subjectTile(sid) {
+    const d = SUBJ_TILE[sid];
+    if (!d || !subjects().some(x => x.id === sid)) return '';
+    const n = lessons().filter(l => l.subject === sid).length;
+    const pct = Store.subjectLessonPct(sid, lessons());
+    return '<button type="button" class="th-tile th-wide th-' + d.c + '" data-subject="' + sid + '" aria-label="' + esc(d.title + ', ' + n + ' lessons, ' + pct + '% studied') + '">' +
+      tilePic(d.pic) +
+      '<span class="th-wide-txt"><span class="th-t">' + esc(d.title) + '</span><span class="th-s">' + esc(d.sub) + '</span>' +
+      '<span class="st-prog"><i style="width:' + pct + '%"></i></span><span class="th-s st-meta">' + n + ' lessons · ' + pct + '% studied</span></span>' +
+      '<span class="th-wide-chev" aria-hidden="true">›</span></button>';
+  }
+  function aidTile(o) {
+    return '<button type="button" class="th-tile th-' + o.c + '" data-go="' + o.go + '">' + tilePic(o.pic) +
+      '<span class="th-t">' + esc(o.title) + '</span><span class="th-s">' + esc(o.sub) + '</span></button>';
+  }
   function viewStudy() {
     setNav('study');
     titleEl.textContent = tr('nav.study', 'Study');
     btnBack.hidden = true;
     const st = Store.load();
     const known = Object.keys(st.flashKnown || {}).length;
-    return `
-      ${hubSection(tr('hub.learn', 'Learn'), [
-        { go: 'theory', icon: '📘', title: tr('home.theory', 'Theory'), meta: tr('hub.theory_meta', '{n} lessons in 6 subjects').replace('{n}', lessons().length) },
-        { go: 'flashcards', icon: '🃏', title: tr('home.flashcards', 'Flashcards'), meta: tr('hub.cards_meta', '{known} of {n} known').replace('{known}', known).replace('{n}', cards().length) }
-      ])}
-      ${hubSection(tr('hub.practise', 'Practise'), [
-        { go: 'computer', icon: '⚙', title: tr('home.computer', 'Flight computer'), meta: 'CRP-1' },
-        { go: 'crp-drills', icon: '🧮', title: tr('home.crp_drills', 'CRP drills'), meta: tr('hub.crp_meta', 'Time, fuel, wind') },
-        { go: 'frtol-drills', icon: '📡', title: tr('home.frtol_drills', 'FRTOL drills'), meta: tr('hub.frtol_meta', 'Radio calls & replies') },
-        { go: 'met-daily', icon: '🌤', title: tr('met.daily_title', 'Daily METAR'), meta: tr('hub.met_meta', 'Decode practice') },
-        { go: 'law-currency', icon: '⚖', title: tr('law.currency_title', 'Air Law currency'), meta: tr('hub.law_meta', 'VFR minima, ATZ') },
-        { go: 'signs', icon: '🚸', title: tr('signs.title', 'Signs & signals'), meta: tr('hub.signs_meta', 'Ground signals & markings') }
-      ])}
-      ${hubSection(tr('hub.lookup', 'Look up'), [
-        { go: 'chart', icon: '🧭', title: tr('home.chart', '1:500k Chart'), meta: tr('hub.chart_meta', 'Chart legend & quiz') },
-        { go: 'glossary', icon: '🔤', title: tr('home.glossary', 'A–Z Abbreviations'), meta: 'ATZ · MATZ · FREDA…' }
-      ])}`;
+    const aids = [
+      { go: 'flashcards', c: 'rose',   pic: 'aid-flashcards',  title: tr('home.flashcards', 'Flashcards'), sub: tr('hub.cards_meta', '{known} of {n} known').replace('{known}', known).replace('{n}', cards().length) },
+      { go: 'computer',   c: 'amber',  pic: 'aid-computer',    title: tr('home.computer', 'Flight computer'), sub: 'CRP-1' },
+      { go: 'crp-drills', c: 'teal',   pic: 'aid-crp',         title: 'Flight computer drills', sub: tr('hub.crp_meta', 'Time, fuel, wind') },
+      { go: 'frtol-drills', c: 'blue', pic: 'aid-frtol',       title: 'Radio drills (FRTOL)', sub: tr('hub.frtol_meta', 'Radio calls & replies') },
+      { go: 'met-daily',  c: 'sky',    pic: 'aid-metar',       title: 'Daily weather (METAR)', sub: tr('hub.met_meta', 'Decode practice') },
+      { go: 'law-currency', c: 'violet', pic: 'aid-lawcurrency', title: tr('law.currency_title', 'Air Law currency'), sub: 'Key rules and minima' },
+      { go: 'signs',      c: 'red',    pic: 'aid-signs',       title: tr('signs.title', 'Signs & signals'), sub: tr('hub.signs_meta', 'Ground signals & markings') },
+      { go: 'chart',      c: 'teal',   pic: 'chart',           title: '1:500,000 chart', sub: tr('hub.chart_meta', 'Chart legend & quiz') },
+      { go: 'glossary',   c: 'pink',   pic: 'aid-glossary',    title: tr('home.glossary', 'A–Z abbreviations'), sub: 'Look up any short form' },
+      { go: 'theory',     c: 'violet', pic: 'study',           title: 'All lessons', sub: tr('hub.theory_meta', '{n} lessons in 6 subjects').replace('{n}', lessons().length) }
+    ];
+    return '<div class="th-home st-page">' +
+      '<h2 class="th-welcome st-h">Subjects</h2>' +
+      '<div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>' +
+      '<nav class="th-grid th-grid-big" aria-label="Study subjects">' + SUBJ_ORDER.map(subjectTile).join('') + '</nav>' +
+      '<h2 class="th-welcome st-h st-h2" id="st-extra">Extra learning aids</h2>' +
+      '<div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>' +
+      '<nav class="th-grid th-grid-2 th-grid-big st-aids" aria-labelledby="st-extra">' + aids.map(aidTile).join('') + '</nav>' +
+    '</div>';
   }
 
   /* v73: "Checks and prep" (route plan-hub), opened from the bottom sheet of the full-screen Plan a Flight map */
@@ -691,21 +720,28 @@
   }
 
   /* ---------- EXAMS ---------- */
+  function examTile(o) {
+    return '<button type="button" class="th-tile th-wide th-exam th-' + o.c + '" data-exam="' + o.id + '" aria-label="' + esc('Exam: ' + o.title + ', ' + o.n + ' questions') + '">' +
+      '<span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/' + o.pic + '.webp" alt="" width="256" height="256" decoding="async"><span class="ex-badge">' + hsvg('clip') + '</span></span>' +
+      '<span class="th-wide-txt"><span class="ex-pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4.2l2.6 1.6M9.5 2.8h5"/></svg>EXAM</span>' +
+      '<span class="th-t">' + esc(o.title) + '</span><span class="th-s">' + esc(o.n + ' questions · timed or untimed') + '</span></span>' +
+      '<span class="th-wide-chev" aria-hidden="true">›</span></button>';
+  }
   function viewExams() {
     setNav('exams');
     titleEl.textContent = t('exams.title');
     btnBack.hidden = true;
     const hist = Store.load().examHistory.slice(-5).reverse();
-    return `
-      <p class="meta" style="margin-bottom:12px">Timed or untimed. Study pass bar about 75%.</p>
-      <div class="card card-tap" data-exam="mixed"><h3>Mixed mock</h3><div class="meta">Questions from all subjects</div></div>
-      ${subjects().map(s => {
-        const n = questions().filter(q => q.subject === s.id).length;
-        return `<div class="card card-tap" data-exam="${s.id}"><h3>${s.icon} ${esc(typeof I18n !== 'undefined' ? I18n.subjectName(s.id) : s.name)}</h3><div class="meta">${esc(t('exams.bank', { n }))}</div></div>`;
-      }).join('')}
-      <div class="section-label">Recent results</div>
-      ${hist.length ? hist.map(h => `<div class="card"><strong>${h.pct}%</strong> · ${esc(h.label)} · ${h.correct}/${h.total}${h.timed ? ' · timed' : ''}<div class="meta">${new Date(h.at).toLocaleString('en-GB')}</div></div>`).join('') : '<p class="meta" style="color:var(--muted)">No exams yet</p>'}
-    `;
+    const tiles = [{ id: 'mixed', c: 'rose', pic: 'exams', title: 'Mixed mock', n: questions().length }]
+      .concat(SUBJ_ORDER.filter(sid => subjects().some(x => x.id === sid)).map(sid => ({ id: sid, c: SUBJ_TILE[sid].c, pic: SUBJ_TILE[sid].pic, title: SUBJ_TILE[sid].title, n: questions().filter(q => q.subject === sid).length })));
+    return '<div class="th-home st-page">' +
+      '<h2 class="th-welcome st-h">Practice exams</h2>' +
+      '<div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>' +
+      '<p class="ex-note">Timed or untimed. Study pass bar about 75%.</p>' +
+      '<nav class="th-grid th-grid-big" aria-label="Choose an exam">' + tiles.map(examTile).join('') + '</nav>' +
+      '<div class="section-label">Recent results</div>' +
+      (hist.length ? hist.map(h => '<div class="card"><strong>' + h.pct + '%</strong> · ' + esc(h.label) + ' · ' + h.correct + '/' + h.total + (h.timed ? ' · timed' : '') + '<div class="meta">' + new Date(h.at).toLocaleString('en-GB') + '</div></div>').join('') : '<p class="meta" style="color:var(--muted)">No exams yet</p>') +
+    '</div>';
   }
 
   function viewExamSetup(sid) {
@@ -1034,7 +1070,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v74-20261210-tidy-sheet</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v75-20261212-study-tiles</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
