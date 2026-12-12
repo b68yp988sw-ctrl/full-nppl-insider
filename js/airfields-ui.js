@@ -104,7 +104,7 @@ const AirfieldsUI = (() => {
   }
 
   function get(id) {
-    return all().find(a => a.id === id) || null;
+    return all().find(a => a.id === id) || chartGet(id) || null;
   }
 
   function upsert(card) {
@@ -122,14 +122,118 @@ const AirfieldsUI = (() => {
   }
 
   function search(q) {
+    const saved = all();
+    const chart = chartCards();
     const s = (q || '').trim().toLowerCase();
-    if (!s) return all();
-    return all().filter(a => {
+    if (!s) return saved.concat(chart);
+    const a1 = saved.filter(a => {
       const hay = [a.icao, a.name, a.area, a.runway, a.ppr, a.notes, a.tags,
         a.freqs && a.freqs.afis, a.freqs && a.freqs.atis, a.freqs && a.freqs.other, detailHay(a)]
         .join(' ').toLowerCase();
       return hay.includes(s);
     });
+    return a1.concat(chart.filter(a => chartHay(a).includes(s)));
+  }
+
+  /* ---------- v87: every aerodrome shown on the route chart (UK_CHART.apt + the OpenStreetMap-only strips) ---------- */
+  const CHART_PREFIX = 'chart:';
+  let chartP = null;
+  function loadScriptFile(src, test) {
+    return new Promise((res, rej) => {
+      if (test()) return res();
+      const el = document.createElement('script'); el.src = src; el.async = true;
+      el.onload = () => test() ? res() : rej(new Error('no data ' + src));
+      el.onerror = () => rej(new Error('load failed ' + src));
+      document.head.appendChild(el);
+    });
+  }
+  function chartReady() {
+    return typeof window !== 'undefined' && !!window.UK_CHART && Array.isArray(window.UK_CHART.apt) && !!window.UK_AIRSTRIPS;
+  }
+  function ensureChart() {
+    if (typeof document === 'undefined') return Promise.resolve(false);
+    if (chartReady()) { mergeChartStrips(); return Promise.resolve(true); }
+    if (!chartP) {
+      chartP = loadScriptFile('data/uk-chart-data.js', () => !!window.UK_CHART)
+        .then(() => Promise.all([
+          loadScriptFile('data/uk-airstrips.js', () => !!window.UK_AIRSTRIPS).catch(() => null),
+          loadScriptFile('data/uk-runways.js', () => !!window.UK_RUNWAYS).catch(() => null)
+        ]))
+        .then(() => { mergeChartStrips(); return chartReady(); })
+        .catch(() => { chartP = null; return false; });
+    }
+    return chartP;
+  }
+  function mergeChartStrips() {
+    const U = window.UK_CHART, X = window.UK_AIRSTRIPS;
+    if (!U || !X || U._airstrips) return;
+    U._airstrips = true;
+    (X.apt || []).forEach(r => U.apt.push(r));
+    const R = window.UK_RUNWAYS;
+    if (R && R.ad && X.rw) Object.keys(X.rw).forEach(k => { if (!R.ad[k]) R.ad[k] = X.rw[k]; });
+  }
+  const normName = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w && w !== 'the').join(' ');
+  const chartKey = a => (a && a[0]) || ('@' + a[1] + '@' + Number(a[2]).toFixed(3) + ',' + Number(a[3]).toFixed(3));
+  const TYPE_LABEL = { intl: 'International airport', ifr: 'Aerodrome', apt: 'Aerodrome', civil: 'Civil aerodrome',
+    mil: 'Military aerodrome', glider: 'Gliding site', ul: 'Microlight site', heli: 'Heliport', heli_mil: 'Military heliport', strip: 'Airstrip (OpenStreetMap)' };
+  let chartCache = null;
+  /* Chart aerodromes not already covered by a saved card (matched by ICAO code, or by name when the chart row has no code). */
+  function chartCards() {
+    if (!chartReady()) return [];
+    const saved = all();
+    const sig = saved.map(a => a.id + '|' + a.icao + '|' + a.name).join(';') + '#' + window.UK_CHART.apt.length;
+    if (chartCache && chartCache.sig === sig) return chartCache.list;
+    const icaos = new Set(saved.map(a => String(a.icao || '').toUpperCase()).filter(Boolean));
+    const names = new Set(saved.map(a => normName(a.name)).filter(Boolean));
+    const seen = new Set();
+    const list = [];
+    window.UK_CHART.apt.forEach(row => {
+      if (!row || !row[1]) return;
+      const k = chartKey(row);
+      if (seen.has(k)) return;
+      seen.add(k);
+      const ic = String(row[0] || '').toUpperCase();
+      if (ic && icaos.has(ic)) return;
+      if (!ic && names.has(normName(row[1]))) return;
+      if (ic && names.has(normName(row[1])) && saved.some(a => !a.icao && normName(a.name) === normName(row[1]))) return;
+      list.push({ id: CHART_PREFIX + k, icao: ic, name: row[1], chart: true, row });
+    });
+    list.sort((a, b) => String(a.name).localeCompare(String(b.name), 'en-GB', { sensitivity: 'base' }));
+    chartCache = { sig, list };
+    return list;
+  }
+  function chartGet(id) {
+    if (!String(id || '').startsWith(CHART_PREFIX) || !chartReady()) return null;
+    const k = String(id).slice(CHART_PREFIX.length);
+    const row = window.UK_CHART.apt.find(r => chartKey(r) === k);
+    return row ? { id, icao: String(row[0] || '').toUpperCase(), name: row[1], chart: true, row } : null;
+  }
+  const isOsm = a => !!(a && a.row && a.row[8] && a.row[8].s === 'osm');
+  function chartAd(a) {
+    const U = window.UK_CHART;
+    return (a.icao && U && U.ad && U.ad[a.icao]) || null;
+  }
+  function chartRunways(a) {
+    const R = window.UK_RUNWAYS;
+    const e = R && R.ad && R.ad[chartKey(a.row)];
+    return e && Array.isArray(e.r) ? { src: e.s, r: e.r, e: e.e } : null;
+  }
+  function chartElev(a) {
+    const rw = chartRunways(a);
+    if (rw && rw.src === 'aip' && isFinite(rw.e)) return { ft: rw.e, src: 'UK AIP' };
+    const v = a.row[6];
+    return v > 0 ? { ft: v, src: 'chart data' } : null;
+  }
+  function chartFreq(a) {
+    const d = chartAd(a);
+    if (d && d.aero && d.aero[1]) return { cs: d.aero[0] || '', f: d.aero[1], svc: d.aero[2] || '' };
+    if (isOsm(a) && a.row[8].f) return { cs: '', f: a.row[8].f, svc: 'OpenStreetMap' };
+    return null;
+  }
+  function chartHay(a) {
+    const d = chartAd(a), f = chartFreq(a);
+    return [a.icao, a.name, TYPE_LABEL[a.row[4]] || a.row[4], f && f.cs, f && f.f, d && d.app && d.app.join(' '), d && d.atis && d.atis.join(' ')].join(' ').toLowerCase();
   }
 
   /* ---------- Detail sheets (data/airfields-detail.js + data/airfields-geo.js) ---------- */
@@ -959,10 +1063,14 @@ Thank you.
     };
   }
 
-  let mode = 'list'; // list | detail | edit
+  let mode = 'list'; // list | detail | edit | chart
   let editId = null;
   let forceEdit = null;
   let filter = '';
+
+  function setBackdrop(on) {
+    if (typeof document !== 'undefined' && document.body) document.body.classList.toggle('af-optb', !!on);
+  }
 
   function view(ctx) {
     ctx.setNav('plan');
@@ -971,10 +1079,17 @@ Thank you.
     ctx.btnBack.hidden = false;
 
     const rid = ctx.route && ctx.route.id ? String(ctx.route.id) : null;
+    if (rid && rid.startsWith(CHART_PREFIX)) {
+      editId = rid;
+      mode = 'chart';
+      setBackdrop(false);
+      return viewChartDetail(ctx, rid);
+    }
     if (rid) {
       editId = rid;
       const card = get(rid);
       const d = detailFor(card);
+      setBackdrop(false);
       if (d && forceEdit !== rid) {
         mode = 'detail';
         return viewDetail(ctx, card, d);
@@ -985,26 +1100,75 @@ Thank you.
     forceEdit = null;
     mode = 'list';
     editId = null;
+    setBackdrop(true);
     return viewList(ctx);
   }
+
+  const ART = ['tarmac', 'grass', 'dusk'];
+  const artFor = i => ART[((i % 3) + 3) % 3];
+  const CHEV = '<span class="af-lc-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>';
 
   function listMeta(a) {
     const d = detailFor(a);
     if (!d) {
       const f = (a.freqs && (a.freqs.afis || a.freqs.other)) || '';
       const pprTxt = a.ppr ? String(a.ppr).slice(0, 48) : '';
-      return `<div class="af-lc-line2"><span class="af-lc-area">${esc(a.area || '')}</span><span class="af-pill af-pill-mine sm">My card</span></div>
+      return `<div class="af-lc-meta"><span class="af-lc-area">${esc(a.area || '')}</span><span class="af-lc-dotsep" aria-hidden="true">&middot;</span><span class="af-pill af-pill-mine sm">My card</span></div>
           <div class="af-lc-radio af-lc-radio-note">${ic('radio')}<span class="af-lc-radio-t">${f ? esc(f) : 'No frequency yet'}${pprTxt ? `<span class="af-lc-note-ppr"> · ${esc(pprTxt)}</span>` : ''}</span></div>`;
     }
     const main = mainSvc(d) || { cs: '', f: '' };
     const ppr = pprNeeded(d);
-    return `<div class="af-lc-line2"><span class="af-lc-area">${esc(a.area || '')}</span><span class="af-lc-status ${ppr ? 'warn' : 'ok'}"><span class="af-lc-dot" aria-hidden="true"></span><span>${ppr ? 'Prior permission required (PPR)' : 'No prior permission (PPR)'}</span></span></div>
-            <div class="af-lc-radio">${ic('radio')}${main.cs ? `<span class="af-lc-cs">${esc(main.cs)}</span>` : ''}<span class="af-lc-fq"><span class="af-mono">${esc(main.f)}</span> <span class="af-lc-unit">megahertz (MHz)</span></span></div>`;
+    return `<div class="af-lc-meta"><span class="af-lc-area">${esc(a.area || '')}</span>${a.area ? '<span class="af-lc-dotsep" aria-hidden="true">&middot;</span>' : ''}<span class="af-lc-status ${ppr ? 'warn' : 'ok'}"><span class="af-lc-dot" aria-hidden="true"></span><span>${ppr ? 'Prior permission required (PPR)' : 'No prior permission (PPR)'}</span></span></div>
+            <div class="af-lc-radio">${ic('radio')}${main.cs ? `<span class="af-lc-cs">${esc(main.cs)}</span><span class="af-lc-dotsep" aria-hidden="true">·</span>` : ''}<span class="af-lc-fq"><span class="af-mono">${esc(main.f)}</span> <span class="af-lc-unit">megahertz (MHz)</span></span></div>`;
+  }
+
+  function chartMeta(a) {
+    const t = TYPE_LABEL[a.row[4]] || 'Aerodrome';
+    const osm = isOsm(a);
+    const status = osm
+      ? '<span class="af-lc-status warn"><span class="af-lc-dot" aria-hidden="true"></span><span>Prior permission required (PPR) likely</span></span>'
+      : '<span class="af-lc-status chk"><span class="af-lc-dot" aria-hidden="true"></span><span>Check with airfield</span></span>';
+    const f = chartFreq(a);
+    const radio = f
+      ? `${f.cs ? `<span class="af-lc-cs">${esc(f.cs)}</span><span class="af-lc-dotsep" aria-hidden="true">·</span>` : ''}<span class="af-lc-fq"><span class="af-mono">${esc(f.f)}</span> <span class="af-lc-unit">megahertz (MHz)</span></span>${f.svc === 'OpenStreetMap' ? ' <span class="af-lc-unit">(OpenStreetMap)</span>' : ''}`
+      : '<span class="af-lc-radio-t af-lc-note-ppr">Frequency: Check with airfield</span>';
+    return `<div class="af-lc-meta"><span class="af-lc-area">${esc(t)}</span><span class="af-lc-dotsep" aria-hidden="true">&middot;</span>${status}</div>
+            <div class="af-lc-radio">${ic('radio')}${radio}</div>`;
+  }
+
+  function cardHtml(a, i) {
+    return `
+        <div class="card card-tap af-lc af-art-${artFor(i)}" data-af-open="${esc(a.id)}"${a.chart ? ' data-af-chart="1"' : ''}>
+          <div class="af-lc-art" aria-hidden="true"></div>
+          <div class="af-lc-body">
+            <div class="af-lc-top">
+              ${a.icao ? `<span class="af-lc-icao">${esc(a.icao)}</span>` : ''}
+              <h3>${esc(a.name || 'Untitled')}</h3>
+              ${CHEV}
+            </div>
+            ${a.chart ? chartMeta(a) : listMeta(a)}
+          </div>
+        </div>`;
+  }
+
+  function listHtml() {
+    const list = search(filter);
+    const saved = all();
+    const pos = new Map();
+    saved.forEach((a, i) => pos.set(a.id, i));
+    chartCards().forEach((a, i) => pos.set(a.id, saved.length + i));
+    return {
+      n: list.length,
+      html: list.map((a, i) => cardHtml(a, pos.has(a.id) ? pos.get(a.id) : i)).join('') || '<div class="empty-state">No airfields match. Add one.</div>'
+    };
+  }
+
+  function countBadge(n) {
+    return `<b>${n}</b> ${n === 1 ? 'airfield' : 'airfields'}${filter.trim() ? ' found' : ''}`;
   }
 
   function viewList(ctx) {
-    const lm = 'A';
-    const list = search(filter);
+    const L = listHtml();
     const searchBar = `
       <div class="af-tools af-tools-modern">
         <label class="af-search">
@@ -1013,24 +1177,100 @@ Thank you.
         </label>
         <button type="button" class="btn btn-secondary af-add-btn" id="af-new" aria-label="Add airfield card"><svg class="af-add-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>`;
+    if (!chartReady() && typeof document !== 'undefined') {
+      ensureChart().then(ok => {
+        if (!ok || mode !== 'list') return;
+        const box = document.getElementById('af-list');
+        if (!box) return;
+        const L2 = listHtml();
+        box.innerHTML = L2.html;
+        const ld = document.getElementById('af-chart-loading');
+        if (ld) ld.remove();
+        const b = document.getElementById('af-count');
+        if (b) b.innerHTML = countBadge(L2.n);
+        bindCards(ctx);
+      });
+    }
+    const loading = !chartReady() ? '<div class="af-chart-loading meta" id="af-chart-loading">Loading every airfield shown on the chart…</div>' : '';
 
     return `
       ${searchBar}
-      ${lm === 'A' ? `<div class="la-list-head af-list-head"><span class="af-count-badge"><b>${list.length}</b> ${list.length === 1 ? 'airfield' : 'airfields'}${filter.trim() ? ' found' : ''}</span><span class="af-list-hint">Tap any field for frequencies &amp; maps</span></div>` : ''}
-      ${list.map(a => `
-        <div class="card card-tap af-lc" data-af-open="${esc(a.id)}">
-          <div class="af-lc-body">
-            <div class="af-lc-icao">${esc(a.icao || '—')}</div>
-            <div class="af-lc-main">
-              <div class="af-lc-line1">
-                <h3>${esc(a.name || 'Untitled')}</h3>
-                <span class="af-lc-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
-              </div>
-              ${listMeta(a)}
-            </div>
-          </div>
-        </div>`).join('') || '<div class="empty-state">No airfields match. Add one.</div>'}
+      <div class="la-list-head af-list-head"><span class="af-count-badge" id="af-count">${countBadge(L.n)}</span><span class="af-list-hint">Tap any field for frequencies &amp; maps</span></div>
+      ${loading}
+      <div id="af-list" class="af-list-b">${L.html}</div>
       <button type="button" class="btn btn-ghost" id="af-reseed" style="width:100%;margin-top:8px">Restore seed cards (keeps your extras)</button>
+    `;
+  }
+
+  /* Chart aerodrome detail: only facts held in the chart datasets; anything missing says "Check with airfield". */
+  function viewChartDetail(ctx, id) {
+    if (!chartReady()) {
+      ensureChart().then(() => { if (mode === 'chart' && editId === id) ctx.go('airfields', { id }, { replace: true }); });
+      return '<div class="empty-state">Loading airfield…</div>';
+    }
+    const a = chartGet(id);
+    if (!a) return '<div class="empty-state">Airfield not found.</div><button type="button" class="btn btn-secondary" data-go="airfields">Back to airfields</button>';
+    const row = a.row, osm = isOsm(a);
+    ctx.titleEl.textContent = (a.icao ? a.icao + ' · ' : '') + a.name;
+    const d = chartAd(a);
+    const rw = chartRunways(a);
+    const el = chartElev(a);
+    const cwc = `<span class="af-cwc">${CWC}</span>`;
+    const tile = (icon, label, v, sub, cls) => `<div class="af-tile ${cls || ''}">${ic(icon)}<div class="af-tile-l">${label}</div><div class="af-tile-v">${v}</div>${sub ? `<div class="af-tile-s">${sub}</div>` : ''}</div>`;
+    const sec = (sid, icon, t, body) => `<section class="card af-sec" id="af-sec-${sid}" data-af-sec="${sid}"><h3 class="af-h">${ic(icon)}<span>${t}</span></h3>${body}</section>`;
+    const lat = Number(row[2]), lon = Number(row[3]);
+    const pos = { lat, lon, name: a.name };
+    const units = [];
+    if (d && d.aero && d.aero[1]) units.push({ svc: d.aero[2] || 'ATS', cs: d.aero[0], f: d.aero[1], note: d.aero[3] });
+    if (d && d.app && d.app[1] && !(d.aero && d.app[1] === d.aero[1] && d.app[0] === d.aero[0])) units.push({ svc: d.app[2] || 'APP', cs: d.app[0], f: d.app[1], note: d.app[3] });
+    if (d && d.atis && d.atis[1]) units.push({ svc: 'ATIS', cs: d.atis[0], f: d.atis[1], note: '' });
+    if (!units.length && osm && row[8].f) units.push({ svc: 'OSM', cs: 'Listed in OpenStreetMap', f: row[8].f, note: 'From OpenStreetMap, not the UK AIP. Check with airfield.' });
+    const freqHtml = units.length ? `<table class="af-table af-rtable"><thead><tr><th>Service</th><th>Callsign</th><th>MHz</th></tr></thead><tbody>${units.map(u => `
+        <tr><td><span class="af-svc">${esc(u.svc)}</span></td><td><strong>${esc(u.cs || '')}</strong>${u.note ? `<div class="meta af-small">${esc(u.note)}</div>` : ''}</td><td class="af-f">${esc(u.f)}<div class="meta af-small af-nw">megahertz (MHz)</div></td></tr>`).join('')}</tbody></table>`
+      : `<p class="af-line">${osm ? 'No aerodrome frequency listed. SafetyCom 135.480 megahertz (MHz) is used for blind calls at strips with no radio service. ' : ''}${cwc}</p>`;
+    let rwHtml;
+    if (rw && rw.r.length) {
+      rwHtml = `<table class="af-table af-rtable"><thead><tr><th>Runway</th><th>Surface</th><th>Length</th></tr></thead><tbody>${rw.r.map(r => {
+        const surf = r[5] || (r[6] === 'paved' ? 'Paved' : r[6] === 'grass' ? 'Grass' : '');
+        const len = r[3] ? `${Math.round(r[3])} m${r[4] ? ` × ${Math.round(r[4])} m` : ''}${rw.src === 'osm' ? ' (measured)' : ''}` : '';
+        return `<tr><td><strong>${esc(String(r[0] || '').replace('-', '/'))}</strong></td><td>${surf ? esc(surf) : cwc}</td><td>${len || cwc}</td></tr>`;
+      }).join('')}</tbody></table><p class="meta af-small">Runway data: ${rw.src === 'aip' ? 'UK AIP' : 'OpenStreetMap, not official'}. ${CWC}.</p>`;
+    } else if (osm && row[8].rw && row[8].rw.length) {
+      rwHtml = `<p class="af-line">Runway ${esc(row[8].rw.join(', '))} (OpenStreetMap). Length and surface: ${cwc}</p>`;
+    } else if (row[5] != null && row[5] !== '' && !osm) {
+      rwHtml = `<p class="af-line">Main runway direction about ${esc(String(Math.round(row[5])).padStart(3, '0'))}° (chart symbol). Designators, length and surface: ${cwc}</p>`;
+    } else {
+      rwHtml = `<p class="af-line">${cwc}</p>`;
+    }
+    const notes = [];
+    if (d && d.cct) notes.push(`<p class="af-line"><b>Circuit altitude reference:</b> ${esc(d.cct)}</p>`);
+    if (d && d.vfr) notes.push(`<p class="af-line">${esc(d.vfr)}</p>`);
+    if (d && Array.isArray(d.vrp) && d.vrp.length) notes.push(`<p class="af-line"><b>Visual reference points (VRP):</b> ${esc(d.vrp.map(v => v[0]).join(', '))}</p>`);
+    const srcTxt = osm ? 'OpenStreetMap aerodrome data, not official' : 'Route chart aerodrome data (openAIP / UK AIP extracts held in the app)';
+    return `
+      <div class="card af-hero">
+        <div class="af-hero-top">
+          <div class="af-icao">${a.icao ? esc(a.icao) : ''}</div>
+          <div class="af-hero-pills"><span class="af-pill af-pill-mine">Chart airfield</span>${osm ? '<span class="af-pill af-pill-amber">Prior permission required (PPR) likely</span>' : ''}</div>
+        </div>
+        <h2 class="af-name">${esc(a.name)}</h2>
+        <div class="af-sub">${ic('pin')}<span>${esc(TYPE_LABEL[row[4]] || 'Aerodrome')}</span></div>
+      </div>
+      <div class="af-tiles af-block">
+        ${tile('pin', 'Position', `${fmtLatLon(lat)}, ${fmtLatLon(lon)}`, 'Latitude, longitude (chart data)')}
+        ${tile('info', 'Elevation', el ? `${esc(el.ft)} ft` : cwc, el ? esc(el.src) : '')}
+        ${tile('radio', 'Radio', units.length ? `${esc(units[0].cs || '')} ${esc(units[0].f)}` : cwc, units.length ? 'megahertz (MHz)' : '')}
+        ${tile('warn', 'Prior permission required (PPR)', osm ? 'Likely' : cwc, '', 'af-amber')}
+      </div>
+      ${sec('radio', 'radio', 'Frequencies', freqHtml)}
+      ${sec('runways', 'rwy', 'Runways', rwHtml)}
+      ${sec('notes', 'info', 'Airspace and notes', notes.length ? notes.join('') : `<p class="af-line">${cwc}</p>`)}
+      ${sec('map', 'sat', 'Map preview', satView(pos))}
+      <div class="af-foot">
+        <p>Source: ${esc(srcTxt)}. Study aid only, not for navigation. Always check the current AIP, NOTAMs and the airfield before flying.</p>
+        <p>${CWC}.</p>
+      </div>
+      <button type="button" class="btn btn-secondary" data-go="airfields" style="width:100%">Back to airfields</button>
     `;
   }
 
@@ -1071,6 +1311,28 @@ Thank you.
   }
 
   function bind(ctx) {
+    if (mode === 'chart') {
+      const sat = document.querySelector('.af-sat');
+      if (sat) {
+        const upd = () => {
+          if (!document.body.contains(sat)) { window.removeEventListener('online', upd); window.removeEventListener('offline', upd); return; }
+          const on = navigator.onLine !== false;
+          const off = sat.querySelector('.af-sat-off');
+          let fr = sat.querySelector('iframe');
+          if (on && !fr) {
+            fr = document.createElement('iframe');
+            fr.className = 'af-sat-frame'; fr.loading = 'lazy'; fr.title = 'Satellite view (Google Maps)';
+            fr.referrerPolicy = 'no-referrer-when-downgrade'; fr.src = sat.dataset.satSrc;
+            sat.insertBefore(fr, off);
+          }
+          if (fr) fr.hidden = !on;
+          if (off) off.hidden = on;
+        };
+        window.addEventListener('online', upd); window.addEventListener('offline', upd);
+      }
+      document.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => ctx.go(el.dataset.go)));
+      return;
+    }
     if (mode === 'detail') {
       const hrs = document.getElementById('af-hours');
       if (hrs) {
@@ -1227,17 +1489,17 @@ Thank you.
         clearTimeout(t);
         t = setTimeout(() => {
           filter = q.value;
-          ctx.go('airfields');
-        }, 150);
+          const box = document.getElementById('af-list');
+          if (!box) { ctx.go('airfields'); return; }
+          const L = listHtml();
+          box.innerHTML = L.html;
+          const b = document.getElementById('af-count');
+          if (b) b.innerHTML = countBadge(L.n);
+          bindCards(ctx);
+        }, 120);
       });
     }
-    document.querySelectorAll('[data-af-open]').forEach(el => {
-      el.addEventListener('click', () => {
-        editId = el.dataset.afOpen;
-        mode = 'edit';
-        ctx.go('airfields', { id: editId });
-      });
-    });
+    bindCards(ctx);
     const neu = document.getElementById('af-new');
     if (neu) neu.addEventListener('click', () => {
       const b = blank();
@@ -1261,7 +1523,20 @@ Thank you.
     });
   }
 
+  function bindCards(ctx) {
+    document.querySelectorAll('[data-af-open]').forEach(el => {
+      if (el.dataset.afBound) return;
+      el.dataset.afBound = '1';
+      el.addEventListener('click', () => {
+        editId = el.dataset.afOpen;
+        mode = 'edit';
+        ctx.go('airfields', { id: editId });
+      });
+    });
+  }
+
   function resetMode() {
+    setBackdrop(false);
     mode = 'list';
     editId = null;
     forceEdit = null;
