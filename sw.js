@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v75-20261212-study-tiles';
+const CACHE_VERSION = CACHE_PREFIX + 'v76-20261212-study-bg-tiles';
 /* v66: farm strips, microlight and gliding sites mapped only in OpenStreetMap (data/uk-airstrips.js). */
 /* v64: recorded radio voice clips. Their file names are content hashes in a versioned folder, so they never change:
    cache-first in their own cache that survives app updates (only a new voice set, a new folder, replaces it). */
@@ -147,6 +147,20 @@ const SHELL = [
   './assets/img/tiles/log.webp',
   './assets/img/tiles/weather.webp',
   './assets/img/tiles/notam.webp',
+  './assets/img/tiles/bg/study-law.webp',
+  './assets/img/tiles/bg/study-met.webp',
+  './assets/img/tiles/bg/study-nav.webp',
+  './assets/img/tiles/bg/study-hpl.webp',
+  './assets/img/tiles/bg/study-tech.webp',
+  './assets/img/tiles/bg/study-radio.webp',
+  './assets/img/tiles/bg/study-mixed.webp',
+  './assets/img/tiles/bg/exam-law.webp',
+  './assets/img/tiles/bg/exam-met.webp',
+  './assets/img/tiles/bg/exam-nav.webp',
+  './assets/img/tiles/bg/exam-hpl.webp',
+  './assets/img/tiles/bg/exam-tech.webp',
+  './assets/img/tiles/bg/exam-radio.webp',
+  './assets/img/tiles/bg/exam-mixed.webp',
   './assets/img/tiles/subj-law.webp',
   './assets/img/tiles/subj-met.webp',
   './assets/img/tiles/subj-nav.webp',

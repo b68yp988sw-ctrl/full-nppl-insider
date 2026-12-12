@@ -481,15 +481,16 @@
     if (!d || !subjects().some(x => x.id === sid)) return '';
     const n = lessons().filter(l => l.subject === sid).length;
     const pct = Store.subjectLessonPct(sid, lessons());
-    return '<button type="button" class="th-tile th-wide th-' + d.c + '" data-subject="' + sid + '" aria-label="' + esc(d.title + ', ' + n + ' lessons, ' + pct + '% studied') + '">' +
+    return '<button type="button" class="th-tile th-wide st-bg st-bg-' + sid + ' th-' + d.c + '" data-subject="' + sid + '" aria-label="' + esc(d.title + ', ' + n + ' lessons, ' + pct + '% studied') + '">' +
       tilePic(d.pic) +
       '<span class="th-wide-txt"><span class="th-t">' + esc(d.title) + '</span><span class="th-s">' + esc(d.sub) + '</span>' +
       '<span class="st-prog"><i style="width:' + pct + '%"></i></span><span class="th-s st-meta">' + n + ' lessons · ' + pct + '% studied</span></span>' +
       '<span class="th-wide-chev" aria-hidden="true">›</span></button>';
   }
   function aidTile(o) {
-    return '<button type="button" class="th-tile th-' + o.c + '" data-go="' + o.go + '">' + tilePic(o.pic) +
-      '<span class="th-t">' + esc(o.title) + '</span><span class="th-s">' + esc(o.sub) + '</span></button>';
+    return '<button type="button" class="th-tile th-wide th-' + o.c + '" data-go="' + o.go + '">' + tilePic(o.pic) +
+      '<span class="th-wide-txt"><span class="th-t">' + esc(o.title) + '</span><span class="th-s">' + esc(o.sub) + '</span></span>' +
+      '<span class="th-wide-chev" aria-hidden="true">›</span></button>';
   }
   function viewStudy() {
     setNav('study');
@@ -515,7 +516,7 @@
       '<nav class="th-grid th-grid-big" aria-label="Study subjects">' + SUBJ_ORDER.map(subjectTile).join('') + '</nav>' +
       '<h2 class="th-welcome st-h st-h2" id="st-extra">Extra learning aids</h2>' +
       '<div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>' +
-      '<nav class="th-grid th-grid-2 th-grid-big st-aids" aria-labelledby="st-extra">' + aids.map(aidTile).join('') + '</nav>' +
+      '<nav class="th-grid th-grid-big st-aids" aria-labelledby="st-extra">' + aids.map(aidTile).join('') + '</nav>' +
     '</div>';
   }
 
@@ -721,10 +722,9 @@
 
   /* ---------- EXAMS ---------- */
   function examTile(o) {
-    return '<button type="button" class="th-tile th-wide th-exam th-' + o.c + '" data-exam="' + o.id + '" aria-label="' + esc('Exam: ' + o.title + ', ' + o.n + ' questions') + '">' +
-      '<span class="th-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/' + o.pic + '.webp" alt="" width="256" height="256" decoding="async"><span class="ex-badge">' + hsvg('clip') + '</span></span>' +
-      '<span class="th-wide-txt"><span class="ex-pill"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4.2l2.6 1.6M9.5 2.8h5"/></svg>EXAM</span>' +
-      '<span class="th-t">' + esc(o.title) + '</span><span class="th-s">' + esc(o.n + ' questions · timed or untimed') + '</span></span>' +
+    return '<button type="button" class="th-tile th-wide st-bg st-bg-exam st-bg-' + o.id + ' th-' + o.c + '" data-exam="' + o.id + '" aria-label="' + esc('Exam: ' + o.title + ', ' + o.n + ' questions') + '">' +
+      tilePic(o.pic) +
+      '<span class="th-wide-txt"><span class="th-t">' + esc(o.title) + '</span><span class="th-s">' + esc(o.n + ' questions') + '</span></span>' +
       '<span class="th-wide-chev" aria-hidden="true">›</span></button>';
   }
   function viewExams() {
@@ -1070,7 +1070,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v75-20261212-study-tiles</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v76-20261212-study-bg-tiles</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
