@@ -120,7 +120,7 @@ const LogbookUI = (() => {
     const photoBtns = (cam, pick, multi) => '<div class="lb-btns"><label class="lb-btn lb-btn-gold lb-file">📷 Take a photo<input type="file" accept="image/*" capture="environment" id="' + cam + '" hidden></label>' +
       '<label class="lb-btn lb-btn-blue lb-file">🖼 Choose from photos<input type="file" accept="image/*"' + (multi ? ' multiple' : '') + ' id="' + pick + '" hidden></label></div>';
     return '<div class="lb lb-screen" id="lb-root">' +
-      '<div class="lb-fs-bar" id="lb-fs-bar"><button type="button" class="lb-fs-done" id="lb-fs-done">Done</button><span class="lb-fs-sp"></span><span class="lb-zctl" id="lb-zctl"><button type="button" id="lb-zout" aria-label="Zoom out">−</button><b id="lb-zpct">30%</b><button type="button" id="lb-zin" aria-label="Zoom in">+</button><button type="button" id="lb-zfit">Fit</button></span></div>' +
+      '<div class="lb-fs-bar" id="lb-fs-bar"><button type="button" class="lb-fs-done" id="lb-fs-done">Done</button><span class="lb-fs-sp"></span><span class="lb-zctl" id="lb-zctl"><button type="button" id="lb-zout" aria-label="Zoom out">−</button><b id="lb-zpct">30%</b><button type="button" id="lb-zin" aria-label="Zoom in">+</button></span></div>' +
       '<nav class="lb-tabs" role="tablist" aria-label="Logbook sections">' + tabs + '</nav>' +
       '<section class="lb-panel lb-paper" id="lb-paper" role="tabpanel" aria-labelledby="lbtab-log"><div class="lb-paper-top"><label class="lb-exp"><span class="lb-exp-l">Class / Type Expires</span><input placeholder="dd/mm/yy" type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
       '<label class="lb-exp"><span class="lb-exp-l">Medical Expires</span><input placeholder="dd/mm/yy" type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
@@ -202,7 +202,6 @@ const LogbookUI = (() => {
     zoom = 1; const sc = $('lb-scroll');
     $('lb-fs-done').addEventListener('click', () => { if (ctx0 && ctx0.goBack) ctx0.goBack(); else history.back(); });
     $('lb-zin').addEventListener('click', () => setZoom(zoom + 0.25)); $('lb-zout').addEventListener('click', () => setZoom(zoom - 0.25));
-    $('lb-zfit').addEventListener('click', fitZoom);
     /* starting position: zoomed right out (30%) on a phone; fitted to the screen on a wide display */
     if (window.innerWidth < 700) { const tb = document.querySelector('.lb-table'); setZoom(Math.max(0.25, Math.min(0.5, Math.floor((sc.clientWidth - 2) / tb.offsetWidth * 100) / 100))); } else fitZoom();
     if (window.ResizeObserver) { const tb = document.querySelector('.lb-table'); new ResizeObserver(() => { if (zoom < 1) applyScale(zoom); }).observe(tb); }

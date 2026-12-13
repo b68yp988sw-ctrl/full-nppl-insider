@@ -4721,3 +4721,47 @@ body[data-layout] .af-lc .af-lc-radio {
   .af-list-hint { display: none; }
   .af-lc .af-lc-radio { font-size: 12.5px; }
 }
+
+/* ===== v94: Airfield detail collapsible sections = the Study oval tile template ===== */
+details.af-fold.af-tile {
+  --c1: #7c3aed; --c2: #3b0d8c; --neon: #c4b5fd; --glow: rgba(139, 92, 246, .5);
+  position: relative; overflow: hidden; margin: 0 0 10px; padding: 0;
+  border-radius: 22px; border: 1px solid var(--neon);
+  background: linear-gradient(100deg, var(--c1) 0%, var(--c2) 60%, #2a1360 100%);
+  box-shadow: 0 0 16px var(--glow), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+details.af-fold.af-tile.th-teal   { --c1: #0d9488; --c2: #0b4440; --neon: #5eead4; --glow: rgba(20, 184, 166, .45); }
+details.af-fold.af-tile.th-blue   { --c1: #2563eb; --c2: #142e7a; --neon: #93c5fd; --glow: rgba(59, 130, 246, .5); }
+details.af-fold.af-tile.th-sky    { --c1: #0284c7; --c2: #172a6b; --neon: #7dd3fc; --glow: rgba(14, 165, 233, .5); }
+details.af-fold.af-tile.th-violet { --c1: #7c3aed; --c2: #3b0d8c; --neon: #c4b5fd; --glow: rgba(139, 92, 246, .5); }
+details.af-fold.af-tile::after { /* faint star dust, as on the Study tiles */
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 72px; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(1px 1px at 78% 22%, #fff, transparent), radial-gradient(1px 1px at 88% 60%, #fff, transparent), radial-gradient(1.4px 1.4px at 64% 40%, rgba(255,255,255,.9), transparent), radial-gradient(1px 1px at 92% 85%, #fff, transparent);
+}
+details.af-fold.af-tile > summary,
+body[data-layout] details.af-fold.af-tile > summary {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 14px;
+  min-height: 72px; padding: 10px 16px; cursor: pointer; list-style: none;
+  color: #fff; font-size: 19px; font-weight: 800; line-height: 1.2;
+  -webkit-tap-highlight-color: transparent;
+}
+details.af-fold.af-tile > summary::after { content: none; display: none; }
+details.af-fold.af-tile > summary:active { opacity: .92; }
+details.af-fold.af-tile .af-fold-ico {
+  width: 46px; height: 46px; flex: 0 0 auto; border-radius: 14px; overflow: hidden; padding: 0; margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(4, 3, 12, .45); border: 1px solid var(--neon); box-shadow: 0 0 12px var(--glow);
+}
+details.af-fold.af-tile .af-fold-ico .th-pic { width: 100%; height: 100%; display: block; object-fit: cover; }
+details.af-fold.af-tile .af-fold-t { flex: 1; min-width: 0; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+details.af-fold.af-tile .af-fold-chev {
+  flex: 0 0 auto; font-size: 1.7rem; font-weight: 400; line-height: 1; color: #e0f2fe;
+  transform: rotate(90deg); transition: transform .18s ease; text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
+}
+details.af-fold.af-tile[open] > summary .af-fold-chev { transform: rotate(-90deg); }
+details.af-fold.af-tile[open] > summary { border-bottom: 1px solid color-mix(in srgb, var(--neon) 45%, transparent); }
+/* expanded: the content sits on a calm dark panel inside the same neon-edged oval tile */
+details.af-fold.af-tile .af-fold-body {
+  position: relative; z-index: 1; padding: 14px 16px 16px; color: #f1f5f9;
+  background: linear-gradient(180deg, rgba(7, 6, 26, .62) 0%, rgba(7, 6, 26, .82) 100%);
+}

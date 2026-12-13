@@ -939,11 +939,16 @@ Thank you.
     const rwyDd = pairs.length
       ? pairs.map(p => `${esc(p.d)}${p.len ? ' · ' + p.len + ' m' : ''} ${esc((p.surf || '').toLowerCase().replace('grooved ', ''))}`).join('<br>')
       : val('');
-    const fold = (id, title, body, extraCls) => `
-      <details class="card af-fold ${extraCls || ''}" id="af-sec-${id}" data-af-sec="${id}">
-        <summary><span class="af-fold-t">${title}</span></summary>
+    /* v94: the collapsible sections use the Study oval tile template (picture icon, bold title, chevron, neon border + glow) */
+    const FOLD_TILE = { taxi: ['teal', 'airfields'], arrival: ['blue', 'plan'], weather: ['sky', 'weather'], notes: ['violet', 'log'] };
+    const fold = (id, title, body, extraCls) => {
+      const [col, pic] = FOLD_TILE[id] || ['violet', 'airfields'];
+      return `
+      <details class="card af-fold af-tile th-${col} ${extraCls || ''}" id="af-sec-${id}" data-af-sec="${id}">
+        <summary><span class="th-ico af-fold-ico" aria-hidden="true"><img class="th-pic" src="assets/img/tiles/${pic}.webp" alt="" width="256" height="256" decoding="async"></span><span class="af-fold-t">${title}</span><span class="af-fold-chev" aria-hidden="true">›</span></summary>
         <div class="af-fold-body">${body}</div>
       </details>`;
+    };
     const arrivalBody = `
         <p class="af-svcplain"><span class="af-pill af-pill-${sk.k} sm">${esc(sk.l)}</span> ${esc(SVC_PLAIN[sk.k])}</p>
         <h4 class="af-subh">Radio call order</h4>

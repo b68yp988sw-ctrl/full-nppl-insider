@@ -37,7 +37,9 @@ with sync_playwright() as p:
     # --- v91: opens straight into the zoomed-out paper sheet with four tabs ---
     check('opens ONLY the logbook (no dashboard, no photo buttons row)', pg.locator('.lb-two').count() == 0 and pg.locator('#lb-store-btn').count() == 0 and pg.is_visible('#lb-paper'))
     check('top stack + bottom nav hidden behind the logbook screen', not pg.is_visible('.bottom-nav') and not pg.is_visible('.top-stack'))
-    check('top bar: Done + - zoom% + Fit', pg.is_visible('#lb-fs-done') and pg.inner_text('#lb-zpct') in ('27%','28%','29%','30%') and pg.is_visible('#lb-zin') and pg.is_visible('#lb-zout') and pg.is_visible('#lb-zfit'), pg.inner_text('#lb-zpct'))
+    check('top bar: Done + - zoom% + (no Fit button, v94)', pg.is_visible('#lb-fs-done') and pg.inner_text('#lb-zpct') in ('27%','28%','29%','30%') and pg.is_visible('#lb-zin') and pg.is_visible('#lb-zout') and pg.locator('#lb-zfit').count() == 0 and 'Fit' not in pg.inner_text('#lb-fs-bar'), (pg.inner_text('#lb-zpct'), pg.inner_text('#lb-fs-bar')))
+    _bar = pg.evaluate("[...document.querySelectorAll('#lb-fs-bar button')].map(b=>{const r=b.getBoundingClientRect();return [b.id,Math.round(r.left),Math.round(r.right)]})")
+    check('top bar aligned: Done on the left, zoom controls on the right inside the screen', _bar[0][0] == 'lb-fs-done' and _bar[0][1] <= 16 and _bar[-1][0] == 'lb-zin' and 390 - _bar[-1][2] <= 16, _bar)
     check('starts zoomed out (v92: transform scale, not CSS zoom)', pg.evaluate("document.querySelector('.lb-table').style.transform").startswith('scale(0.'), pg.evaluate("document.querySelector('.lb-table').style.transform"))
     check('3 tabs in order', [t.strip() for t in pg.locator('.lb-tab').all_inner_texts()] == ['📒\nLogbook', '⬆️\nUpload', '🗂\nMy Logbook Folder'], pg.locator('.lb-tab').all_inner_texts())
     check('Logbook tab active by default', pg.get_attribute('#lbtab-log', 'aria-selected') == 'true' and pg.is_visible('#lb-paper') and not pg.is_visible('#lbt-up') and not pg.is_visible('#lbt-folder'))
@@ -103,17 +105,18 @@ with sync_playwright() as p:
     put('input[data-f="date"]', 5, dd(1)); put('input[data-f="axP1"]', 5, '0.5'); pg.wait_for_timeout(300)
     check('edit at 30%: hours + auto Ldgs', f('axP1', 5) == '0.5' and f('ldg', 5) == '1', (f('axP1', 5), f('ldg', 5)))
     check('live totals after edit (Totals Carried Forward row updates)', pg.evaluate("Object.fromEntries([...document.querySelectorAll('[data-sum]')].map(e=>[e.dataset.sum,e.textContent]))")['axP1'] == '103.1', pg.evaluate("Object.fromEntries([...document.querySelectorAll('[data-sum]')].map(e=>[e.dataset.sum,e.textContent]))"))
-    pg.click('#lb-zfit'); pg.wait_for_timeout(300)
-    check('Fit never goes below 25%', int(pg.inner_text('#lb-zpct').replace('%', '')) >= 25)
+    check('starting zoom never goes below 25%', int(pg.inner_text('#lb-zpct').replace('%', '')) >= 25)
     pg.click('#lb-zin'); pg.click('#lb-zin'); pg.click('#lb-zin'); pg.click('#lb-zin'); pg.click('#lb-zin'); pg.click('#lb-zin'); pg.click('#lb-zin'); pg.wait_for_timeout(200)
     check('zoom reaches start + 175%', int(pg.inner_text('#lb-zpct').replace('%','')) == START + 175, pg.inner_text('#lb-zpct'))
-    pg.click('#lb-zfit'); z_before = int(pg.inner_text('#lb-zpct').replace('%',''))
+    for _ in range(8): pg.click('#lb-zout')
+    pg.wait_for_timeout(200); z_before = int(pg.inner_text('#lb-zpct').replace('%',''))
     pg.evaluate("""()=>{const sc=document.getElementById('lb-scroll');const mk=(id,x,y)=>new Touch({identifier:id,target:sc,clientX:x,clientY:y});
       const fire=(t,ts)=>sc.dispatchEvent(new TouchEvent(t,{touches:ts,targetTouches:ts,changedTouches:ts,bubbles:true,cancelable:true}));
       fire('touchstart',[mk(1,150,300),mk(2,250,300)]);fire('touchmove',[mk(1,100,300),mk(2,300,300)]);fire('touchend',[]);}""")
     z_after = int(pg.inner_text('#lb-zpct').replace('%',''))
     check('pinch zooms in', z_after > z_before * 1.5, (z_before, z_after))
-    pg.click('#lb-zfit'); pg.wait_for_timeout(200)
+    for _ in range(8): pg.click('#lb-zout')
+    pg.wait_for_timeout(200)
     pg.screenshot(path=OUT + '/lb-v91-after-edits.png')
     # Done returns to Home
     pg.click('#lb-fs-done'); pg.wait_for_timeout(600)
