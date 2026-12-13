@@ -122,8 +122,8 @@ const LogbookUI = (() => {
     return '<div class="lb lb-screen" id="lb-root">' +
       '<div class="lb-fs-bar" id="lb-fs-bar"><button type="button" class="lb-fs-done" id="lb-fs-done">Done</button><span class="lb-fs-sp"></span><span class="lb-zctl" id="lb-zctl"><button type="button" id="lb-zout" aria-label="Zoom out">−</button><b id="lb-zpct">30%</b><button type="button" id="lb-zin" aria-label="Zoom in">+</button><button type="button" id="lb-zfit">Fit</button></span></div>' +
       '<nav class="lb-tabs" role="tablist" aria-label="Logbook sections">' + tabs + '</nav>' +
-      '<section class="lb-panel lb-paper" id="lb-paper" role="tabpanel" aria-labelledby="lbtab-log"><div class="lb-paper-top"><label><span>Class/Type<br>Expires</span> <input type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
-      '<label><span>Medical<br>Expires</span> <input type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
+      '<section class="lb-panel lb-paper" id="lb-paper" role="tabpanel" aria-labelledby="lbtab-log"><div class="lb-paper-top"><label class="lb-exp"><span class="lb-exp-l">Class / Type Expires</span><input placeholder="dd/mm/yy" type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
+      '<label class="lb-exp"><span class="lb-exp-l">Medical Expires</span><input placeholder="dd/mm/yy" type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
       '<div class="lb-scroll" id="lb-scroll"><div class="lb-sheet"><div class="lb-zbox" id="lb-zbox"><table class="lb-table"><thead>' + headHTML() + '</thead><tbody id="lb-body">' + bfRowHTML() + st.rows.map(rowHTML).join('') + '</tbody><tfoot id="lb-foot">' + cfRowHTML() + '</tfoot></table></div>' +
       '</div></div>' +
       '<div class="lb-paper-bot"><span>Click a box and type. Tab or Enter moves on.</span><button type="button" class="lb-addrow" id="lb-addrow">+ Row</button></div></section>' +

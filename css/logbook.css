@@ -198,3 +198,12 @@ html.lb-fs-open, .lb, .lb * { -webkit-text-size-adjust:100%; text-size-adjust:10
 .lb-table th { font-size:.78rem; padding:5px 3px; } .lb-table th small { font-size:.66rem; }
 .lb-screen .lb-paper-top label { font-size:.72rem; line-height:1.1; } .lb-screen .lb-paper-top label > span { flex:none; }
 .lb-screen .lb-paper-top input { padding:0 2px; }
+
+/* ===== v93: refined expiry header bar ===== */
+.lb-screen .lb-paper-top { display:grid; grid-template-columns:1fr 1fr; gap:0; padding:0; background:#f4f8fd; border-bottom:1.5px solid #1a3356; }
+.lb-screen .lb-paper-top label.lb-exp { display:flex; flex-direction:column; align-items:stretch; justify-content:center; gap:1px; min-width:0; padding:6px 14px 5px; white-space:normal; }
+.lb-screen .lb-paper-top label.lb-exp + label.lb-exp { border-left:1px solid rgba(15,36,70,.14); }
+.lb-screen .lb-paper-top .lb-exp-l { font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:rgba(15,36,70,.62); white-space:nowrap; line-height:1.3; }
+.lb .lb-screen .lb-paper-top input, .lb-screen .lb-paper-top label.lb-exp input { width:100%; min-width:0; min-height:30px; padding:0 0 2px; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums; color:#0f2446 !important; -webkit-text-fill-color:#0f2446; border:0 !important; border-bottom:1px solid rgba(15,36,70,.32) !important; border-radius:0 !important; background:transparent !important; line-height:1.2; }
+.lb-screen .lb-paper-top label.lb-exp input::placeholder { color:rgba(100,116,139,.55); -webkit-text-fill-color:rgba(100,116,139,.55); font-weight:500; }
+.lb-screen .lb-paper-top label.lb-exp input:focus { border-bottom-color:#b8901f !important; outline:none; background:#fffbea !important; }
