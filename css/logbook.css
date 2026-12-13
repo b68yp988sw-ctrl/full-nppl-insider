@@ -19,8 +19,8 @@
 .lb-in::placeholder { color:rgba(22,50,92,.3); font-weight:500; }
 .lb-in:focus { outline:2px solid var(--ink); outline-offset:-2px; background:#fff7cf; }
 .lb-in.lb-bad { outline:2px solid #c0262d; background:#ffe1e1; }
-.c-date { width:104px; } .c-type { width:78px; } .c-reg { width:108px; } .c-cap { width:92px; } .c-cap2 { width:76px; text-align:center; } .c-ap { width:70px; } .c-clk { width:66px; text-align:center; } .c-rem { width:220px; }
-.lb-h, .lb-l { width:56px; text-align:center; font-variant-numeric:tabular-nums; } .lb-l { width:50px; }
+.c-date { width:92px; } .c-type { width:66px; } .c-reg { width:102px; } .c-cap { width:90px; } .c-cap2 { width:74px; text-align:center; } .c-ap { width:80px; } .c-clk { width:58px; text-align:center; } .c-rem { width:100px; }
+.lb-h, .lb-l { width:46px; text-align:center; font-variant-numeric:tabular-nums; } .lb-l { width:42px; }
 .lb-bf td, .lb-cf td { background:#c9dcf0 !important; font-weight:800; }
 .lb-bf td { border-bottom:2px solid var(--ink); }
 .lb-cf td { border-top:2px solid var(--ink); height:42px; }
@@ -126,7 +126,7 @@ html.lb-fs-open .top-stack, html.lb-fs-open .bottom-nav, html.lb-fs-open #app-cl
 .lb-fs-bar b { min-width:52px; text-align:center; font-variant-numeric:tabular-nums; }
 .lb-fs-sp { flex:1; }
 .lb-zctl { display:flex; align-items:center; gap:8px; }
-.lb-tabs { flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; padding:6px 8px; background:#0f1a3a; border-bottom:2px solid #d4af37; }
+.lb-tabs { flex:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:6px 8px; background:#0f1a3a; border-bottom:2px solid #d4af37; }
 .lb-tab { min-height:56px; padding:4px 2px; border-radius:12px; border:1.5px solid rgba(255,255,255,.22); background:rgba(255,255,255,.06); color:#e5e7eb; font:inherit; font-size:.72rem; font-weight:800; line-height:1.1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; text-align:center; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .lb-tab-ic { font-size:1.15rem; line-height:1; }
 .lb-tab-tx { display:block; }
@@ -181,3 +181,20 @@ html.lb-fs-open .top-stack, html.lb-fs-open .bottom-nav, html.lb-fs-open #app-cl
 @media (min-width:700px) { .lb-tab { flex-direction:row; gap:8px; font-size:.85rem; } .lb-pane { padding-left:max(14px, calc(50% - 380px)); padding-right:max(14px, calc(50% - 380px)); } }
 .lb-screen .lb-cur summary b, .lb-screen .lb-cur summary span { color:#fff; }
 .lb-screen .lb-cur p { color:#e5e7eb; }
+
+/* ===== v92: squashed-text fix (iPhone) ===== */
+/* iOS Safari boosts/shrinks text in wide blocks unless text-size-adjust is pinned; the logbook never had it */
+html.lb-fs-open, .lb, .lb * { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+.lb-table, .lb-table input { text-rendering:geometricPrecision; -webkit-font-smoothing:antialiased; font-synthesis:none; }
+.lb-zbox { position:relative; }
+.lb-zbox.lb-scaled { overflow:hidden; }
+.lb-zbox.lb-scaled .lb-table { position:absolute; left:0; top:0; transform-origin:0 0; min-width:0; width:max-content; }
+/* a shrunken sheet fits on screen, so headers and the Date column do not need to stick */
+.lb-zbox.lb-scaled .lb-table th, .lb-zbox.lb-scaled .lb-sticky, .lb-zbox.lb-scaled .lb-table th.lb-sticky { position:static; box-shadow:none; }
+.lb-tab { white-space:normal; overflow-wrap:normal; word-break:keep-all; hyphens:none; }
+.lb-tab-tx { min-width:0; }
+
+/* header text a touch larger so it stays legible when the sheet is shrunk */
+.lb-table th { font-size:.78rem; padding:5px 3px; } .lb-table th small { font-size:.66rem; }
+.lb-screen .lb-paper-top label { font-size:.72rem; line-height:1.1; } .lb-screen .lb-paper-top label > span { flex:none; }
+.lb-screen .lb-paper-top input { padding:0 2px; }

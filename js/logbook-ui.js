@@ -1,4 +1,4 @@
-/* v91: opens straight into the zoomed-out paper sheet (Done = back) with four tabs: Logbook, Photo Calculator, Upload, My Logbook Folder.
+/* v91: opens straight into the zoomed-out paper sheet (Done = back) with three tabs: Logbook, Upload, My Logbook Folder.
  * My Log Book: a digital version of a UK microlight pilot's logbook (click a box, type, Tab on).
  * Original NPPL INSIDER design. Totals, the 90-day passenger countdown, logbook photo storage (IndexedDB) and
  * "photo for logbook calculation" (on-device text reading) all live here. */
@@ -104,42 +104,15 @@ const LogbookUI = (() => {
     return dl('lb-regs', uniq('reg')) + dl('lb-types', uniq('type')) + dl('lb-afs', Array.from(new Set(uniq('from').concat(uniq('to')))).sort()) + dl('lb-caps', L.CAPS);
   }
 
-  /* ---------- totals ---------- */
-  function totalsHTML() {
-    const t = L.totals(st.rows, st.bf), c = L.currency(st.rows, todayISO());
-    const stat = (cls, label, v, sub) => '<div class="lb-stat ' + cls + '"><span>' + label + '</span><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
-    const line = (name, p1, put) => '<tr><th>' + name + '</th><td>' + L.fmtDec(p1, '0.0') + '</td><td>' + L.fmtDec(put, '0.0') + '</td><td>' + L.fmtDec(p1 + put, '0.0') + '</td></tr>';
-    const cats = [];
-    if (t.ws) cats.push(line('Weightshift', t.wsP1, t.wsPUT));
-    if (t.ax) cats.push(line('3 Axis, 2 Axis, Hybrid, FLM', t.axP1, t.axPUT));
-    if (t.pp) cats.push(line('Powered Parachute', t.ppP1, t.ppPUT));
-    const extra = [];
-    if (t.pax) extra.push('<tr class="lb-tt-x"><th>Passenger (interest only)</th><td colspan="3">' + L.fmtDec(t.pax, '0.0') + '</td></tr>');
-    const need = c.need || 3, plural = need === 1 ? '' : 's';
-    let cls, status;
-    if (c.current) { cls = c.daysLeft <= 14 ? 'warn' : 'ok'; status = 'Current to carry passengers: ' + c.daysLeft + (c.daysLeft === 1 ? ' day' : ' days') + ' left (until ' + longDate(c.lastDay) + ').'; }
-    else if (c.never) { cls = 'bad'; status = 'Not current to carry passengers: you need 3 take-offs and landings as Pilot in Command in the last 90 days. Log a flight above to start.'; }
-    else { cls = 'bad'; status = 'Not current to carry passengers: need ' + need + ' more take-off' + plural + ' and landing' + plural + ' as Pilot in Command' + (c.lastDay ? ' (ran out after ' + longDate(c.lastDay) + ')' : '') + '.'; }
-    return '<div class="lb-stats">' + stat('lb-stat-all', 'Total Hours', L.fmtDec(t.all, '0.0'), L.fmtHM(t.all)) + stat('lb-stat-p1', 'Pilot in Command (P1)', L.fmtDec(t.captain, '0.0'), L.fmtHM(t.captain)) +
-      stat('lb-stat-put', 'Pilot Under Training (PUT)', L.fmtDec(t.dual, '0.0'), L.fmtHM(t.dual)) + stat('lb-stat-ldg', 'Landings', String(t.ldg || 0), t.flights + (t.flights === 1 ? ' flight' : ' flights') + ' logged') + '</div>' +
-      (cats.length ? '<table class="lb-tt"><thead><tr><th></th><th>P1</th><th>PUT</th><th>Total</th></tr></thead><tbody>' + cats.join('') + extra.join('') + '</tbody></table>' : '') +
-      '<div class="lb-tact"><button type="button" class="lb-chip" data-act="addflight">＋ Add flight</button><button type="button" class="lb-chip" data-act="editbf">✎ Brought forward</button></div>' +
-      '<details class="lb-cur lb-cur-' + cls + '"><summary><b>90-Day Passenger Currency (3 Take-offs &amp; Landings)</b><span>' + esc(status) + '</span><em>Tap for the rule</em></summary>' +
-      '<p>To carry a passenger you must have done at least 3 take-offs and 3 landings, as the pilot flying (P1, or supervised solo P1/S), in the last 90 days. This counts the Ldgs box on each flight. A flight with P1 hours and a date counts as 1 unless you type more (e.g. 3 for touch-and-goes).</p>' +
-      '<p><b>The exact UK Air Navigation Order 2016 rule</b></p><p><b>' + esc(L.RULE.cite) + '</b></p><blockquote>' + esc(L.RULE.quote) + '</blockquote>' +
-      '<p>Dual flights (P/UT) do not count. Take-offs are taken as equal to landings; a touch-and-go is one of each. The rule does not name touch-and-goes, so check with your instructor if unsure. A landing counts until 90 days after it.</p>' +
-      '<p>Exception (paragraph 2): one passenger who is also qualified to act as pilot in command, if you tell them first that you are not current. Night passengers also need 1 night take-off and landing in the last 90 days.</p>' +
-      '<p><a href="' + L.RULE.url + '" target="_blank" rel="noopener">legislation.gov.uk: Air Navigation Order 2016, Schedule 8, Part 1, Chapter 1</a></p></details>';
-  }
+  /* v92: the totals card below the table is gone; clean paper like the real pilot logbook */
   function refreshTotals() {
     const t = L.totals(st.rows, st.bf);
     document.querySelectorAll('[data-sum]').forEach((el) => { const k = el.dataset.sum; el.textContent = L.TENTH_KEYS.includes(k) ? L.fmtDec(t[k], '0.0') : (t[k] || 0); });
-    const box = $('lb-totals-body'); if (box) { const open = box.querySelector('details') && box.querySelector('details').open; box.innerHTML = totalsHTML(); if (open) box.querySelector('details').open = true; }
   }
 
   /* ---------- view ---------- */
   let ctx0 = null, tab = 'log';
-  const TABS = [['log', '📒', 'Logbook', 'lb-paper'], ['calc', '🧮', 'Photo Calculator', 'lbt-calc'], ['up', '⬆️', 'Upload', 'lbt-up'], ['folder', '🗂', 'My Logbook Folder', 'lbt-folder']];
+  const TABS = [['log', '📒', 'Logbook', 'lb-paper'], ['up', '⬆️', 'Upload', 'lbt-up'], ['folder', '🗂', 'My Logbook Folder', 'lbt-folder']];
   function view(ctx) {
     ctx0 = ctx; ctx.setNav('computer'); ctx.titleEl.textContent = 'My Log Book'; ctx.btnBack.hidden = false;
     st = load(); tab = 'log';
@@ -149,18 +122,13 @@ const LogbookUI = (() => {
     return '<div class="lb lb-screen" id="lb-root">' +
       '<div class="lb-fs-bar" id="lb-fs-bar"><button type="button" class="lb-fs-done" id="lb-fs-done">Done</button><span class="lb-fs-sp"></span><span class="lb-zctl" id="lb-zctl"><button type="button" id="lb-zout" aria-label="Zoom out">−</button><b id="lb-zpct">30%</b><button type="button" id="lb-zin" aria-label="Zoom in">+</button><button type="button" id="lb-zfit">Fit</button></span></div>' +
       '<nav class="lb-tabs" role="tablist" aria-label="Logbook sections">' + tabs + '</nav>' +
-      '<section class="lb-panel lb-paper" id="lb-paper" role="tabpanel" aria-labelledby="lbtab-log"><div class="lb-paper-top"><label>Class/Type Expires <input type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
-      '<label>Medical Expires <input type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
-      '<div class="lb-scroll" id="lb-scroll"><div class="lb-sheet"><table class="lb-table"><thead>' + headHTML() + '</thead><tbody id="lb-body">' + bfRowHTML() + st.rows.map(rowHTML).join('') + '</tbody><tfoot id="lb-foot">' + cfRowHTML() + '</tfoot></table>' +
-      '<section class="lb-totals" aria-label="Totals"><h2>Totals</h2><div id="lb-totals-body">' + totalsHTML() + '</div></section></div></div>' +
+      '<section class="lb-panel lb-paper" id="lb-paper" role="tabpanel" aria-labelledby="lbtab-log"><div class="lb-paper-top"><label><span>Class/Type<br>Expires</span> <input type="text" id="lb-cls" value="' + esc(st.settings.cls) + '" autocomplete="off"></label>' +
+      '<label><span>Medical<br>Expires</span> <input type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
+      '<div class="lb-scroll" id="lb-scroll"><div class="lb-sheet"><div class="lb-zbox" id="lb-zbox"><table class="lb-table"><thead>' + headHTML() + '</thead><tbody id="lb-body">' + bfRowHTML() + st.rows.map(rowHTML).join('') + '</tbody><tfoot id="lb-foot">' + cfRowHTML() + '</tfoot></table></div>' +
+      '</div></div>' +
       '<div class="lb-paper-bot"><span>Click a box and type. Tab or Enter moves on.</span><button type="button" class="lb-addrow" id="lb-addrow">+ Row</button></div></section>' +
-      '<section class="lb-panel lb-pane" id="lbt-calc" role="tabpanel" aria-labelledby="lbtab-calc" hidden><h2>Photo Calculator</h2>' +
-      '<p class="lb-hint">Photograph a page of your paper logbook and the app reads the flights on it and adds up the hours for you. You check every flight before it is added, then your totals are recalculated.</p>' +
-      photoBtns('lb-scan-cam', 'lb-scan', false) +
-      '<ol class="lb-steps"><li>Take a clear, flat photo of one page, in good light.</li><li>Check each flight the app finds against the photo and fix anything wrong.</li><li>Tap <b>Add to Logbook &amp; Recalculate</b>. The photo is also kept in My Logbook Folder.</li></ol>' +
-      '<p class="lb-hint">The page is read on your phone. The first time it needs an internet connection to download the reader (about 3 MB). Handwriting can be hard to read, so you can always type the flights in yourself while looking at the photo.</p></section>' +
       '<section class="lb-panel lb-pane" id="lbt-up" role="tabpanel" aria-labelledby="lbtab-up" hidden><h2>Upload logbook photos</h2>' +
-      '<p class="lb-hint">Keep a photo of each page of your logbook in case you lose the book. Photos are saved on this phone in My Logbook Folder, even with no signal. This does not change your hours; use Photo Calculator for that.</p>' +
+      '<p class="lb-hint">Keep a photo of each page of your logbook in case you lose the book. Photos are saved on this phone in My Logbook Folder, even with no signal. This does not change your hours.</p>' +
       '<div class="lb-mform"><label class="lb-wide">Label (optional)<input type="text" id="lbp-label" placeholder="e.g. Logbook page 12" autocomplete="off"></label><label>Date (optional)<input type="date" id="lbp-date"></label><label>Page number (optional)<input type="text" id="lbp-page" inputmode="numeric" placeholder="e.g. 12" autocomplete="off"></label><label class="lb-wide">Notes (optional)<input type="text" id="lbp-note" placeholder="e.g. Nov 2026 flights" autocomplete="off"></label></div>' +
       photoBtns('lbp-cam', 'lbp-pick', true) + '<p class="lb-msg" id="lbp-msg" hidden></p>' +
       '<button type="button" class="lb-btn lb-btn-ghost" data-tab-go="folder">🗂 Open My Logbook Folder</button></section>' +
@@ -190,7 +158,6 @@ const LogbookUI = (() => {
     $('lb-cls').addEventListener('change', (e) => { st.settings.cls = e.target.value; save(); });
     $('lb-med').addEventListener('change', (e) => { st.settings.med = e.target.value; save(); });
     $('lb-addrow').addEventListener('click', addRowAndFocus);
-    $('lb-scan').addEventListener('change', (e) => startScan(e.target)); $('lb-scan-cam').addEventListener('change', (e) => startScan(e.target));
     $('lbp-cam').addEventListener('change', (e) => addPhotos(e.target)); $('lbp-pick').addEventListener('change', (e) => addPhotos(e.target));
     $('lbp-date').value = todayISO();
     bindZoom();
@@ -198,9 +165,6 @@ const LogbookUI = (() => {
   }
   function addRowAndFocus() {
     addRow(); const ins = $('lb-body').querySelectorAll('tr[data-row]'); const last = ins[ins.length - 1]; last.scrollIntoView({ block: 'nearest' }); last.querySelector('input').focus();
-  }
-  function editBroughtForward() {
-    setZoom(1); const sc = $('lb-scroll'); sc.scrollLeft = 0; const bf = document.querySelector('.lb-bf'); if (bf) { sc.scrollTop = bf.offsetTop; const i = bf.querySelector('input'); if (i) i.focus(); }
   }
   /* leaving the logbook screen (called by the app whenever another screen is drawn) */
   function leave() {
@@ -210,17 +174,29 @@ const LogbookUI = (() => {
   }
   /* ---------- zoom (the sheet opens zoomed out so the whole width can be seen) ---------- */
   let zoom = 1;
+  /* v92: below 100% the sheet is shrunk with transform:scale (layout stays at full size, so iOS Safari never re-flows or
+     clamps the text the way it does with CSS zoom at 30%); at 100% and above the CSS zoom of v90 is kept. */
+  function applyScale(z) {
+    const tb = document.querySelector('.lb-table'), box = $('lb-zbox'); if (!tb || !box) return;
+    if (z < 1) {
+      tb.style.zoom = ''; tb.style.transform = 'scale(' + z + ')'; box.classList.add('lb-scaled');
+      box.style.width = Math.ceil(tb.offsetWidth * z) + 'px'; box.style.height = Math.ceil(tb.offsetHeight * z) + 'px';
+    } else {
+      tb.style.transform = ''; box.classList.remove('lb-scaled'); box.style.width = ''; box.style.height = '';
+      tb.style.zoom = z === 1 ? '' : z;
+    }
+  }
   function setZoom(z, px, py) {
     const sc = $('lb-scroll'), tb = document.querySelector('.lb-table'); if (!sc || !tb) return;
-    const z0 = zoom; zoom = Math.max(0.3, Math.min(3, Math.round(z * 100) / 100));
+    const z0 = zoom; zoom = Math.max(0.25, Math.min(3, Math.round(z * 100) / 100));
     const cx = (sc.scrollLeft + (px == null ? sc.clientWidth / 2 : px)) / z0, cy = (sc.scrollTop + (py == null ? sc.clientHeight / 2 : py)) / z0;
-    tb.style.zoom = zoom === 1 ? '' : zoom;
+    applyScale(zoom);
     sc.scrollLeft = cx * zoom - (px == null ? sc.clientWidth / 2 : px); sc.scrollTop = cy * zoom - (py == null ? sc.clientHeight / 2 : py);
     const p = $('lb-zpct'); if (p) p.textContent = Math.round(zoom * 100) + '%';
   }
   function fitZoom() {
     const sc = $('lb-scroll'), tb = document.querySelector('.lb-table'); setZoom(1); sc.scrollLeft = 0; sc.scrollTop = 0;
-    setZoom(Math.min(1, (sc.clientWidth - 2) / tb.offsetWidth)); sc.scrollLeft = 0; sc.scrollTop = 0;
+    setZoom(Math.min(1, Math.floor((sc.clientWidth - 2) / tb.offsetWidth * 100) / 100)); sc.scrollLeft = 0; sc.scrollTop = 0;
   }
   function bindZoom() {
     zoom = 1; const sc = $('lb-scroll');
@@ -228,7 +204,8 @@ const LogbookUI = (() => {
     $('lb-zin').addEventListener('click', () => setZoom(zoom + 0.25)); $('lb-zout').addEventListener('click', () => setZoom(zoom - 0.25));
     $('lb-zfit').addEventListener('click', fitZoom);
     /* starting position: zoomed right out (30%) on a phone; fitted to the screen on a wide display */
-    if (window.innerWidth < 700) setZoom(0.3); else fitZoom();
+    if (window.innerWidth < 700) { const tb = document.querySelector('.lb-table'); setZoom(Math.max(0.25, Math.min(0.5, Math.floor((sc.clientWidth - 2) / tb.offsetWidth * 100) / 100))); } else fitZoom();
+    if (window.ResizeObserver) { const tb = document.querySelector('.lb-table'); new ResizeObserver(() => { if (zoom < 1) applyScale(zoom); }).observe(tb); }
     sc.scrollLeft = 0; sc.scrollTop = 0;
     let d0 = 0, z0 = 1;
     const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -322,8 +299,6 @@ const LogbookUI = (() => {
     const el = ev.target;
     const tbt = el.closest && el.closest('[data-tab]'); if (tbt) { showTab(tbt.dataset.tab); return; }
     const tg = el.closest && el.closest('[data-tab-go]'); if (tg) { showTab(tg.dataset.tabGo); return; }
-    const ac = el.closest && el.closest('[data-act]');
-    if (ac) { if (ac.dataset.act === 'addflight') addRowAndFocus(); else if (ac.dataset.act === 'editbf') editBroughtForward(); return; }
     if (el.dataset && el.dataset.f === 'date' && !el.value.trim()) {
       const row = rowOf(el); if (!row) return; row.date = todayISO(); el.value = L.fmtDate(row.date); el.select(); firstTouch(row); defaultLdg(row); ensureTrailingBlank(); save(); refreshTotals();
     }
