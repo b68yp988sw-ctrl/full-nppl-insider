@@ -76,9 +76,10 @@ const LogbookUI = (() => {
     return '<td class="' + (c.k === 'date' ? 'lb-sticky ' : '') + (c.h || c.n ? 'lb-num' : '') + sep + '"><input class="lb-in ' + (c.cls || '') + (c.h ? ' lb-h' : '') + (c.n ? ' lb-l' : '') + '" type="text" inputmode="' + mode + '"' +
       (c.list ? ' list="' + c.list + '"' : '') + (c.ph ? ' placeholder="' + c.ph + '"' : '') + ' value="' + esc(show(row, c.k)) + '" ' + a + '></td>';
   }
+  const BIN_SVG = '<svg class="lb-bin" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="2" width="6" height="2.8" rx="1.2" fill="#d62f2f"/><rect x="3.2" y="4.6" width="17.6" height="3.2" rx="1.5" fill="#d62f2f"/><path d="M5.7 9h12.6l-.9 10.2a2.3 2.3 0 0 1-2.3 2.1H8.9a2.3 2.3 0 0 1-2.3-2.1L5.7 9z" fill="#d62f2f"/><path d="M9.5 11.6v6.4M12 11.6v6.4M14.5 11.6v6.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>';
   function rowHTML(row) {
     return '<tr data-row="' + esc(row.id) + '">' + COLS.map((c) => cellHTML(row, c)).join('') +
-      '<td class="lb-x"><button type="button" class="lb-del" data-del="' + esc(row.id) + '" aria-label="Clear this row" tabindex="-1">×</button></td></tr>';
+      '<td class="lb-x"><button type="button" class="lb-del" data-del="' + esc(row.id) + '" aria-label="Delete this line" title="Delete this line" tabindex="-1">' + BIN_SVG + '</button></td></tr>';
   }
   function sumCell(k, t) { return '<td class="lb-sum lb-num' + (k === 'wsP1' ? ' lb-page' : '') + '" data-sum="' + k + '">' + (L.TENTH_KEYS.includes(k) ? L.fmtDec(t[k], '0.0') : (t[k] || 0)) + '</td>'; }
   function bfRowHTML() {
@@ -126,7 +127,7 @@ const LogbookUI = (() => {
       '<label class="lb-exp"><span class="lb-exp-l">Medical Expires</span><input placeholder="dd/mm/yy" type="text" id="lb-med" value="' + esc(st.settings.med) + '" autocomplete="off"></label></div>' +
       '<div class="lb-scroll" id="lb-scroll"><div class="lb-sheet"><div class="lb-zbox" id="lb-zbox"><table class="lb-table"><thead>' + headHTML() + '</thead><tbody id="lb-body">' + bfRowHTML() + st.rows.map(rowHTML).join('') + '</tbody><tfoot id="lb-foot">' + cfRowHTML() + '</tfoot></table></div>' +
       '</div></div>' +
-      '<div class="lb-paper-bot"><span>Click a box and type. Tab or Enter moves on.</span><button type="button" class="lb-addrow" id="lb-addrow">+ Row</button></div></section>' +
+      '<div class="lb-paper-bot"><span>Tap a box and type. Hold a line for options.</span><button type="button" class="lb-addrow" id="lb-addrow">+ Row</button></div></section>' +
       '<section class="lb-panel lb-pane" id="lbt-up" role="tabpanel" aria-labelledby="lbtab-up" hidden><h2>Upload logbook photos</h2>' +
       '<p class="lb-hint">Keep a photo of each page of your logbook in case you lose the book. Photos are saved on this phone in My Logbook Folder, even with no signal. This does not change your hours.</p>' +
       '<div class="lb-mform"><label class="lb-wide">Label (optional)<input type="text" id="lbp-label" placeholder="e.g. Logbook page 12" autocomplete="off"></label><label>Date (optional)<input type="date" id="lbp-date"></label><label>Page number (optional)<input type="text" id="lbp-page" inputmode="numeric" placeholder="e.g. 12" autocomplete="off"></label><label class="lb-wide">Notes (optional)<input type="text" id="lbp-note" placeholder="e.g. Nov 2026 flights" autocomplete="off"></label></div>' +
@@ -143,6 +144,7 @@ const LogbookUI = (() => {
     document.querySelectorAll('.lb-tab').forEach((b) => { const on = b.dataset.tab === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
     TABS.forEach((t) => { const p = $(t[3]); if (p) p.hidden = t[0] !== id; });
     const z = $('lb-zctl'); if (z) z.style.visibility = id === 'log' ? '' : 'hidden';
+    hideToast(); closeSheet(); cancelMove();
     if (id === 'folder') renderPhotos();
     const p = $(TABS.find((t) => t[0] === id)[3]); if (p && p.classList.contains('lb-pane')) p.scrollTop = 0;
   }
@@ -161,6 +163,7 @@ const LogbookUI = (() => {
     $('lbp-cam').addEventListener('change', (e) => addPhotos(e.target)); $('lbp-pick').addEventListener('change', (e) => addPhotos(e.target));
     $('lbp-date').value = todayISO();
     bindZoom();
+    bindRowActions();
     updateCount();
   }
   function addRowAndFocus() {
@@ -168,6 +171,7 @@ const LogbookUI = (() => {
   }
   /* leaving the logbook screen (called by the app whenever another screen is drawn) */
   function leave() {
+    unbindRowActions();
     document.documentElement.classList.remove('lb-fs-open'); closeModal(); closeModal('lb-modal2');
     if (!document.querySelector('.lb-modal')) document.body.classList.remove('lb-modal-open');
     while (urls.length) URL.revokeObjectURL(urls.pop());
@@ -178,6 +182,8 @@ const LogbookUI = (() => {
      clamps the text the way it does with CSS zoom at 30%); at 100% and above the CSS zoom of v90 is kept. */
   function applyScale(z) {
     const tb = document.querySelector('.lb-table'), box = $('lb-zbox'); if (!tb || !box) return;
+    /* v95: the bin column grows as the sheet shrinks so the red bins stay a usable size when zoomed out */
+    tb.style.setProperty('--lb-binw', (z < 1 ? Math.min(80, Math.max(56, Math.round(22 / z))) : 56) + 'px');
     if (z < 1) {
       tb.style.zoom = ''; tb.style.transform = 'scale(' + z + ')'; box.classList.add('lb-scaled');
       box.style.width = Math.ceil(tb.offsetWidth * z) + 'px'; box.style.height = Math.ceil(tb.offsetHeight * z) + 'px';
@@ -203,7 +209,12 @@ const LogbookUI = (() => {
     $('lb-fs-done').addEventListener('click', () => { if (ctx0 && ctx0.goBack) ctx0.goBack(); else history.back(); });
     $('lb-zin').addEventListener('click', () => setZoom(zoom + 0.25)); $('lb-zout').addEventListener('click', () => setZoom(zoom - 0.25));
     /* starting position: zoomed right out (30%) on a phone; fitted to the screen on a wide display */
-    if (window.innerWidth < 700) { const tb = document.querySelector('.lb-table'); setZoom(Math.max(0.25, Math.min(0.5, Math.floor((sc.clientWidth - 2) / tb.offsetWidth * 100) / 100))); } else fitZoom();
+    if (window.innerWidth < 700) {
+      const tb = document.querySelector('.lb-table');
+      setZoom(Math.max(0.25, Math.min(0.5, Math.floor((sc.clientWidth - 2) / tb.offsetWidth * 100) / 100)));
+      /* v95: the bin column widens as the sheet shrinks, so re-fit until the whole width really is on screen */
+      for (let i = 0; i < 4 && zoom > 0.25 && tb.offsetWidth * zoom > sc.clientWidth - 2; i++) setZoom(Math.max(0.25, Math.floor((sc.clientWidth - 2) / tb.offsetWidth * 100) / 100));
+    } else fitZoom();
     if (window.ResizeObserver) { const tb = document.querySelector('.lb-table'); new ResizeObserver(() => { if (zoom < 1) applyScale(zoom); }).observe(tb); }
     sc.scrollLeft = 0; sc.scrollTop = 0;
     let d0 = 0, z0 = 1;
@@ -301,13 +312,10 @@ const LogbookUI = (() => {
     if (el.dataset && el.dataset.f === 'date' && !el.value.trim()) {
       const row = rowOf(el); if (!row) return; row.date = todayISO(); el.value = L.fmtDate(row.date); el.select(); firstTouch(row); defaultLdg(row); ensureTrailingBlank(); save(); refreshTotals();
     }
+    const as = el.closest && el.closest('[data-as]'); if (as) { onSheet(as.dataset.as, as); return; }
+    if (el.closest && el.closest('[data-undo]')) { doUndo(); return; }
     const d = el.closest && el.closest('[data-del]');
-    if (d) {
-      const row = st.rows.find((r) => r.id === d.dataset.del); if (!row || L.isBlank(row)) return;
-      if (!confirm('Clear this row?')) return;
-      const idx = st.rows.indexOf(row); st.rows.splice(idx, 1); const tr = document.querySelector('tr[data-row="' + row.id + '"]'); if (tr) tr.remove();
-      while (st.rows.length < MIN_ROWS) addRow(); ensureTrailingBlank(); save(); refreshTotals();
-    }
+    if (d) deleteRow(d.dataset.del);
   }
   function onKey(ev) {
     const el = ev.target;
@@ -532,6 +540,220 @@ const LogbookUI = (() => {
       status.textContent = 'Could not read the page automatically (' + (e && e.message || e) + '). Type the flights in below while looking at the photo.'; status.className = 'lb-scan-status warn';
       if (!rows.length) { rows = [blank()]; draw(); }
     }
+  }
+
+  /* ---------- v95: bin delete (with undo), long-press line menu, drag to reorder ---------- */
+  const LP_MS = 500, LP_SLOP = 10, DRAG_START = 8;
+  let dtag = null, lp = null, drag = null, pend = null, tap = null, moveId = null, sheetId = null, swallowUntil = 0, undoT = 0, undoInfo = null, autoRAF = 0, autoV = 0, ind = null;
+  const bodyRows = () => Array.from($('lb-body').querySelectorAll('tr[data-row]'));
+  const trOf = (id) => document.querySelector('#lb-body tr[data-row="' + id + '"]');
+  function clearHL() { document.querySelectorAll('#lb-body tr.lb-row-hl, #lb-body tr.lb-lifted').forEach((t) => { t.classList.remove('lb-row-hl', 'lb-lifted'); }); }
+  function setHL(id, lifted) { clearHL(); const t = trOf(id); if (t) { t.classList.add('lb-row-hl'); if (lifted) t.classList.add('lb-lifted'); } }
+  function flash(tr) { if (!tr) return; tr.classList.add('lb-flash'); setTimeout(() => tr.classList.remove('lb-flash'), 1000); }
+  function trimTail() {
+    while (st.rows.length > MIN_ROWS && L.isBlank(st.rows[st.rows.length - 1]) && L.isBlank(st.rows[st.rows.length - 2])) { const r = st.rows.pop(); const t = trOf(r.id); if (t) t.remove(); }
+  }
+  function keepVisible(tr) {
+    const sc = $('lb-scroll'); if (!sc || !tr) return; const a = sc.getBoundingClientRect(), r = tr.getBoundingClientRect();
+    const sh = document.querySelector('.lb-as'); const bottom = sh ? sh.getBoundingClientRect().top - 10 : a.bottom - 8;
+    if (r.bottom > bottom) sc.scrollTop += r.bottom - bottom; else if (r.top < a.top + 4) sc.scrollTop -= a.top + 4 - r.top;
+  }
+
+  /* delete (bin or menu): removes the line at once, with a 5 second Undo toast so a stray tap is never final */
+  function deleteRow(id) {
+    const idx = st.rows.findIndex((r) => r.id === id); if (idx < 0) return;
+    const row = st.rows[idx], blank = L.isBlank(row), tr = trOf(id);
+    st.rows.splice(idx, 1); if (tr) tr.remove();
+    while (st.rows.length < MIN_ROWS) addRow(); ensureTrailingBlank(); save(); refreshTotals();
+    if (!blank) showToast('Line deleted', { row, idx }); else hideToast();
+  }
+  function showToast(msg, info) {
+    hideToast(); undoInfo = info;
+    const t = document.createElement('div'); t.id = 'lb-toast'; t.className = 'lb-toast'; t.setAttribute('role', 'status');
+    t.innerHTML = '<span>' + esc(msg) + ' · </span><button type="button" data-undo="1">Undo</button>';
+    $('lb-root').appendChild(t); undoT = setTimeout(hideToast, 5000);
+  }
+  function hideToast() { clearTimeout(undoT); undoInfo = null; const t = $('lb-toast'); if (t) t.remove(); }
+  function doUndo() {
+    const u = undoInfo; hideToast(); if (!u) return;
+    const at = Math.min(u.idx, st.rows.length); st.rows.splice(at, 0, u.row);
+    const next = st.rows[at + 1] && trOf(st.rows[at + 1].id);
+    if (next) next.insertAdjacentHTML('beforebegin', rowHTML(u.row)); else $('lb-body').insertAdjacentHTML('beforeend', rowHTML(u.row));
+    trimTail(); ensureTrailingBlank(); save(); refreshTotals(); const t = trOf(u.row.id); flash(t); keepVisible(t);
+  }
+
+  /* line menu (bottom sheet at normal size, outside the zoomed sheet) */
+  function openSheet(id) {
+    closeSheet(true); const idx = st.rows.findIndex((r) => r.id === id); if (idx < 0) return;
+    sheetId = id; setHL(id); swallowUntil = Date.now() + 450;
+    const row = st.rows[idx], bits = [L.fmtDate(row.date), row.reg, row.from && row.to ? row.from + '→' + row.to : row.from || row.to].filter(Boolean);
+    const b = (a, label, cls, dis) => '<button type="button" class="lb-as-b ' + (cls || '') + '" data-as="' + a + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>';
+    const w = document.createElement('div'); w.id = 'lb-as-wrap'; w.className = 'lb-as-wrap';
+    w.innerHTML = '<div class="lb-as-back" data-as="cancel" data-back="1"></div><div class="lb-as" role="dialog" aria-modal="true" aria-label="Line options"><div class="lb-as-t"><b>Line ' + (idx + 1) + '</b><span>' + esc(bits.length ? bits.join(' · ') : 'empty line') + '</span></div><div class="lb-as-g">' +
+      b('above', '＋ Add line above') + b('below', '＋ Add line below') + b('swapup', '↑ Swap with line above', '', idx === 0) + b('swapdown', '↓ Swap with line below', '', idx === st.rows.length - 1) +
+      b('move', '✥ Move line (drag)') + b('delete', 'Delete line', 'lb-as-red') + '</div>' + b('cancel', 'Cancel', 'lb-as-cancel') + '</div>';
+    $('lb-root').appendChild(w); $('lb-root').classList.add('lb-as-open'); keepVisible(trOf(id));
+  }
+  function closeSheet(keep) { const w = $('lb-as-wrap'); if (w) w.remove(); const r = $('lb-root'); if (r) r.classList.remove('lb-as-open'); sheetId = null; if (!keep) clearHL(); }
+  function onSheet(a, el) {
+    if (a === 'movecancel') { cancelMove(); return; }
+    if (el && el.dataset.back && Date.now() < swallowUntil) return;
+    const id = sheetId; if (!id) return;
+    if (a === 'cancel') { closeSheet(); return; }
+    if (a === 'move') { closeSheet(true); startMove(id); return; }
+    closeSheet();
+    if (a === 'above' || a === 'below') insertBlank(id, a === 'below' ? 1 : 0);
+    else if (a === 'swapup' || a === 'swapdown') swapRows(id, a === 'swapup' ? -1 : 1);
+    else if (a === 'delete') deleteRow(id);
+  }
+  function insertBlank(id, off) {
+    const idx = st.rows.findIndex((r) => r.id === id), tr = trOf(id); if (idx < 0 || !tr) return;
+    const r = L.normalize({}); st.rows.splice(idx + off, 0, r); tr.insertAdjacentHTML(off ? 'afterend' : 'beforebegin', rowHTML(r));
+    ensureTrailingBlank(); save(); const t = trOf(r.id); flash(t); keepVisible(t);
+  }
+  function swapRows(id, dir) {
+    const i = st.rows.findIndex((r) => r.id === id), j = i + dir; if (i < 0 || j < 0 || j >= st.rows.length) return;
+    const a = trOf(st.rows[i].id), b = trOf(st.rows[j].id); if (!a || !b) return;
+    if (dir < 0) b.before(a); else b.after(a);
+    const t = st.rows[i]; st.rows[i] = st.rows[j]; st.rows[j] = t;
+    ensureTrailingBlank(); save(); flash(a); keepVisible(a);
+  }
+  /* slot = position among the other lines (0 = first) */
+  function moveRowTo(id, slot) {
+    const from = st.rows.findIndex((r) => r.id === id), tr = trOf(id); if (from < 0 || !tr) return;
+    const others = bodyRows().filter((r) => r !== tr);
+    slot = Math.max(0, Math.min(others.length, slot));
+    const row = st.rows.splice(from, 1)[0]; st.rows.splice(slot, 0, row);
+    if (slot < others.length) others[slot].before(tr); else others[others.length - 1].after(tr);
+    ensureTrailingBlank(); save(); flash(tr);
+  }
+
+  /* move mode ("Move line (drag)"): the line stays lifted; drag it, or tap where it should go */
+  function startMove(id) {
+    moveId = id; setHL(id, true); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const bar = document.createElement('div'); bar.id = 'lb-mvbar'; bar.className = 'lb-mvbar';
+    bar.innerHTML = '<span><b>Moving line ' + (st.rows.findIndex((r) => r.id === id) + 1) + '</b> Drag it, or tap where it should go.</span><button type="button" data-as="movecancel">Cancel</button>';
+    $('lb-root').appendChild(bar); $('lb-root').classList.add('lb-moving');
+  }
+  function cancelMove() { if (drag) endDrag(false); moveId = null; pend = null; tap = null; const b = $('lb-mvbar'); if (b) b.remove(); const r = $('lb-root'); if (r) r.classList.remove('lb-moving'); clearHL(); }
+
+  /* long press + drag (pointer events; touch, pen and mouse) */
+  function cancelLP() { if (lp && lp.timer) clearTimeout(lp.timer); lp = null; }
+  function fireLP() {
+    if (!lp || lp.fired) return; lp.fired = true; lp.timer = 0;
+    const ae = document.activeElement; if (ae && ae.blur && ae.closest && ae.closest('#lb-body')) ae.blur();
+    try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch (_) { /* ignore */ }
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) { /* ignore */ }
+    openSheet(lp.id);
+  }
+  let lastDown = { t: 0, type: '', button: 0 };
+  function onRowPD(e) {
+    lastDown = { t: Date.now(), type: e.pointerType, button: e.button };
+    const tr = e.target.closest && e.target.closest('tr[data-row]');
+    if (moveId) return movePD(e, tr);
+    if (!e.isPrimary) { cancelLP(); return; }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (sheetId || !tr || e.target.closest('.lb-del')) return;
+    cancelLP(); lp = { tr, id: tr.dataset.row, x: e.clientX, y: e.clientY, pid: e.pointerId, fired: false, timer: setTimeout(fireLP, LP_MS) };
+  }
+  function movePD(e, tr) {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || drag || !tr) return;
+    if (tr.dataset.row === moveId) pend = { pid: e.pointerId, x: e.clientX, y: e.clientY };
+    else tap = { id: tr.dataset.row, pid: e.pointerId, x: e.clientX, y: e.clientY, s: $('lb-scroll').scrollTop };
+  }
+  function onRowPM(e) {
+    if (drag) { if (e.pointerId === drag.pid) { drag.lastY = e.clientY; updateDrag(); } return; }
+    if (pend && e.pointerId === pend.pid) { if (Math.abs(e.clientY - pend.y) > DRAG_START) { const t = trOf(moveId); if (t) beginDrag(t, pend.pid, pend.y); pend = null; } return; }
+    if (tap && e.pointerId === tap.pid && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > LP_SLOP) { tap = null; return; }
+    if (!lp || e.pointerId !== lp.pid) return;
+    const dx = e.clientX - lp.x, dy = e.clientY - lp.y;
+    if (!lp.fired) { if (Math.hypot(dx, dy) > LP_SLOP) cancelLP(); return; }
+    if (Math.abs(dy) > DRAG_START) { const l = lp; lp = null; beginDrag(l.tr, l.pid, l.y); drag.lastY = e.clientY; updateDrag(); }
+  }
+  function onRowPU(e) {
+    if (drag && e.pointerId === drag.pid) { drag.lastY = e.clientY; endDrag(true); return; }
+    if (pend && e.pointerId === pend.pid) pend = null;
+    if (tap && e.pointerId === tap.pid) {
+      const t = tap; tap = null; const sc = $('lb-scroll'), tr = trOf(t.id);
+      if (tr && moveId && Math.abs(sc.scrollTop - t.s) < 4 && Math.hypot(e.clientX - t.x, e.clientY - t.y) <= LP_SLOP) {
+        const others = bodyRows().filter((r) => r.dataset.row !== moveId), k = others.indexOf(tr), rc = tr.getBoundingClientRect();
+        const id = moveId; swallowUntil = Date.now() + 500; cancelMove(); moveRowTo(id, k + (e.clientY > rc.top + rc.height / 2 ? 1 : 0));
+      }
+      return;
+    }
+    if (lp && e.pointerId === lp.pid) { if (lp.fired) swallowUntil = Date.now() + 600; cancelLP(); }
+  }
+  function onRowPC(e) {
+    if (drag && e.pointerId === drag.pid) { endDrag(false); return; }
+    if (pend && e.pointerId === pend.pid) pend = null;
+    if (tap && e.pointerId === tap.pid) tap = null;
+    if (lp && e.pointerId === lp.pid) { if (lp.fired) swallowUntil = Date.now() + 600; cancelLP(); }
+  }
+  function onRowCtx(e) {
+    const tr = e.target.closest && e.target.closest('tr[data-row]'); if (!tr) return;
+    e.preventDefault(); if (moveId || sheetId) return;
+    if (lp && !lp.fired) { clearTimeout(lp.timer); fireLP(); return; }
+    if (lp && lp.fired) return;
+    /* only a real right-click / ctrl-click (mouse or pen) opens the menu directly; a stray touch "contextmenu" without our hold timer is ignored */
+    const real = (lastDown.type !== 'touch' && lastDown.button === 2 && Date.now() - lastDown.t < 1500) || e.ctrlKey; if (!real) return;
+    const ae = document.activeElement; if (ae && ae.blur && ae.closest && ae.closest('#lb-body')) ae.blur();
+    openSheet(tr.dataset.row);
+  }
+  function onTouchStart(e) { if (e.touches.length > 1 && !drag) { cancelLP(); pend = null; tap = null; } }
+  /* once a line is held or lifted a finger move must drag the line, not scroll the sheet (the 500 ms hold means scrolling never started) */
+  function onTouchMove(e) { if (drag || pend || (lp && lp.fired)) { if (e.cancelable) e.preventDefault(); } }
+  function onScrollCancel() { if (lp && !lp.fired) cancelLP(); }
+  function onSwallow(e) {
+    if (!(moveId || Date.now() < swallowUntil) || !e.target.closest || !e.target.closest('#lb-body')) return;
+    if (!moveId && e.target.closest('.lb-del')) return; /* a bin tap is never the phantom click of a long press (long presses never start on a bin) */
+    if (e.type === 'focusin') { if (e.target.blur) e.target.blur(); return; }
+    e.preventDefault(); e.stopPropagation();
+  }
+  function onEsc(e) { if (e.key === 'Escape') { if (drag) endDrag(false); else if (sheetId) closeSheet(); else if (moveId) cancelMove(); } }
+
+  function beginDrag(tr, pid, y0) {
+    closeSheet(true); const sc = $('lb-scroll'); cancelLP();
+    setHL(tr.dataset.row, true); tr.classList.add('lb-dragrow'); $('lb-root').classList.add('lb-dragging');
+    drag = { tr, id: tr.dataset.row, pid, y0, s0: sc.scrollTop, z: zoom || 1, lastY: y0, slot: 0 };
+    ind = document.createElement('div'); ind.className = 'lb-drop'; $('lb-zbox').appendChild(ind);
+    dtag = document.createElement('div'); dtag.className = 'lb-dragtag'; dtag.setAttribute('aria-hidden', 'true'); $('lb-root').appendChild(dtag);
+    drag.n = st.rows.findIndex((r) => r.id === drag.id) + 1;
+    swallowUntil = Date.now() + 800; updateDrag();
+  }
+  /* positions are measured on screen (getBoundingClientRect already includes the sheet scale); the row's own translate is in unscaled units, so divide by the scale */
+  function updateDrag() {
+    const d = drag; if (!d) return; const sc = $('lb-scroll');
+    d.tr.style.transform = 'translateY(' + ((d.lastY - d.y0 + (sc.scrollTop - d.s0)) / d.z) + 'px)';
+    const others = bodyRows().filter((r) => r !== d.tr); let slot = 0;
+    others.forEach((r, i) => { const rc = r.getBoundingClientRect(); if (d.lastY > rc.top + rc.height / 2) slot = i + 1; });
+    d.slot = slot;
+    const yy = slot < others.length ? others[slot].getBoundingClientRect().top : others[others.length - 1].getBoundingClientRect().bottom;
+    const zr = $('lb-zbox').getBoundingClientRect(), tr = document.querySelector('.lb-table').getBoundingClientRect();
+    if (dtag) { dtag.textContent = 'Line ' + d.n + ' → position ' + (slot + 1); dtag.style.top = (d.lastY > window.innerHeight * 0.55 ? sc.getBoundingClientRect().top + 8 : window.innerHeight - 130) + 'px'; }
+    ind.style.top = (yy - zr.top - 3) + 'px'; ind.style.width = Math.max(tr.width, 40) + 'px';
+    const a = sc.getBoundingClientRect(), Z = 56; autoV = d.lastY < a.top + Z ? -Math.ceil((a.top + Z - d.lastY) / 4) : d.lastY > a.bottom - Z ? Math.ceil((d.lastY - (a.bottom - Z)) / 4) : 0;
+    autoV = Math.max(-18, Math.min(18, autoV)); if (autoV && !autoRAF) autoRAF = requestAnimationFrame(autoStep);
+  }
+  function autoStep() { autoRAF = 0; if (!drag || !autoV) return; const sc = $('lb-scroll'); const s = sc.scrollTop; sc.scrollTop = s + autoV; updateDrag(); if (sc.scrollTop !== s && autoV) autoRAF = requestAnimationFrame(autoStep); }
+  function endDrag(commit) {
+    const d = drag; if (!d) return; drag = null; autoV = 0; if (autoRAF) { cancelAnimationFrame(autoRAF); autoRAF = 0; }
+    if (ind) { ind.remove(); ind = null; } if (dtag) { dtag.remove(); dtag = null; }
+    d.tr.style.transform = ''; d.tr.classList.remove('lb-dragrow'); const root = $('lb-root'); if (root) root.classList.remove('lb-dragging', 'lb-moving');
+    swallowUntil = Date.now() + 600;
+    moveId = null; const bar = $('lb-mvbar'); if (bar) bar.remove(); clearHL();
+    if (commit) moveRowTo(d.id, d.slot);
+  }
+  const SW_EVENTS = ['mousedown', 'mouseup', 'click', 'dblclick', 'focusin'];
+  function bindRowActions() {
+    unbindRowActions(); const body = $('lb-body'), sc = $('lb-scroll'), root = $('lb-root');
+    body.addEventListener('pointerdown', onRowPD); body.addEventListener('contextmenu', onRowCtx);
+    sc.addEventListener('touchmove', onTouchMove, { passive: false }); sc.addEventListener('touchstart', onTouchStart, { passive: true }); sc.addEventListener('scroll', onScrollCancel, { passive: true });
+    SW_EVENTS.forEach((t) => root.addEventListener(t, onSwallow, true));
+    document.addEventListener('pointermove', onRowPM, { passive: true }); document.addEventListener('pointerup', onRowPU); document.addEventListener('pointercancel', onRowPC); document.addEventListener('keydown', onEsc);
+  }
+  function unbindRowActions() {
+    document.removeEventListener('pointermove', onRowPM); document.removeEventListener('pointerup', onRowPU); document.removeEventListener('pointercancel', onRowPC); document.removeEventListener('keydown', onEsc);
+    cancelLP(); if (drag) endDrag(false); hideToast(); closeSheet(); moveId = null; pend = null; tap = null;
   }
   function rerender() {
     const root = $('lb-root'); if (!root) return;
