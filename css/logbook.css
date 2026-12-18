@@ -259,3 +259,42 @@ html.lb-fs-open, .lb, .lb * { -webkit-text-size-adjust:100%; text-size-adjust:10
 .lb-moving .lb-paper-bot { visibility:hidden; }
 
 .lb-dragtag { position:fixed; left:50%; transform:translateX(-50%); z-index:9600; padding:8px 14px; border-radius:999px; background:#0b1022; color:#fde68a; border:1.5px solid #d4af37; font-size:15px; font-weight:800; line-height:1.2; white-space:nowrap; box-shadow:0 6px 18px rgba(0,0,0,.45); pointer-events:none; }
+
+/* ===== v96: hold-a-line menu as Study / Exams style picture tiles (oval radius, neon border + glow, picture behind, star dust) ===== */
+.lb-as.lb-as-tiles { gap:10px; background:linear-gradient(180deg,#0d0c22,#07061a); border-top:2px solid #d4af37; }
+.lb-as-tiles .lb-as-g { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.lb .lb-as .lb-as-b.lb-mt {
+  --c1:#6d28d9; --c2:#2e1065; --neon:#a78bfa; --glow:rgba(139,92,246,.45);
+  position:relative; overflow:hidden; isolation:isolate;
+  min-height:70px; padding:8px 12px; border-radius:22px;
+  display:flex; align-items:center; justify-content:flex-start; text-align:left;
+  background:radial-gradient(130% 100% at 0% 0%, var(--c1) 0%, var(--c2) 58%, #07061a 100%) !important;
+  border:1.5px solid var(--neon) !important;
+  box-shadow:0 0 14px var(--glow), inset 0 1px 0 rgba(255,255,255,.18);
+  color:#fff !important; font-weight:800; font-size:.98rem; line-height:1.15;
+  transition:transform .08s ease;
+}
+.lb .lb-as .lb-mt::before { /* themed picture on the right, faded into the tile colour under the label */
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background-image:linear-gradient(90deg, var(--c2) 0%, color-mix(in srgb, var(--c2) 92%, transparent) 30%, color-mix(in srgb, var(--c2) 40%, transparent) 56%, transparent 82%), var(--bgimg);
+  background-size:100% 100%, cover; background-position:0 0, right center; background-repeat:no-repeat;
+}
+.lb .lb-as .lb-mt::after { /* faint star dust */
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; opacity:.55;
+  background-image:radial-gradient(1px 1px at 78% 22%, #fff, transparent), radial-gradient(1px 1px at 88% 60%, #fff, transparent), radial-gradient(1.4px 1.4px at 64% 40%, rgba(255,255,255,.9), transparent), radial-gradient(1px 1px at 92% 85%, #fff, transparent);
+}
+.lb .lb-as .lb-mt .lb-mt-tx { position:relative; z-index:1; display:block; max-width:64%; text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.55); overflow-wrap:normal; hyphens:none; }
+.lb .lb-as .lb-mt:active { transform:scale(.97); }
+.lb .lb-as .lb-mt:disabled { opacity:.34; filter:saturate(.4); box-shadow:none; }
+.lb .lb-as .lb-as-b.lb-mt-above    { --c1:#0284c7; --c2:#172a6b; --neon:#7dd3fc; --glow:rgba(14,165,233,.5);  --bgimg:url(../assets/img/tiles/bg/lbm-above.webp); }
+.lb .lb-as .lb-as-b.lb-mt-below    { --c1:#0d9488; --c2:#0b4440; --neon:#5eead4; --glow:rgba(20,184,166,.45); --bgimg:url(../assets/img/tiles/bg/lbm-below.webp); }
+.lb .lb-as .lb-as-b.lb-mt-swapup   { --c1:#7c3aed; --c2:#3b0d8c; --neon:#c4b5fd; --glow:rgba(139,92,246,.5);  --bgimg:url(../assets/img/tiles/bg/lbm-swapup.webp); }
+.lb .lb-as .lb-as-b.lb-mt-swapdown { --c1:#c026d3; --c2:#5b0f6d; --neon:#f0abfc; --glow:rgba(217,70,239,.45); --bgimg:url(../assets/img/tiles/bg/lbm-swapdown.webp); }
+.lb .lb-as .lb-as-b.lb-mt-move     { --c1:#d97706; --c2:#6b3507; --neon:#fcd34d; --glow:rgba(245,158,11,.45); --bgimg:url(../assets/img/tiles/bg/lbm-move.webp); }
+.lb .lb-as .lb-as-b.lb-mt-reset    { --c1:#2563eb; --c2:#142e7a; --neon:#93c5fd; --glow:rgba(59,130,246,.5);  --bgimg:url(../assets/img/tiles/bg/lbm-reset.webp); }
+.lb .lb-as .lb-as-b.lb-mt-delete   { --c1:#dc2626; --c2:#7f1d1d; --neon:#fca5a5; --glow:rgba(220,38,38,.5);   --bgimg:url(../assets/img/tiles/bg/lbm-delete.webp); grid-column:1 / -1; min-height:66px; }
+.lb .lb-as .lb-mt-delete .lb-mt-tx { max-width:70%; }
+.lb .lb-as .lb-mt-delete::before { background-image:linear-gradient(90deg, var(--c2) 0%, var(--c2) 71%, color-mix(in srgb, var(--c2) 75%, transparent) 77%, transparent 88%), var(--bgimg); background-size:100% 100%, auto 135%; }
+.lb-as-tiles .lb-as-cancel { width:100%; }
+.lb-as-open .lb-sheet { padding-bottom:440px; }
+@media (max-height:700px) { .lb .lb-as .lb-as-b.lb-mt { min-height:58px; } }

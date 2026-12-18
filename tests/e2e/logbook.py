@@ -16,7 +16,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, service_workers='block', timezone_id='Europe/London', locale='en-GB')
     ctx.add_init_script("if(!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');localStorage.clear();localStorage.setItem('nppl_ios_install_hint_dismissed','1');}")
     pg = ctx.new_page(); errs = []
-    pg.on('pageerror', lambda e: errs.append('PAGE ' + str(e)))
+    pg.on('pageerror', lambda e: errs.append('PAGE ' + str(e) + ' @ ' + str(getattr(e, 'stack', ''))))
     pg.on('console', lambda m: errs.append('CONSOLE ' + m.text) if m.type == 'error' else None)
     pg.on('dialog', lambda dlg: dlg.accept())
     pg.goto(BASE); pg.wait_for_timeout(2000)
@@ -311,6 +311,57 @@ with sync_playwright() as p:
     pg.wait_for_timeout(900)
     check('v95: reordered lines persist after reload', trim(rows_rem())[:len(final)] == final and sums()['axP1'] == s0['axP1'], (rows_rem()[:8], final, sums()))
     check('v95: no gesture UI left behind after reload', pg.locator('.lb-as').count() == 0 and pg.locator('.lb-row-hl').count() == 0 and pg.locator('.lb-drop').count() == 0 and pg.locator('#lb-toast').count() == 0)
+
+    # ===== v96: Reset line + picture-tile hold menu =====
+    def rowvals(i): return pg.evaluate("(i)=>{const r=document.querySelectorAll('#lb-body tr[data-row]')[i];return [...r.querySelectorAll('input')].map(x=>x.value)}", i)
+    def stored(i): return pg.evaluate("(i)=>{const r=JSON.parse(localStorage.getItem(LogbookUI.KEY)).rows[i]||{};return Object.keys(r).filter(k=>k!=='id').map(k=>r[k])}", i)
+    hold(1); release()
+    labs = [t.strip() for t in pg.locator('.lb-as .lb-as-b').all_inner_texts()]
+    order = pg.evaluate("[...document.querySelectorAll('.lb-as .lb-as-b')].map(b=>b.dataset.as)")
+    check('v96: menu has Reset line (after Move line, before Delete line) and keeps every v95 option', order == ['above', 'below', 'swapup', 'swapdown', 'move', 'reset', 'delete', 'cancel'] and 'Reset line' in labs, (order, labs))
+    tiles = pg.evaluate("""(async()=>{const bs=[...document.querySelectorAll('.lb-as .lb-mt')];const out=[];
+      for (const b of bs){const bg=getComputedStyle(b,'::before').backgroundImage;const m=bg.match(/url\\("?([^")]+)"?\\)/);let ok=false,w=0;
+        if(m){const im=new Image();im.src=m[1];try{await im.decode();ok=im.naturalWidth>0;w=im.naturalWidth}catch(e){}}
+        const q=b.getBoundingClientRect(), tx=b.querySelector('.lb-mt-tx');
+        out.push([b.dataset.as, m?m[1].split('/').pop():null, ok, w, getComputedStyle(b).borderTopColor, getComputedStyle(b).borderTopLeftRadius, Math.round(q.height), b.scrollWidth<=b.clientWidth+1 && b.scrollHeight<=b.clientHeight+1 && tx.getBoundingClientRect().right<=b.getBoundingClientRect().right+1, [...tx.getClientRects()].length]);}
+      const s=document.querySelector('.lb-as').getBoundingClientRect();
+      return {out, fits: s.top>=0 && s.bottom<=innerHeight+1 && document.querySelector('.lb-as').scrollHeight<=document.querySelector('.lb-as').clientHeight+1, cancelPic: getComputedStyle(document.querySelector('.lb-as-cancel'),'::before').backgroundImage}})()""")
+    t = tiles['out']
+    check('v96: 7 picture tiles, each with its own generated picture loaded', len(t) == 7 and all(x[2] for x in t) and [x[1] for x in t] == ['lbm-above.webp', 'lbm-below.webp', 'lbm-swapup.webp', 'lbm-swapdown.webp', 'lbm-move.webp', 'lbm-reset.webp', 'lbm-delete.webp'], t)
+    check('v96: each tile has its own neon border colour', len(set(x[4] for x in t)) == 7, [x[4] for x in t])
+    check('v96: oval tiles (22px radius), thumb-size (>=56px tall)', all(x[5] == '22px' and x[6] >= 56 for x in t), t)
+    check('v96: labels not clipped', all(x[7] for x in t), t)
+    check('v96: menu fits on the 390x844 screen without scrolling, Cancel has no picture', tiles['fits'] and tiles['cancelPic'] == 'none', tiles)
+    sheet_click('cancel')
+    # reset a filled line
+    before = rowvals(1); sb = stored(1); s1 = sums(); rem_before = rows_rem()[:10]; n_before = pg.locator('#lb-body tr[data-row]').count()
+    check('v96: line 2 has contents before reset', any(before) and s1['axP1'] != '0.0', (before, s1))
+    hold(1); release(); sheet_click('reset'); pg.wait_for_timeout(150)
+    after = rowvals(1)
+    check('v96: Reset line clears every cell of that line', not any(after), after)
+    check('v96: line stays in place (same number of lines, other lines unchanged)', pg.locator('#lb-body tr[data-row]').count() == n_before and rows_rem()[:10] == rem_before[:1] + [''] + rem_before[2:], (rows_rem()[:10], rem_before))
+    check('v96: totals recalculated after reset', sums() != s1, (s1, sums()))
+    check('v96: reset saved to storage', not any(v for v in stored(1) if v not in (0, '', None)), stored(1))
+    check('v96: "Line reset · Undo" toast shown, menu closed, highlight cleared', pg.is_visible('#lb-toast') and 'Line reset' in pg.inner_text('#lb-toast') and 'Undo' in pg.inner_text('#lb-toast') and pg.locator('.lb-as').count() == 0 and pg.locator('.lb-row-hl').count() == 0, pg.inner_text('#lb-toast') if pg.locator('#lb-toast').count() else 'none')
+    pg.click('#lb-toast [data-undo]'); pg.wait_for_timeout(250)
+    check('v96: Undo restores the line contents, totals and storage', rowvals(1) == before and sums() == s1 and stored(1) == sb and pg.locator('#lb-toast').count() == 0, (rowvals(1), before, sums(), s1))
+    # reset again, let toast expire, reload -> stays reset; then restore for later checks
+    hold(1); release(); sheet_click('reset'); pg.wait_for_timeout(5400)
+    check('v96: reset toast disappears after about 5 s', pg.locator('#lb-toast').count() == 0)
+    pg.reload(); pg.wait_for_timeout(2000); enter()
+    pg.click('.th-tile[data-go="log"]') if pg.query_selector('.th-tile[data-go="log"]') else pg.evaluate("location.hash='#/log'")
+    pg.wait_for_timeout(900)
+    check('v96: reset persists after reload (line 2 empty, still in place)', not any(rowvals(1)) and rows_rem()[0] == rem_before[0] and rows_rem()[2] == rem_before[2], (rowvals(1), rows_rem()[:6]))
+    hold(1); release()
+    check('v96: Reset line is disabled on an empty line', pg.evaluate("document.querySelector('.lb-as [data-as=reset]').disabled") is True)
+    pg.evaluate("document.querySelector('.lb-as [data-as=reset]').click()"); pg.wait_for_timeout(150)
+    check('v96: tapping disabled Reset does nothing (no toast)', pg.locator('#lb-toast').count() == 0)
+    if pg.locator('.lb-as').count(): sheet_click('cancel')
+    # put line 2 back by retyping its values is not needed: restore via storage-free route -> re-enter the saved contents
+    for fld, v in zip(['date', 'type', 'reg', 'captain', 'cap', 'from', 'to', 'dep', 'arr', 'wsP1', 'wsPUT', 'axP1', 'axPUT', 'ppP1', 'ppPUT', 'pax', 'ldg', 'remarks'], before):
+        if v: loc = pg.locator('#lb-body tr[data-row]').nth(1).locator('input[data-f="%s"]' % fld); loc.fill(v); pg.keyboard.press('Tab')
+    pg.wait_for_timeout(300)
+    check('v96: line 2 refilled for the remaining checks', rows_rem()[1] == before[-1], (rowvals(1), before))
     check('v95: still never any confirm dialogs for line delete', not dialogs, dialogs)
 
     # --- Upload tab -> My Logbook Folder ---

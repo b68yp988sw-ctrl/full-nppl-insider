@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v95-20261213-logbook-row-actions';
+const CACHE_VERSION = CACHE_PREFIX + 'v96-20261218-logbook-menu-tiles';
 /* v66: farm strips, microlight and gliding sites mapped only in OpenStreetMap (data/uk-airstrips.js). */
 /* v64: recorded radio voice clips. Their file names are content hashes in a versioned folder, so they never change:
    cache-first in their own cache that survives app updates (only a new voice set, a new folder, replaces it). */
@@ -164,6 +164,13 @@ const SHELL = [
   './assets/img/tiles/bg/exam-tech.webp',
   './assets/img/tiles/bg/exam-radio.webp',
   './assets/img/tiles/bg/airfield-tarmac.webp',
+  './assets/img/tiles/bg/lbm-above.webp',
+  './assets/img/tiles/bg/lbm-below.webp',
+  './assets/img/tiles/bg/lbm-swapup.webp',
+  './assets/img/tiles/bg/lbm-swapdown.webp',
+  './assets/img/tiles/bg/lbm-move.webp',
+  './assets/img/tiles/bg/lbm-reset.webp',
+  './assets/img/tiles/bg/lbm-delete.webp',
   './assets/img/tiles/bg/airfield-grass.webp',
   './assets/img/tiles/bg/airfield-dusk.webp',
   './assets/img/tiles/subj-law.webp',

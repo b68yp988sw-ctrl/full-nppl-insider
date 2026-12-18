@@ -155,7 +155,7 @@ const LogbookUI = (() => {
     st = st || load();
     document.documentElement.classList.add('lb-fs-open'); document.body.classList.add('lb-modal-open');
     root.addEventListener('input', onInput); root.addEventListener('change', onChange); root.addEventListener('keydown', onKey);
-    root.addEventListener('focusin', (e) => { const el = e.target; if (el.classList && el.classList.contains('lb-in')) { try { el.select(); } catch (_) {} } });
+    let selBusy = false; root.addEventListener('focusin', (e) => { if (selBusy) return; const el = e.target; if (el.classList && el.classList.contains('lb-in')) { selBusy = true; try { el.select(); } catch (_) {} selBusy = false; } });
     root.addEventListener('click', onClick);
     $('lb-cls').addEventListener('change', (e) => { st.settings.cls = e.target.value; save(); });
     $('lb-med').addEventListener('change', (e) => { st.settings.med = e.target.value; save(); });
@@ -576,10 +576,27 @@ const LogbookUI = (() => {
   function hideToast() { clearTimeout(undoT); undoInfo = null; const t = $('lb-toast'); if (t) t.remove(); }
   function doUndo() {
     const u = undoInfo; hideToast(); if (!u) return;
+    if (u.kind === 'reset') {
+      /* v96: put the cleared line's contents back in the same place */
+      const i = st.rows.findIndex((r) => r.id === u.row.id);
+      if (i >= 0) { st.rows[i] = u.row; const t = trOf(u.row.id); if (t) t.outerHTML = rowHTML(u.row); }
+      else { const at = Math.min(u.idx, st.rows.length); st.rows.splice(at, 0, u.row); const nx = st.rows[at + 1] && trOf(st.rows[at + 1].id); if (nx) nx.insertAdjacentHTML('beforebegin', rowHTML(u.row)); else $('lb-body').insertAdjacentHTML('beforeend', rowHTML(u.row)); }
+      ensureTrailingBlank(); save(); refreshTotals(); const t = trOf(u.row.id); flash(t); keepVisible(t); return;
+    }
     const at = Math.min(u.idx, st.rows.length); st.rows.splice(at, 0, u.row);
     const next = st.rows[at + 1] && trOf(st.rows[at + 1].id);
     if (next) next.insertAdjacentHTML('beforebegin', rowHTML(u.row)); else $('lb-body').insertAdjacentHTML('beforeend', rowHTML(u.row));
     trimTail(); ensureTrailingBlank(); save(); refreshTotals(); const t = trOf(u.row.id); flash(t); keepVisible(t);
+  }
+  /* v96: reset clears every cell of the line but leaves the line where it is; 5 second Undo restores the contents */
+  function resetRow(id) {
+    const idx = st.rows.findIndex((r) => r.id === id); if (idx < 0) return;
+    const row = st.rows[idx]; if (L.isBlank(row)) return;
+    const prev = JSON.parse(JSON.stringify(row));
+    const blank = L.normalize({ id: row.id }); st.rows[idx] = blank;
+    const tr = trOf(id); if (tr) tr.outerHTML = rowHTML(blank);
+    ensureTrailingBlank(); save(); refreshTotals();
+    showToast('Line reset', { kind: 'reset', row: prev, idx }); flash(trOf(id));
   }
 
   /* line menu (bottom sheet at normal size, outside the zoomed sheet) */
@@ -587,11 +604,13 @@ const LogbookUI = (() => {
     closeSheet(true); const idx = st.rows.findIndex((r) => r.id === id); if (idx < 0) return;
     sheetId = id; setHL(id); swallowUntil = Date.now() + 450;
     const row = st.rows[idx], bits = [L.fmtDate(row.date), row.reg, row.from && row.to ? row.from + '→' + row.to : row.from || row.to].filter(Boolean);
-    const b = (a, label, cls, dis) => '<button type="button" class="lb-as-b ' + (cls || '') + '" data-as="' + a + '"' + (dis ? ' disabled' : '') + '>' + label + '</button>';
+    /* v96: picture tiles in the Study / Exams oval-tile style, one generated picture and colour per action */
+    const b = (a, label, cls, dis) => '<button type="button" class="lb-as-b lb-mt ' + (cls || '') + '" data-as="' + a + '"' + (dis ? ' disabled' : '') + '><span class="lb-mt-tx">' + label + '</span></button>';
     const w = document.createElement('div'); w.id = 'lb-as-wrap'; w.className = 'lb-as-wrap';
-    w.innerHTML = '<div class="lb-as-back" data-as="cancel" data-back="1"></div><div class="lb-as" role="dialog" aria-modal="true" aria-label="Line options"><div class="lb-as-t"><b>Line ' + (idx + 1) + '</b><span>' + esc(bits.length ? bits.join(' · ') : 'empty line') + '</span></div><div class="lb-as-g">' +
-      b('above', '＋ Add line above') + b('below', '＋ Add line below') + b('swapup', '↑ Swap with line above', '', idx === 0) + b('swapdown', '↓ Swap with line below', '', idx === st.rows.length - 1) +
-      b('move', '✥ Move line (drag)') + b('delete', 'Delete line', 'lb-as-red') + '</div>' + b('cancel', 'Cancel', 'lb-as-cancel') + '</div>';
+    w.innerHTML = '<div class="lb-as-back" data-as="cancel" data-back="1"></div><div class="lb-as lb-as-tiles" role="dialog" aria-modal="true" aria-label="Line options"><div class="lb-as-t"><b>Line ' + (idx + 1) + '</b><span>' + esc(bits.length ? bits.join(' · ') : 'empty line') + '</span></div><div class="lb-as-g">' +
+      b('above', 'Add line above', 'lb-mt-above') + b('below', 'Add line below', 'lb-mt-below') + b('swapup', 'Swap with line above', 'lb-mt-swapup', idx === 0) + b('swapdown', 'Swap with line below', 'lb-mt-swapdown', idx === st.rows.length - 1) +
+      b('move', 'Move line (drag)', 'lb-mt-move') + b('reset', 'Reset line', 'lb-mt-reset', L.isBlank(row)) +
+      b('delete', 'Delete line', 'lb-mt-delete') + '</div><button type="button" class="lb-as-b lb-as-cancel" data-as="cancel">Cancel</button></div>';
     $('lb-root').appendChild(w); $('lb-root').classList.add('lb-as-open'); keepVisible(trOf(id));
   }
   function closeSheet(keep) { const w = $('lb-as-wrap'); if (w) w.remove(); const r = $('lb-root'); if (r) r.classList.remove('lb-as-open'); sheetId = null; if (!keep) clearHL(); }
@@ -605,6 +624,7 @@ const LogbookUI = (() => {
     if (a === 'above' || a === 'below') insertBlank(id, a === 'below' ? 1 : 0);
     else if (a === 'swapup' || a === 'swapdown') swapRows(id, a === 'swapup' ? -1 : 1);
     else if (a === 'delete') deleteRow(id);
+    else if (a === 'reset') resetRow(id);
   }
   function insertBlank(id, off) {
     const idx = st.rows.findIndex((r) => r.id === id), tr = trOf(id); if (idx < 0 || !tr) return;
@@ -714,7 +734,7 @@ const LogbookUI = (() => {
   function beginDrag(tr, pid, y0) {
     closeSheet(true); const sc = $('lb-scroll'); cancelLP();
     setHL(tr.dataset.row, true); tr.classList.add('lb-dragrow'); $('lb-root').classList.add('lb-dragging');
-    drag = { tr, id: tr.dataset.row, pid, y0, s0: sc.scrollTop, z: zoom || 1, lastY: y0, slot: 0 };
+    const rc0 = tr.getBoundingClientRect(); drag = { tr, id: tr.dataset.row, pid, y0: rc0.top + rc0.height / 2, s0: sc.scrollTop, z: zoom || 1, lastY: y0, slot: 0 };
     ind = document.createElement('div'); ind.className = 'lb-drop'; $('lb-zbox').appendChild(ind);
     dtag = document.createElement('div'); dtag.className = 'lb-dragtag'; dtag.setAttribute('aria-hidden', 'true'); $('lb-root').appendChild(dtag);
     drag.n = st.rows.findIndex((r) => r.id === drag.id) + 1;
