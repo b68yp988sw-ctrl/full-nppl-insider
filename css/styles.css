@@ -4765,3 +4765,14 @@ details.af-fold.af-tile .af-fold-body {
   position: relative; z-index: 1; padding: 14px 16px 16px; color: #f1f5f9;
   background: linear-gradient(180deg, rgba(7, 6, 26, .62) 0%, rgba(7, 6, 26, .82) 100%);
 }
+
+/* ===== v97 Plan a Flight: Flying from first, SkyDemon-style track needle, closer follow view, Re-centre, GPS kept across sections ===== */
+.fp .fp-route .fp-from.fp-first { margin: 0 0 14px; }
+.fp .fp-route .fp-where.fp-to { margin: 0 0 4px; }
+.fn-own-wrap { background: none; border: 0; pointer-events: none !important; }
+.fn-ownbox { position: relative; width: 300px; height: 300px; pointer-events: none; transition: transform .45s linear; }
+.fn-ownbox .fn-own { position: absolute; left: 130px; top: 130px; }
+.fn-needle { position: absolute; left: 134px; top: 0; width: 32px; height: 132px; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); pointer-events: none; }
+.fn-recentre { position: absolute; z-index: 1075; left: 50%; transform: translateX(-50%); bottom: calc(var(--fp-sheet-h, 90px) + 14px); min-height: 44px; padding: 0 18px; border-radius: 22px; border: 2px solid #ffffff; background: #0e7490; color: #ffffff; font: 900 15px/1 var(--font, inherit); box-shadow: 0 3px 12px rgba(0,0,0,.5); cursor: pointer; white-space: nowrap; }
+.fn-recentre[hidden] { display: none; }
+.fp.fp-nav .fn-recentre { bottom: calc(var(--fp-sheet-h, 70px) + 44px); }

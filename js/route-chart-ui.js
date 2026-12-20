@@ -386,7 +386,7 @@ const RouteChartUI = (() => {
           <div class="fp-modes" role="tablist" aria-label="Map mode">
             ${TB.map((t, i) => `<button type="button" role="tab" class="fp-mode${t.id === 'simple' ? ' on' : ''}" data-rc-tab="${t.id}" aria-selected="${t.id === 'simple' ? 'true' : 'false'}">${tabIcon(t.id)}<span>${t.t}</span></button>`).join('')}
           </div>
-          <p class="fp-disc"><b>Not for primary navigation:</b> use the current official Civil Aviation Authority (CAA) chart and Notices to Airmen (NOTAMs). Training aid only. Traffic is not for collision avoidance.</p>
+          <p class="fp-disc"><b>Not for primary navigation:</b> use the current official Civil Aviation Authority (CAA) chart and Notices to Airmen (NOTAMs). Training aid only.</p>
           <button type="button" class="fp-link" data-go="help-terms">Help &amp; terms: sources, credits and the full disclaimer ›</button>
         </div>
         <div class="rc-key fp-keypop" id="rc-key" hidden></div>
@@ -395,25 +395,23 @@ const RouteChartUI = (() => {
           <button type="button" class="rc-fab rc-fsundo" id="rc-fsundo" hidden aria-label="Undo the last change">${UNDO_HTML}</button>
           <button type="button" class="rc-fab rc-fsclear" id="rc-fsclear" hidden aria-label="Clear the route">${CLEAR_HTML}</button>
         </div>
-        <section class="fp-sheet" id="fp-sheet" aria-label="Flying from and flying to, route, favourites and recent routes" data-detent="collapsed">
+        <section class="fp-sheet" id="fp-sheet" aria-label="Flying from and flying to, and route" data-detent="collapsed">
           <div class="fp-grab" id="fp-grab"><button type="button" class="fp-handle" id="fp-handle" aria-label="Show more or less of the panel"></button></div>
           <div class="fp-body" id="fp-body">
             <div class="fp-sec fp-route" id="fp-route">
-            <div class="rc-search fp-where" data-rc-end="arr">
+            <div class="fp-from fp-first">
+              <div class="rc-search fp-fromq" data-rc-end="dep">
+                <label class="fp-endlab fp-fromlab" for="rc-q-dep"><i class="fp-dot fp-dot-a" aria-hidden="true"></i>Flying from</label>
+                <input type="search" id="rc-q-dep" class="rc-q" placeholder="e.g. Booker or EGTB" autocomplete="off" spellcheck="false" aria-label="Flying from: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Booker or EGTB" aria-controls="rc-suggest-dep">
+                <div id="rc-suggest-dep" class="rc-suggest" role="listbox" hidden></div>
+              </div>
+              <button type="button" class="fn-mypos" id="fn-mypos" aria-label="Use my GPS position as Flying from">◎ My position</button>
+            </div>
+            <div class="rc-search fp-where fp-to" data-rc-end="arr">
               <label class="fp-endlab fp-tolab" for="rc-q-arr"><i class="fp-dot fp-dot-b" aria-hidden="true"></i>Flying to</label>
               <span class="fp-mag" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
               <input type="search" id="rc-q-arr" class="rc-q fp-q" placeholder="e.g. Shoreham or EGKA" autocomplete="off" spellcheck="false" aria-label="Flying to: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Shoreham or EGKA" aria-controls="rc-suggest-arr">
-              <button type="button" class="fn-star" data-fn-star="arr" aria-pressed="false" aria-label="Save as a favourite">☆</button>
               <div id="rc-suggest-arr" class="rc-suggest" role="listbox" hidden></div>
-            </div>
-            <div class="fp-from">
-              <div class="rc-search fp-fromq" data-rc-end="dep">
-                <label class="fp-endlab fp-fromlab" for="rc-q-dep"><i class="fp-dot fp-dot-a" aria-hidden="true"></i>Flying from</label>
-                <input type="search" id="rc-q-dep" class="rc-q" placeholder="Flying from" autocomplete="off" spellcheck="false" aria-label="Flying from: search an airfield or visual reporting point (VRP) by name or International Civil Aviation Organization (ICAO) code, for example Booker or EGTB" aria-controls="rc-suggest-dep">
-                <button type="button" class="fn-star" data-fn-star="dep" aria-pressed="false" aria-label="Save as a favourite">☆</button>
-                <div id="rc-suggest-dep" class="rc-suggest" role="listbox" hidden></div>
-              </div>
-              <button type="button" class="fn-mypos" id="fn-mypos" aria-label="Use my GPS position as From">◎ My position</button>
             </div>
             </div>
             <div class="fp-card fp-routecard" id="fp-routecard" hidden></div>
@@ -439,12 +437,6 @@ const RouteChartUI = (() => {
               </div>
             </div>
             ${F.sheetHtml()}
-            <div class="fp-sec fp-more">
-              <h3 class="fn-h">More</h3>
-              <button type="button" class="fp-row" data-go="plan-hub"><span class="fp-row-ic" aria-hidden="true">✅</span><span><b>Checks and prep</b><small>Flight preparation, trip planner, aircraft checks, take-off and landing, emergencies</small></span><span aria-hidden="true">›</span></button>
-              <button type="button" class="fp-row" data-go="uk-chart"><span class="fp-row-ic" aria-hidden="true">📻</span><span><b>Radio sim and nav log</b><small>The UK route chart with the radio simulator and script for this route</small></span><span aria-hidden="true">›</span></button>
-              <button type="button" class="fp-row" data-go="help-terms"><span class="fp-row-ic" aria-hidden="true">ⓘ</span><span><b>Help &amp; terms</b><small>Sources, credits and the full disclaimer</small></span><span aria-hidden="true">›</span></button>
-            </div>
             <details class="fn-more">
               <summary>Altitude, wind, nav log and route check</summary>
               <div class="rc-alt">
@@ -488,7 +480,7 @@ const RouteChartUI = (() => {
     const hm = (m) => m == null || !isFinite(m) ? '—' : (m >= 60 ? Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min' : Math.round(m) + ' min');
     const nm = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)) + ' NM';
     const nmTxt = (p, i) => esc(p.short || p.name || p.icao || ('Point ' + wpTag(i, w)));
-    const live = !!(window.FlyNav && window.FlyNav._t.A && window.FlyNav._t.A.watch != null);
+    const live = !!(window.FlyNav && window.FlyNav._t.G && window.FlyNav._t.G.watch != null);
     el.hidden = false;
     el.innerHTML = `<div class="fp-rc-h"><b>${nmTxt(w[0], 0)}</b><span aria-hidden="true">→</span><b>${nmTxt(w[w.length - 1], w.length - 1)}</b></div>
       ${live ? '<button type="button" class="fp-go fp-go-end" data-fn-end="1">End navigation</button>' : '<button type="button" class="fp-go" data-fn-go="1">Go</button>'}
@@ -1413,7 +1405,8 @@ const RouteChartUI = (() => {
   /* while following the GPS position, a tab change or full screen keeps the aircraft in view instead of fitting the route */
   function refit() {
     const A = S && S.fly && window.FlyNav && window.FlyNav._t.A;
-    if (A && A.own && A.follow) { try { S.map.setView([A.own.lat, A.own.lon], Math.max(S.map.getZoom(), 8), { animate: false }); } catch (_) {} return; }
+    const G = A && window.FlyNav._t.G;
+    if (G && G.own && G.follow) { try { S.map.setView([G.own.lat, G.own.lon], Math.max(S.map.getZoom(), G.navOn ? 13 : 8), { animate: false }); } catch (_) {} return; }
     if (S.route.wps.length >= 2) fitRoute();
   }
   /* Simple tab: distance / time pill at the top and a vertical profile strip along the bottom of the map */

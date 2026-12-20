@@ -1,8 +1,10 @@
 """v72/v73 end-to-end: Plan a Flight, a full-screen map like Apple Maps (bottom sheet, floating buttons, navigation mode),
-with the moving map, live traffic, favourites and recent routes, on a 390x844 phone and 1280x800 desktop.
+with the moving map, on a 390x844 phone and 1280x800 desktop.
+v97: Flying from first, then Flying to; Favourites, Recent routes, Live traffic and the More section removed; SkyDemon-style
+track needle ahead of the aircraft; closer follow view with Re-centre; GPS keeps running while other sections are open.
 Run against a local static server of the repo:  python3 tests/e2e/plan-a-flight.py http://127.0.0.1:8767/index.html
-Traffic comes from fixtures here (the relay and adsb.lol are intercepted), GPS from Playwright's geolocation."""
-import base64, json, sys, time
+GPS comes from Playwright's geolocation."""
+import json, os, sys, time
 from playwright.sync_api import sync_playwright
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8767/index.html'
 passed, failed = 0, 0
@@ -10,32 +12,6 @@ def check(name, cond, info=''):
     global passed, failed
     if cond: passed += 1; print('ok  ', name)
     else: failed += 1; print('FAIL', name, info)
-
-def feed(now_ms):
-    return {"now": now_ms, "total": 5, "ac": [
-        {"hex": "406b2c", "flight": "GABCD   ", "r": "G-ABCD", "t": "C42", "alt_baro": 2300, "gs": 78, "track": 140, "baro_rate": 600, "lat": 51.33, "lon": -0.64, "seen_pos": 1, "category": "B4"},
-        {"hex": "4071aa", "flight": "EZY12AB ", "r": "G-EZAA", "t": "A320", "alt_baro": 7000, "gs": 250, "track": 300, "lat": 51.25, "lon": -0.50, "seen_pos": 40},
-        {"hex": "43c6f1", "r": "G-XYZA", "alt_baro": "ground", "lat": 51.31, "lon": -0.62, "seen_pos": 1},
-        {"hex": "4ca123", "flight": "TWR", "alt_baro": 0, "lat": 51.30, "lon": -0.61, "category": "C2", "seen_pos": 1},
-        {"hex": "400fff", "flight": "OLD1", "alt_baro": 3000, "lat": 51.28, "lon": -0.60, "seen_pos": 120}]}
-
-def gdl_crc(b):
-    t = []
-    for i in range(256):
-        c = i << 8
-        for _ in range(8): c = ((c << 1) ^ 0x1021) if c & 0x8000 else (c << 1)
-        t.append(c & 0xFFFF)
-    c = 0
-    for x in b: c = (t[c >> 8] ^ (c << 8) ^ x) & 0xFFFF
-    return c
-def gdl_traffic(addr, lat, lon, alt_ft, gs, trk, cs):
-    s24 = lambda v: [(v >> 16) & 255, (v >> 8) & 255, v & 255]
-    la = int(round(lat * 8388608 / 180)) & 0xFFFFFF; lo = int(round(lon * 8388608 / 180)) & 0xFFFFFF
-    a = int((alt_ft + 1000) / 25)
-    m = [20, 0] + s24(addr) + s24(la) + s24(lo) + [a >> 4, ((a & 15) << 4) | 0x09, 0xA9, gs >> 4, ((gs & 15) << 4) | 0, 0, int(trk * 256 / 360) & 255, 1] + [ord(c) for c in cs.ljust(8)] + [0]
-    c = gdl_crc(m); body = m + [c & 255, c >> 8]; out = [0x7E]
-    for x in body: out += [0x7D, x ^ 0x20] if x in (0x7E, 0x7D) else [x]
-    return bytes(out + [0x7E])
 
 ROUTE = {"wps": [], "alt": 2000, "legAlts": [], "tas": 80, "wind": {"dir": 0, "kt": 0, "ref": "T"}}
 for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
@@ -46,17 +22,10 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
                         geolocation={'latitude': 51.30, 'longitude': -0.62, 'accuracy': 15}, permissions=['geolocation'])
     ctx.add_init_script("if(!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');localStorage.clear();localStorage.setItem('nppl_ios_install_hint_dismissed','1');localStorage.setItem('nppl_uk_chart_route_v1'," + json.dumps(json.dumps(ROUTE)) + ");"
                         "localStorage.setItem('nppl_fly_prefs_v1',JSON.stringify({traffic:false,follow:true,relay:''}));}")
-    state = {'relay': 'ok', 'hits': 0, 'direct': 0}
-    def relay(route):
-        state['hits'] += 1
-        if state['relay'] == '429':
-            route.fulfill(status=429, headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Retry-After', 'Retry-After': '120'}, body='{}'); return
-        route.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json'}, body=json.dumps(feed(int(time.time() * 1000))))
-    ctx.route('https://relay.example.test/**', relay)
-    # the direct read goes to the real adsb.lol, which sends no CORS header: the browser must refuse it
     pg = ctx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.on('request', lambda r: 'api.adsb.lol' in r.url and state.__setitem__('direct', state['direct'] + 1))
+    pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'adsb' not in m.text else None)
+    SHOTS = os.environ.get('PF_SHOTS', '')
     pg.goto(BASE); pg.wait_for_timeout(1500)
     def clickif(sel):
         el = pg.query_selector(sel)
@@ -82,7 +51,7 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     check(tag + ': small "Not for primary navigation" stamp stays on the map', onscreen('#rc-stamp') and 'Not for primary navigation' in pg.inner_text('#rc-stamp'))
     check(tag + ': small back button', onscreen('.fp-back'))
     st = R('.fp-stack')
-    check(tag + ': floating buttons top right: layers, Key, follow me, north up, traffic', all(onscreen(x) for x in ('#fp-layers', '#rc-keybtn', '#fn-locate', '.fn-north', '#fn-traffic')) and st['r'] > W - 20 and st['t'] < 80, st)
+    check(tag + ': floating buttons top right: layers, Key, follow me, north up (no live traffic button)', all(onscreen(x) for x in ('#fp-layers', '#rc-keybtn', '#fn-locate', '.fn-north')) and pg.query_selector('#fn-traffic') is None and st['r'] > W - 20 and st['t'] < 80, st)
     check(tag + ': Circuits button is in the floating stack', pg.evaluate("()=>!!document.querySelector('.fp-stack #rc-circbtn')"))
     check(tag + ': no simulator controls', pg.query_selector('#rc-simfab') is None and pg.query_selector('#rc-script') is None)
     # v74: Simple map by default, no route restored, new labels
@@ -98,12 +67,20 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     check(tag + ': after a relaunch, Plan a Flight starts with no route even though a route was stored', pg.evaluate("()=>RouteChartUI._t.S.route.wps.length") == 0 and pg.evaluate("()=>document.getElementById('rc-q-arr').value") == '', pg.evaluate("()=>RouteChartUI._t.S.route.wps"))
     check(tag + ': the stored route is left untouched for the UK route chart', 'EGKA' in (pg.evaluate("()=>localStorage.getItem('nppl_uk_chart_route_v1')") or ''))
     check(tag + ': still on the Simple style after a relaunch', pg.evaluate("()=>RouteChartUI._t.S.tab") == 'simple')
-    labs = pg.evaluate("()=>[document.querySelector('.fp-tolab').textContent.trim(), document.querySelector('.fp-fromlab').textContent.trim()]")
-    check(tag + ': labels say Flying to and Flying from', labs == ['Flying to', 'Flying from'] and 'Where to' not in pg.inner_text('#fp-sheet'), labs)
-    # bottom sheet: collapsed = Flying to only
+    labs = pg.evaluate("()=>[...document.querySelectorAll('#fp-route .fp-endlab')].map(e=>e.textContent.trim())")
+    check(tag + ': labels in order: Flying from first, then Flying to', labs == ['Flying from', 'Flying to'] and 'Where to' not in pg.inner_text('#fp-sheet'), labs)
+    order = pg.evaluate("()=>{const a=document.getElementById('rc-q-dep').getBoundingClientRect(), b=document.getElementById('rc-q-arr').getBoundingClientRect(); return a.top < b.top}")
+    check(tag + ': the Flying from box sits above the Flying to box', order)
+    gone = pg.evaluate("()=>{const t=document.getElementById('fp-sheet').innerText; return {txt:['Favourites','Recent routes','Live traffic','More','Traffic relay'].filter(x=>new RegExp('(^|\\n)\\s*'+x+'\\s*($|\\n)').test(t)), els:['#fn-favs','#fn-recents','#fn-tfc','#fn-traffic','#fn-relay','.fp-more','[data-fn-star]','.fn-star','#fn-tfcnote'].filter(x=>document.querySelector(x))}}")
+    check(tag + ': Recent routes, Favourites, Live traffic and More are completely absent from Plan a Flight', not gone['txt'] and not gone['els'] and pg.query_selector('#fp-body [data-go="plan-hub"]') is None, gone)
+    # bottom sheet: collapsed = Flying from only
     check(tag + ': with no route the sheet opens collapsed', det() == 'collapsed', det())
-    check(tag + ': collapsed shows the Flying to search and its label', onscreen('#rc-q-arr') and onscreen('.fp-tolab'))
-    check(tag + ': collapsed hides everything else (From is below the screen)', not onscreen('#rc-q-dep') and not onscreen('#fn-recents'), R('#rc-q-dep'))
+    check(tag + ': collapsed shows the Flying from search and its label', onscreen('#rc-q-dep') and onscreen('.fp-fromlab'))
+    check(tag + ': collapsed hides everything else (Flying to is below the screen)', not onscreen('#rc-q-arr'), R('#rc-q-arr'))
+    if SHOTS and mob:
+        sheet('half'); pg.wait_for_timeout(400)
+        pg.screenshot(path=os.path.join(SHOTS, 'plan-sheet-clean.png'))
+        sheet('collapsed')
     # layers popover
     pg.click('#fp-layers'); pg.wait_for_timeout(300)
     tabs = pg.evaluate("()=>[...document.querySelectorAll('#fp-layerpop [data-rc-tab]')].map(b=>b.textContent.trim())")
@@ -122,7 +99,7 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     g = R('#fp-handle'); x0, y0 = g['l'] + g['w'] / 2, g['t'] + g['h'] / 2
     pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0, y0 - 60, steps=4); pg.mouse.move(x0, y0 - (H * 0.4), steps=8); pg.wait_for_timeout(120); pg.mouse.up(); pg.wait_for_timeout(500)
     check(tag + ': dragging the handle up snaps the sheet to half', det() == 'half', det())
-    check(tag + ': at half, From and favourites show', onscreen('#rc-q-dep'))
+    check(tag + ': at half, Flying from and Flying to show', onscreen('#rc-q-dep') and onscreen('#rc-q-arr'))
     g = R('#fp-handle'); x0, y0 = g['l'] + g['w'] / 2, g['t'] + g['h'] / 2
     pg.mouse.move(x0, y0); pg.mouse.down(); pg.mouse.move(x0, y0 + 60, steps=4); pg.mouse.move(x0, H - 20, steps=8); pg.wait_for_timeout(120); pg.mouse.up(); pg.wait_for_timeout(500)
     check(tag + ': dragging it down snaps back to collapsed', det() == 'collapsed', det())
@@ -131,8 +108,8 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     pg.click('#fp-handle'); pg.wait_for_timeout(450)
     check(tag + ': tapping again opens it full', det() == 'full' and R('#fp-sheet')['t'] < 120, (det(), R('#fp-sheet')))
     sheet('collapsed')
-    pg.click('#rc-q-arr'); pg.wait_for_timeout(450)
-    check(tag + ': tapping the Flying to search opens the sheet full for searching', det() == 'full', det())
+    pg.click('#rc-q-dep'); pg.wait_for_timeout(450)
+    check(tag + ': tapping the Flying from search opens the sheet full for searching', det() == 'full', det())
     # plan: From and To by search
     def pick(sel, q):
         if det() != 'full': sheet('full')
@@ -150,28 +127,12 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     check(tag + ': Add a waypoint puts it before the arrival, flown over (not a stop-off)', w == [['EGTB', False], ['EGHP', False], ['EGKA', False]], w)
     check(tag + ': the route card lists 2 legs', '2' in pg.inner_text('#fp-routecard .fp-rc-stats') and pg.evaluate("()=>document.querySelectorAll('#fp-routecard .fp-legs li').length") == 2)
     check(tag + ': the chart\'s own route editor is in use (same route store as the UK route chart)', 'EGHP' in pg.evaluate("()=>localStorage.getItem('nppl_uk_chart_route_v1')"))
-    # favourites
-    pg.click('[data-fn-star="arr"]'); pg.wait_for_timeout(300)
-    favs = pg.evaluate("()=>JSON.parse(localStorage.getItem('nppl_fly_favs_v1')||'[]')")
-    check(tag + ': ☆ in the Flying to box saves Shoreham as a favourite (localStorage)', len(favs) == 1 and favs[0]['icao'] == 'EGKA' and pg.inner_text('[data-fn-star="arr"]') == '★', favs)
-    check(tag + ': the favourite shows in Favourites', 'Shoreham' in pg.inner_text('#fn-favs'))
-    # recents (recorded 4 s after the last change)
-    pg.wait_for_timeout(4500)
-    rec = pg.evaluate("()=>JSON.parse(localStorage.getItem('nppl_fly_recents_v1')||'[]')")
-    check(tag + ': the route is kept in Recent routes', len(rec) == 1 and rec[0]['title'].startswith('Wycombe Air Park (Booker) to Shoreham') and len(rec[0]['wps']) == 3, rec[:1])
     pg.evaluate("()=>RouteChartUI._t.clearRoute()"); pg.wait_for_timeout(300)
     check(tag + ': cleared', pg.evaluate("()=>RouteChartUI._t.S.route.wps.length") == 0)
     check(tag + ': with no route the route card goes away', not onscreen('#fp-routecard'))
-    sheet('full')
-    pg.click('[data-fn-recent="0"]'); pg.wait_for_timeout(500)
+    pick('#rc-q-dep', 'EGTB'); pick('#rc-q-arr', 'EGKA'); pick('#rc-q-via', 'EGHP')
     w = pg.evaluate("()=>RouteChartUI._t.S.route.wps.map(p=>p.icao)")
-    check(tag + ': tapping the recent route plots it again', w == ['EGTB', 'EGHP', 'EGKA'], w)
-    pg.click('[data-fn-fav="0"]'); pg.wait_for_timeout(200)
-    check(tag + ': tapping a favourite offers Fly here / Start here / Remove', pg.is_visible('#fn-favact') and 'Fly here (To)' in pg.inner_text('#fn-favact'))
-    pg.click('[data-fn-favdo="from"]'); pg.wait_for_timeout(400)
-    check(tag + ': Start here (From) puts the favourite at the start', pg.evaluate("()=>RouteChartUI._t.S.route.wps[0].icao") == 'EGKA')
-    pg.evaluate("()=>RouteChartUI._t.undo()"); pg.wait_for_timeout(300)
-    check(tag + ': Undo brings the route back', pg.evaluate("()=>RouteChartUI._t.S.route.wps.map(p=>p.icao)") == ['EGTB', 'EGHP', 'EGKA'])
+    check(tag + ': route planned again: Booker, Popham, Shoreham', w == ['EGTB', 'EGHP', 'EGKA'], w)
     # map tap adds a turning point; compact Undo and Clear float above the sheet
     sheet('half')
     n0 = pg.evaluate("()=>RouteChartUI._t.S.route.wps.length")
@@ -182,15 +143,6 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     pg.click('#rc-fsundo'); pg.wait_for_timeout(300)
     check(tag + ': floating Undo removes it', pg.evaluate("()=>RouteChartUI._t.S.route.wps.length") == n0)
     check(tag + ': no "Point removed" pop-up anywhere', 'Point removed' not in pg.inner_text('body'))
-    # Checks and prep from the sheet; bottom tab Plan comes back to the map
-    sheet('full')
-    pg.click('#fp-body [data-go="plan-hub"]'); pg.wait_for_timeout(800)
-    hub = pg.inner_text('#main')
-    check(tag + ': "Checks and prep" in the sheet opens the old checks hub', pg.inner_text('#page-title').strip() == 'Checks and prep' and 'Flight preparation' in hub and 'Emergencies' in hub and 'Take-off and landing' in hub, hub[:200])
-    check(tag + ': the hub has the normal header and tab bar again, Plan tab lit', pg.is_visible('.topbar') and pg.is_visible('#bottom-nav') and 'active' in pg.get_attribute('#bottom-nav [data-route="plan"]', 'class') and not pg.evaluate("()=>document.documentElement.classList.contains('fp-open')"))
-    check(tag + ': the hub has no Plan a Flight entry (the map is the Plan tab)', pg.query_selector('#main [data-go="fly"]') is None)
-    pg.click('#btn-back'); pg.wait_for_function("()=>window.FlyNav && FlyNav._t.A && RouteChartUI._t.S && RouteChartUI._t.S.data", timeout=40000); pg.wait_for_timeout(700)
-    check(tag + ': back from Checks and prep returns to the map', pg.evaluate("()=>document.documentElement.classList.contains('fp-open')") and pg.evaluate("()=>RouteChartUI._t.S.route.wps.length") == 3)
     pg.click('.fp-back'); pg.wait_for_timeout(700)
     check(tag + ': the back button goes Home', pg.evaluate("()=>document.body.dataset.route") == 'home' and pg.is_visible('#bottom-nav'))
     pg.click('#bottom-nav [data-route="plan"]')
@@ -201,7 +153,7 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     pg.click('#fp-routecard [data-fn-go]'); pg.wait_for_timeout(2000)
     ctx.set_geolocation({'latitude': 51.299, 'longitude': -0.6195, 'accuracy': 10}); pg.wait_for_timeout(2500)
     ctx.set_geolocation({'latitude': 51.298, 'longitude': -0.6190, 'accuracy': 10}); pg.wait_for_timeout(2500)
-    s = pg.evaluate("()=>{const A=FlyNav._t.A;return {own:!!A.own, mk:!!document.querySelector('.fn-own'), nav:document.getElementById('fn-nav').innerText, bar:document.getElementById('fn-navbar').innerText, follow:A.follow, add:RouteChartUI._t.S.addMode, c:A.map.getCenter(), next:A.next, navOn:document.getElementById('rc').classList.contains('fp-nav')}}")
+    s = pg.evaluate("()=>{const A=FlyNav._t.A;return {own:!!FlyNav._t.G.own, mk:!!document.querySelector('.fn-own'), nav:document.getElementById('fn-nav').innerText, bar:document.getElementById('fn-navbar').innerText, follow:FlyNav._t.G.follow, add:RouteChartUI._t.S.addMode, c:A.map.getCenter(), next:FlyNav._t.G.next, navOn:document.getElementById('rc').classList.contains('fp-nav')}}")
     check(tag + ': Go starts navigation: our aircraft, the top banner and the bottom bar', s['own'] and s['mk'] and s['navOn'] and onscreen('#fn-nav') and onscreen('#fn-navbar') and 'NEXT' in s['nav'].upper() and 'NM' in s['nav'], s)
     check(tag + ': the sheet goes away while navigating', R('#fp-sheet')['t'] >= H - 2, R('#fp-sheet'))
     check(tag + ': banner: next waypoint, distance, bearing, time to go and arrival time (ETA)', s['next'] in (1, 2) and ('Popham' in s['nav'] or 'Shoreham' in s['nav']) and '°T' in s['nav'] and 'min' in s['nav'] and 'ETA' in s['nav'], s['nav'][:160])
@@ -212,55 +164,48 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     check(tag + ': follow me keeps the aircraft in the middle', s['follow'] and abs(s['c']['lat'] - 51.298) < 0.01 and abs(s['c']['lng'] + 0.619) < 0.01, s['c'])
     check(tag + ': while navigating, a map tap shows information instead of adding a point', s['add'] is False)
     check(tag + ': locate button shows following', 'on' in pg.get_attribute('#fn-locate', 'class'))
+    z = pg.evaluate("()=>({z:FlyNav._t.A.map.getZoom(), needle:!!document.querySelector('.fn-ownbox .fn-needle'), plane:!!document.querySelector('.fn-ownbox .fn-own svg'), rot:(document.querySelector('.fn-ownbox')||{style:{}}).style.transform, trk:FlyNav._t.G.own.trk, watch:FlyNav._t.G.watch})")
+    check(tag + ': Go zooms in closer on the aircraft (zoom 13 or closer)', z['z'] >= 13, z)
+    check(tag + ': the aircraft has a track needle in front of its nose, turned to the GPS track', z['needle'] and z['plane'] and z['trk'] is not None and abs(float(z['rot'].replace('rotate(','').replace('deg)','') or 0) - z['trk']) < 0.01, z)
+    geo = pg.evaluate("()=>{const n=document.querySelector('.fn-needle').getBoundingClientRect(), p=document.querySelector('.fn-ownbox .fn-own').getBoundingClientRect(); return {needleBottom:n.bottom, needleTop:n.top, planeTop:p.top, planeMid:(p.top+p.bottom)/2, h:n.height}}")
+    import math
+    trk = z['trk'] or 0
+    # north-ish track in the test: the needle should extend above (ahead of) the aircraft
+    check(tag + ': the needle projects well ahead of the nose', geo['h'] > 100 and (geo['needleTop'] < geo['planeTop'] if abs(((trk + 180) % 360) - 180) < 60 else True), (geo, trk))
+    check(tag + ': Re-centre is hidden while the map follows', not pg.is_visible('#fn-recentre'))
+    if SHOTS and mob:
+        pg.wait_for_timeout(500)
+        pg.screenshot(path=os.path.join(SHOTS, 'flying-needle-zoom.png'))
     pg.evaluate("()=>{const m=FlyNav._t.A.map;m.fire('dragstart');m.panBy([200,0],{animate:false});}"); pg.wait_for_timeout(300)
-    check(tag + ': moving the map yourself stops following', not pg.evaluate("()=>FlyNav._t.A.follow") and 'on' not in pg.get_attribute('#fn-locate', 'class'))
-    pg.click('#fn-locate'); pg.wait_for_timeout(600)
-    check(tag + ': the arrow button follows again', pg.evaluate("()=>FlyNav._t.A.follow"))
+    check(tag + ': moving the map yourself stops following', not pg.evaluate("()=>FlyNav._t.G.follow") and 'on' not in pg.get_attribute('#fn-locate', 'class'))
+    check(tag + ': after panning away, a one-tap Re-centre button appears', onscreen('#fn-recentre'))
+    pg.evaluate("()=>FlyNav._t.A.map.setZoom(10, {animate:false})"); pg.wait_for_timeout(300)
+    pg.click('#fn-recentre'); pg.wait_for_timeout(800)
+    rc = pg.evaluate("()=>{const G=FlyNav._t.G, c=FlyNav._t.A.map.getCenter(); return {follow:G.follow, z:FlyNav._t.A.map.getZoom(), d:[Math.abs(c.lat-G.own.lat), Math.abs(c.lng-G.own.lon)]}}")
+    check(tag + ': Re-centre snaps back onto the aircraft at the closer zoom and hides itself', rc['follow'] and rc['z'] >= 13 and max(rc['d']) < 0.002 and not pg.is_visible('#fn-recentre'), rc)
+    # v97: leave Plan a Flight for other sections while flying: the GPS keeps running
+    w0 = pg.evaluate("()=>FlyNav._t.G.watch")
+    pg.click('.fp-back'); pg.wait_for_timeout(800)
+    pg.click('.th-tile[data-go="airfields"]'); pg.wait_for_timeout(1200)
+    away = pg.evaluate("()=>({route:document.body.dataset.route, attached:!!FlyNav._t.A, watch:FlyNav._t.G.watch, nav:FlyNav._t.G.navOn})")
+    check(tag + ': going to Airfields leaves Plan a Flight, but the GPS watch and navigation stay on', away['route'] == 'airfields' and not away['attached'] and away['watch'] == w0 and away['watch'] is not None and away['nav'], away)
+    ctx.set_geolocation({'latitude': 51.280, 'longitude': -0.610, 'accuracy': 10}); pg.wait_for_timeout(1500)
+    pg.click('#bottom-nav [data-route="study"]'); pg.wait_for_timeout(1000)
+    mid = pg.evaluate("()=>({route:document.body.dataset.route, lat:FlyNav._t.G.own.lat, watch:FlyNav._t.G.watch})")
+    check(tag + ': on Study, a new GPS fix while away updates the kept position', mid['route'] == 'study' and abs(mid['lat'] - 51.280) < 1e-6 and mid['watch'] == w0, mid)
+    pg.click('#bottom-nav [data-route="plan"]')
+    pg.wait_for_function("()=>window.FlyNav && FlyNav._t.A && RouteChartUI._t.S && RouteChartUI._t.S.data", timeout=40000); pg.wait_for_timeout(1200)
+    back = pg.evaluate("()=>{const G=FlyNav._t.G, c=FlyNav._t.A.map.getCenter(); return {watch:G.watch, nav:document.getElementById('rc').classList.contains('fp-nav'), mk:!!document.querySelector('.fn-ownbox .fn-needle'), z:FlyNav._t.A.map.getZoom(), d:[Math.abs(c.lat-G.own.lat), Math.abs(c.lng-G.own.lon)], lat:G.own.lat, follow:G.follow, bar:!document.getElementById('fn-navbar').hidden, trail:G.trailPts.length, wps:RouteChartUI._t.S.route.wps.length}}")
+    check(tag + ': back on Plan a Flight: same GPS watch, aircraft and needle redrawn at the latest position, navigation mode, closer zoom, following', back['watch'] == w0 and back['nav'] and back['mk'] and back['bar'] and back['z'] >= 13 and back['follow'] and max(back['d']) < 0.002 and abs(back['lat'] - 51.280) < 1e-6 and back['trail'] >= 3 and back['wps'] == 3, back)
+    ctx.set_geolocation({'latitude': 51.275, 'longitude': -0.607, 'accuracy': 10}); pg.wait_for_timeout(2000)
+    mv = pg.evaluate("()=>{const G=FlyNav._t.G, c=FlyNav._t.A.map.getCenter(); return [Math.abs(c.lat-51.275), Math.abs(c.lng+0.607), Math.abs(G.own.lat-51.275)]}")
+    check(tag + ': after returning, new fixes still move the aircraft and the map follows', max(mv) < 0.002, mv)
     pg.click('#fn-navbar [data-fn-end]'); pg.wait_for_timeout(500)
-    check(tag + ': End stops the GPS, hides the banner and bar, and brings the sheet back at half', pg.evaluate("()=>FlyNav._t.A.watch==null && document.getElementById('fn-nav').hidden && document.getElementById('fn-navbar').hidden && !document.getElementById('rc').classList.contains('fp-nav')") and det() == 'half' and onscreen('#rc-q-arr'))
-    # traffic: no relay -> direct adsb.lol is blocked by CORS
-    pg.click('#fn-traffic'); pg.wait_for_timeout(2500)
-    net = pg.evaluate("()=>FlyNav._t.A.net")
-    check(tag + ': without a relay, the direct adsb.lol read is blocked (no CORS) and the panel says so', state['direct'] >= 1 and net['state'] == 'error' and 'CORS' in net['msg'] and pg.evaluate("()=>document.querySelectorAll('.fn-tgt').length") == 0, net)
-    check(tag + ': traffic note on the map says not for collision avoidance', onscreen('#fn-tfcnote') and 'not for collision avoidance' in pg.inner_text('#fn-tfcnote').lower())
-    sheet('full')
-    pg.evaluate("()=>{document.querySelector('.fn-relay').open=true}")
-    pg.fill('#fn-relay', 'http://insecure.example'); pg.click('#fn-relay-save'); pg.wait_for_timeout(200)
-    check(tag + ': a relay address must be https', 'https://' in pg.inner_text('#fn-src-net'))
-    pg.fill('#fn-relay', 'https://relay.example.test/'); pg.click('#fn-relay-save'); pg.wait_for_timeout(2500)
-    t = pg.evaluate("()=>({n:document.querySelectorAll('.fn-tgt').length, ids:Object.keys(FlyNav._t.A.targets).sort(), ops:Object.fromEntries(Object.values(FlyNav._t.A.tfcMarks).map(m=>[m._fnT.id, getComputedStyle(m.getElement().querySelector('.fn-tgt')).opacity])), lab:[...document.querySelectorAll('.fn-tgt-l')].map(e=>e.innerText), cnt:document.getElementById('fn-count').textContent})")
-    check(tag + ': through the relay: two airborne aircraft shown; on-ground, vehicle and 2-minute-old reports left off', t['ids'] == ['406b2c', '4071aa'] and t['n'] == 2 and t['cnt'] == '2', t)
-    check(tag + ': labels show callsign and altitude with a climb arrow', any('GABCD' in l and '2,300 ft' in l and '↑' in l for l in t['lab']), t['lab'])
-    check(tag + ': a fresh target is solid, a 40-second-old one is fading', float(t['ops']['406b2c']) == 1 and 0.25 < float(t['ops']['4071aa']) < 0.75, t['ops'])
-    rot = pg.evaluate("()=>FlyNav._t.A.tfcMarks['406b2c'].getElement().querySelector('.fn-tgt-p').style.transform")
-    check(tag + ': the target points along its track', 'rotate(140deg)' in rot, rot)
-    pg.evaluate("()=>FlyNav._t.A.tfcMarks['406b2c'].openPopup()"); pg.wait_for_timeout(300)
-    pop = pg.inner_text('.fn-pop')
-    check(tag + ': tapping a target shows callsign, type, pressure altitude, and not for collision avoidance', 'GABCD' in pop and 'C42' in pop and '1013' in pop and 'Not for collision avoidance' in pop, pop)
-    pg.evaluate("()=>FlyNav._t.A.map.closePopup()")
-    check(tag + ': source panel says receiving from adsb.lol through the relay, with the licence', 'receiving' in pg.inner_text('#fn-src-net') and 'ODbL' in pg.inner_text('#fn-src-net'))
-    pg.evaluate("()=>{Object.values(FlyNav._t.A.targets).forEach(t=>t.ts-=95000);FlyNav._t.renderTargets();}")
-    check(tag + ': after 90 seconds without a report, targets disappear', pg.evaluate("()=>document.querySelectorAll('.fn-tgt').length") == 0)
-    state['relay'] = '429'; pg.evaluate("()=>FlyNav._t.poll()"); pg.wait_for_timeout(1500)
-    check(tag + ': when adsb.lol says too many requests, the app waits as asked', 'slow down' in pg.evaluate("()=>FlyNav._t.A.net.msg") and '120 seconds' in pg.evaluate("()=>FlyNav._t.A.net.msg"))
-    state['relay'] = 'ok'
-    b64 = base64.b64encode(gdl_traffic(0x4010AB, 51.32, -0.60, 1800, 75, 90, 'G-PAWX') + gdl_traffic(0x4010AC, 51.33, -0.58, 2500, 70, 180, 'G-PAWY')).decode()
-    n = pg.evaluate("(b)=>window.NPPLTraffic.pushGdl90(b)", b64); pg.wait_for_timeout(300)
-    pt = pg.evaluate("()=>Object.values(FlyNav._t.A.targets).filter(t=>t.src==='pilotaware').map(t=>[t.cs,t.altFt,t.trk])")
-    check(tag + ': PilotAware GDL90 from an app bridge appears as traffic (orange)', n == 2 and sorted(pt) == [['G-PAWX', 1800, 90], ['G-PAWY', 2500, 180]], (n, pt))
-    check(tag + ': PilotAware shows as connected', 'connected' in pg.inner_text('#fn-src-paw') and 'not connected' not in pg.inner_text('#fn-src-paw'))
-    pg.click('#fn-paw-test'); pg.wait_for_timeout(4500)
-    pm = pg.inner_text('#fn-src-paw')
-    check(tag + ': Check PilotAware Wi-Fi explains the result (on https: the browser blocks it)', ('blocked the check' in pm and 'https' in pm) if BASE.startswith('https:') else '192.168.1.1' in pm, pm)
-    # navigation again, with traffic, through the map modes
-    sheet('half')
-    pg.click('#fp-routecard [data-fn-go]'); pg.wait_for_timeout(1500)
-    n = pg.evaluate("(b)=>window.NPPLTraffic.pushGdl90(b)", b64); pg.wait_for_timeout(300)
-    for tb in ('sat', 'simple', 'caa'):
-        pg.evaluate("(t)=>RouteChartUI._t.setTab(t)", tb); pg.wait_for_timeout(700)
-    check(tag + ': changing map mode keeps our aircraft and traffic', pg.evaluate("()=>!!document.querySelector('.fn-own') && document.querySelectorAll('.fn-tgt').length>0"))
-    check(tag + ': traffic labels and collision-avoidance note still show while navigating', onscreen('#fn-tfcnote') and not hit(R('#fn-tfcnote'), R('#fn-navbar')) and not hit(R('#fn-tfcnote'), R('#rc-stamp')))
-    pg.click('#fn-navbar [data-fn-end]'); pg.wait_for_timeout(300)
+    check(tag + ': End stops the GPS, hides the banner and bar, and brings the sheet back at half', pg.evaluate("()=>FlyNav._t.G.watch==null && document.getElementById('fn-nav').hidden && document.getElementById('fn-navbar').hidden && !document.getElementById('rc').classList.contains('fp-nav')") and det() == 'half' and onscreen('#rc-q-arr'))
+    check(tag + ': no live traffic layer, targets or note anywhere', pg.evaluate("()=>!document.querySelector('#fn-traffic, .fn-tgt, #fn-tfcnote') && typeof window.NPPLTraffic === 'undefined'"))
+    pg.click('.fp-back'); pg.wait_for_timeout(900)
+    pg.click('#bottom-nav [data-route="plan"]'); pg.wait_for_timeout(2500)
+    check(tag + ': after End, coming back to Plan a Flight does not restart the GPS', pg.evaluate("()=>FlyNav._t.G.watch==null && !document.getElementById('rc').classList.contains('fp-nav')"))
     # the plain UK route chart is unchanged
     pg.click('.fp-back'); pg.wait_for_timeout(600)
     if pg.query_selector('[data-go="uk-chart"]') is None:
@@ -270,7 +215,7 @@ for (W, H, mob) in ((390, 844, True), (1280, 800, False)):
     tabs = pg.evaluate("()=>[...document.querySelectorAll('.rc-tabs [data-rc-tab]')].map(b=>b.getAttribute('data-rc-tab'))")
     check(tag + ': the UK route chart still has its five views and no moving-map parts', tabs == ['caa', 'sat', 'simple', 'sim', 'script'] and not pg.query_selector('#fn-nav') and not pg.evaluate("()=>FlyNav._t.A"), tabs)
     check(tag + ': the UK route chart keeps the normal header (not full screen)', pg.is_visible('.topbar') and not pg.evaluate("()=>document.documentElement.classList.contains('fp-open')"))
-    check(tag + ': no page errors', not errs, errs)
+    check(tag + ': no page or console errors', not errs, errs)
     b.close()
 print('\n%d passed, %d failed' % (passed, failed))
 sys.exit(1 if failed else 0)
