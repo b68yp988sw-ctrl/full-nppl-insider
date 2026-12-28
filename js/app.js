@@ -499,17 +499,18 @@
     btnBack.hidden = true;
     const st = Store.load();
     const known = Object.keys(st.flashKnown || {}).length;
+    /* v99: Extra learning aids sorted alphabetically with 1:500,000 chart first */
     const aids = [
-      { go: 'flashcards', c: 'rose',   pic: 'aid-flashcards',  title: tr('home.flashcards', 'Flashcards'), sub: tr('hub.cards_meta', '{known} of {n} known').replace('{known}', known).replace('{n}', cards().length) },
-      { go: 'computer',   c: 'amber',  pic: 'aid-computer',    title: tr('home.computer', 'Flight computer'), sub: 'CRP-1' },
-      { go: 'crp-drills', c: 'teal',   pic: 'aid-crp',         title: 'Flight computer drills', sub: tr('hub.crp_meta', 'Time, fuel, wind') },
-      { go: 'frtol-drills', c: 'blue', pic: 'aid-frtol',       title: 'Radio drills (FRTOL)', sub: tr('hub.frtol_meta', 'Radio calls & replies') },
-      { go: 'met-daily',  c: 'sky',    pic: 'aid-metar',       title: 'Daily weather (METAR)', sub: tr('hub.met_meta', 'Decode practice') },
+      { go: 'chart',        c: 'teal',   pic: 'chart',           title: '1:500,000 chart', sub: tr('hub.chart_meta', 'Chart legend & quiz') },
+      { go: 'glossary',     c: 'pink',   pic: 'aid-glossary',    title: 'Abbreviations/Mnemonics', sub: 'Short forms and memory aids' },
       { go: 'law-currency', c: 'violet', pic: 'aid-lawcurrency', title: tr('law.currency_title', 'Air Law currency'), sub: 'Key rules and minima' },
-      { go: 'signs',      c: 'red',    pic: 'aid-signs',       title: tr('signs.title', 'Signs & signals'), sub: tr('hub.signs_meta', 'Ground signals & markings') },
-      { go: 'chart',      c: 'teal',   pic: 'chart',           title: '1:500,000 chart', sub: tr('hub.chart_meta', 'Chart legend & quiz') },
-      { go: 'glossary',   c: 'pink',   pic: 'aid-glossary',    title: 'Abbreviations/Mnemonics', sub: 'Short forms and memory aids' }
-    ];
+      { go: 'met-daily',    c: 'sky',    pic: 'aid-metar',       title: 'Daily weather (METAR)', sub: tr('hub.met_meta', 'Decode practice') },
+      { go: 'flashcards',   c: 'rose',   pic: 'aid-flashcards',  title: tr('home.flashcards', 'Flashcards'), sub: tr('hub.cards_meta', '{known} of {n} known').replace('{known}', known).replace('{n}', cards().length) },
+      { go: 'computer',     c: 'amber',  pic: 'aid-computer',    title: tr('home.computer', 'Flight computer'), sub: 'CRP-1' },
+      { go: 'crp-drills',   c: 'teal',   pic: 'aid-crp',         title: 'Flight computer drills', sub: tr('hub.crp_meta', 'Time, fuel, wind') },
+      { go: 'frtol-drills', c: 'blue',   pic: 'aid-frtol',       title: 'Radio drills (FRTOL)', sub: tr('hub.frtol_meta', 'Radio calls & replies') },
+      { go: 'signs',        c: 'red',    pic: 'aid-signs',       title: tr('signs.title', 'Signs & signals'), sub: tr('hub.signs_meta', 'Ground signals & markings') }
+    ].sort((a, b) => a.go === 'chart' ? -1 : (b.go === 'chart' ? 1 : a.title.localeCompare(b.title, 'en-GB', { sensitivity: 'base' })));
     return '<div class="th-home st-page">' +
       '<h2 class="th-welcome st-h">Subjects</h2>' +
       '<div class="th-divider" aria-hidden="true"><i></i><b>✦</b><i></i></div>' +
@@ -1005,7 +1006,7 @@
         <div class="hero-badge">UK microlight nav</div>
         <h1 style="font-size:1.25rem">CRP-1 (Circular flight computer) / whizz-wheel</h1>
       </div>
-      ${Diagrams.whizz()}
+      ${typeof FlightComputer !== 'undefined' ? FlightComputer.render() : Diagrams.whizz()}
       <div class="card">
         <h3>What is it for?</h3>
         <p style="color:#c9ced8;font-size:0.9rem;margin-top:8px">The CRP-1 is the UK circular flight computer (slide rule). Microlight navigators use it for time/distance/speed, fuel, and a simplified wind triangle (heading & groundspeed). Same jobs as an E6B, UK packaging and teaching.</p>
@@ -1072,7 +1073,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v98-20261228-study-aid-tiles</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v99-20261228-flight-computer-touch</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">
@@ -1313,6 +1314,7 @@
     if (ea) ea.addEventListener('click', () => { examState = null; go('exams'); });
 
     // computer
+    if (typeof FlightComputer !== 'undefined') FlightComputer.mount();
     const cc = document.getElementById('c-calc');
     if (cc) cc.addEventListener('click', runCalc);
     const csp = document.getElementById('c-speak');
