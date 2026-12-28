@@ -94,8 +94,9 @@ test('wind side: crosswind, headwind, tailwind and oblique wind give exact groun
   approx(rObl.groundspeedKt, Math.hypot(80 - hw, cw), 1e-4, 'oblique GS');
   approx(rObl.driftDeg, Math.atan2(cw, 80 - hw) * 180 / Math.PI, 1e-4, 'oblique drift (+ right/starboard)');
 
-  // 5. Clamping to microlight range 40..160 kt
-  assert.equal(FC.clampWindGridKt(10), 40);
+  // 5. Slide range reaches the square grid (down to -40) and stops at 160
+  assert.equal(FC.clampWindGridKt(10), 10);
+  assert.equal(FC.clampWindGridKt(-80), -40);
   assert.equal(FC.clampWindGridKt(250), 160);
   assert.equal(FC.clampWindGridKt(95), 95);
 });
@@ -116,4 +117,123 @@ test('Study Extra learning aids tiles are ordered alphabetically with 1:500,000 
     'frtol-drills',
     'signs'
   ]);
+});
+
+test('calculator side: AIR SPEED window aligns Pressure Alt & Air Temp °C to read exact TAS opposite CAS', () => {
+  // Sea level (0 ft), ISA +15°C -> TAS = CAS (factor = 1.0)
+  const a0 = FC.alignAirspeedWindow(0, 15);
+  approx(FC.outerValueAt(85, a0), 85, 1e-4, '0 ft +15C: 85 CAS = 85 TAS');
+
+  // 5,000 ft, +15°C -> TAS factor = 1.09627, so 80 kt CAS -> 87.70 kt TAS
+  const a5 = FC.alignAirspeedWindow(5000, 15);
+  const expectedTas = 80 * FC.tasFactor(5000, 15);
+  approx(FC.outerValueAt(80, a5), expectedTas, 1e-3, '5000 ft +15C: 80 CAS -> ~87.7 TAS');
+});
+
+test('calculator side: ALTITUDE window sets true altitude from temperature ratio', () => {
+  // Booklet example: pressure altitude 18,000 ft, corrected temperature -5°C,
+  // indicated altitude 17,400 ft, true altitude about 18,500 ft.
+  const disc = FC.alignAltitudeWindow(18000, -5);
+  const ratio = FC.trueAltitudeRatio(18000, -5);
+  approx(ratio, ( -5 + 273.15) / FC.isaTempK(18000), 1e-9);
+  const indicated = 17.4;
+  const outer = FC.outerValueAt(indicated, disc);
+  approx(outer / indicated, ratio, 1e-6, 'outer/inner = T/Tisa');
+  approx(outer * 1000, 18479, 30, 'true altitude near 18,500 ft');
+
+  // ISA temperature at the pressure altitude leaves the scales aligned.
+  const isaC = FC.isaTempK(8000) - 273.15;
+  const discIsa = FC.alignAltitudeWindow(8000, isaC);
+  approx(FC.angleDelta(0, discIsa), 0, 1e-6, 'ISA setting does not rotate the disc');
+  approx(FC.outerValueAt(80, discIsa), 80, 1e-6);
+});
+
+test('calculator side: DENSITY ALTITUDE index reads density altitude after AIR SPEED setting', () => {
+  // Booklet example: pressure altitude 18,000 ft, corrected temperature -5°C,
+  // density altitude about 20,000 ft.
+  const da = FC.densityAltitudeFt(18000, -5);
+  approx(da, 20000, 400, 'booklet density altitude');
+  const index = FC.densityAltitudeIndexAngle(18000, -5);
+  const scale = FC.normDeg(FC.densityAltitudeAngle(da));
+  approx(FC.angleDelta(scale, index), 0, 0.05, 'index lands on the density altitude');
+
+  // Sea level ISA: density altitude 0, index at its zero.
+  approx(FC.densityAltitudeFt(0, 15), 0, 1, 'ISA sea level DA');
+  approx(FC.angleDelta(FC.densityAltitudeAngle(0), FC.densityAltitudeIndexAngle(0, 15)), 0, 0.05);
+
+  // Warm day raises density altitude above pressure altitude.
+  const warm = FC.densityAltitudeFt(5500, 35);
+  assert.ok(warm > 5500 + 1500, 'warm density altitude ' + warm);
+  approx(FC.angleDelta(FC.normDeg(FC.densityAltitudeAngle(warm)), FC.densityAltitudeIndexAngle(5500, 35)), 0, 0.05);
+});
+
+function decadeOf(v) {
+  let x = v;
+  while (x >= 100) x /= 10;
+  while (x > 0 && x < 10) x *= 10;
+  return x;
+}
+
+test('conversion indices match the real CRP-1 positions', () => {
+  approx(FC.CONVERSIONS.KM.value, 10, 1e-9);
+  approx(FC.CONVERSIONS.LITRES.value, 10, 1e-9);
+  approx(FC.CONVERSIONS.YARDS.value, 10 / 0.9144, 1e-6);
+  approx(FC.CONVERSIONS.FEET.value, 10 / 0.3048, 1e-6);
+  approx(FC.CONVERSIONS.NM.value, 100 / 1.852, 1e-6);
+  approx(FC.CONVERSIONS.SM.value, 100 / 1.609344, 1e-6);
+  approx(FC.CONVERSIONS.IMP_GAL.value, 100 / 4.54609, 1e-6);
+  approx(FC.CONVERSIONS.US_GAL.value, 100 / 3.785411784, 1e-6);
+  approx(FC.CONVERSIONS.KG.value, 80, 1e-9);
+  approx(FC.CONVERSIONS.LB.value, 80 * 2.20462262185 / 10, 1e-6);
+  approx(FC.spgKgsValue(0.72), 72, 1e-9);
+  approx(FC.spgLbsValue(0.72), 15.873, 1e-3);
+  const ui = fs.readFileSync(new URL('../js/flight-computer-ui.js', import.meta.url), 'utf8');
+  assert.ok(ui.includes("label: 'KM-M-LTR'"), '10 mark labelled KM-M-LTR');
+  assert.ok(!ui.includes('LTR·LB'), 'old LTR·LB label removed');
+  assert.ok(ui.includes('Sp.G-Lbs') && ui.includes('Sp.G-Kgs'), 'both Sp.G scales drawn');
+  assert.ok(ui.includes('>CAS<'), 'CAS label on inner scale');
+});
+
+test('booklet conversions: 66 NM = 76 SM = 122 km; 1920 m = 2100 yd = 6300 ft; 500 lb = 227 kg', () => {
+  const aNm = FC.alignValues(FC.CONVERSIONS.NM.value, 66);
+  approx(decadeOf(FC.innerValueAt(FC.CONVERSIONS.SM.value, aNm)), decadeOf(76), 0.15, '66 NM -> 76 SM');
+  approx(decadeOf(FC.innerValueAt(FC.CONVERSIONS.KM.value, aNm)), decadeOf(122), 0.15, '66 NM -> 122 km');
+
+  const aM = FC.alignValues(FC.CONVERSIONS.KM.value, 19.20);
+  approx(decadeOf(FC.innerValueAt(FC.CONVERSIONS.YARDS.value, aM)), decadeOf(2100), 0.2, '1920 m -> 2100 yd');
+  approx(decadeOf(FC.innerValueAt(FC.CONVERSIONS.FEET.value, aM)), decadeOf(6300), 0.3, '1920 m -> 6300 ft');
+
+  const aLb = FC.alignValues(FC.CONVERSIONS.LB.value, 50);
+  approx(decadeOf(FC.innerValueAt(FC.CONVERSIONS.KG.value, aLb)), decadeOf(227), 0.4, '500 lb -> 227 kg');
+});
+
+test('booklet fuel weight: 110 imp gal at SG 0.72 is about 794 lb and 360 kg', () => {
+  const a = FC.alignValues(FC.CONVERSIONS.IMP_GAL.value, 110);
+  const lb = FC.innerValueAt(FC.spgLbsValue(0.72), a);
+  const kg = FC.innerValueAt(FC.spgKgsValue(0.72), a);
+  approx(decadeOf(lb) * 10, 794, 3, '794 lb');
+  approx(decadeOf(kg) * 10, 360, 2, '360 kg');
+});
+
+test('square grid slide can put square speeds under the centre dot', () => {
+  const slide20 = FC.windGridKtForSquareSpeed(20);
+  approx(FC.squareSpeedUnderGrommet(slide20), 20, 1e-9);
+  assert.ok(slide20 >= FC.WIND_MIN_KT, 'slide range includes square speed 20');
+  assert.equal(FC.clampWindGridKt(slide20), slide20);
+  assert.equal(FC.squareSpeedUnderGrommet(90), null);
+
+  // Booklet para 27: wind 210/20, runway 26. Mark zero, then runway under INDEX.
+  // Components are the offsets of the displaced mark from the centre dot.
+  const slide = FC.windGridKtForSquareSpeed(20);
+  // Square zero is 20 kt above the grommet when square speed 20 is under the centre dot.
+  const zeroScreenY = slide + FC.SQUARE_ZERO_KT;
+  approx(zeroScreenY, -20, 1e-9);
+  const mark = FC.screenKtToDiscKt(0, zeroScreenY, 210);
+  const seen = FC.discKtToScreenKt(mark.xKt, mark.yKt, 260);
+  const cross = Math.abs(seen.sx);
+  const head = Math.abs(seen.sy);
+  approx(head, 20 * Math.cos(50 * Math.PI / 180), 0.05, 'head component ~14');
+  approx(cross, 20 * Math.sin(50 * Math.PI / 180), 0.05, 'cross component ~16');
+  approx(head, 14, 1.3);
+  approx(cross, 16, 1.0);
 });
