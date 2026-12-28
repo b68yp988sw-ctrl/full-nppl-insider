@@ -19,7 +19,7 @@
   const DEFAULT_CURSOR_ANGLE = 202;
 
   const state = {
-    side: 'calc',
+    side: 'wind', // opens on the Wind side by default
     discAngle: 0,
     cursorAngle: DEFAULT_CURSOR_ANGLE,
     windGridKt: C ? C.WIND_DEFAULT_KT : 90,
@@ -896,8 +896,8 @@
       '<div class="fc-wrap" id="fc-widget">',
         '<div class="fc-toolbar">',
           '<div class="fc-seg" role="tablist" aria-label="Flight computer side">',
-            '<button type="button" role="tab" class="fc-seg-btn ' + (isCalc ? 'active' : '') + '" id="fc-side-calc" aria-selected="' + isCalc + '">Calculator side</button>',
             '<button type="button" role="tab" class="fc-seg-btn ' + (!isCalc ? 'active' : '') + '" id="fc-side-wind" aria-selected="' + (!isCalc) + '">Wind side</button>',
+            '<button type="button" role="tab" class="fc-seg-btn ' + (isCalc ? 'active' : '') + '" id="fc-side-calc" aria-selected="' + isCalc + '">Calculator side</button>',
           '</div>',
         '</div>',
         '<div class="fc-stage" id="fc-stage">',

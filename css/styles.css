@@ -4549,15 +4549,15 @@ html.fp-open .main { padding: 0; min-height: 0; }
 .st-page .th-grid-big .th-wide.st-bg-exam { min-height: 92px; }
 
 /* v98: themed background picture behind each Extra learning aid tile (same st-bg blend as the subject tiles) */
-.st-bg-aid-flashcards   { --bgimg: url(../assets/img/tiles/bg/aidbg-flashcards.webp); }
-.st-bg-aid-computer     { --bgimg: url(../assets/img/tiles/bg/aidbg-computer.webp); }
-.st-bg-aid-crp-drills   { --bgimg: url(../assets/img/tiles/bg/aidbg-crp.webp); }
-.st-bg-aid-frtol-drills { --bgimg: url(../assets/img/tiles/bg/aidbg-frtol.webp); }
-.st-bg-aid-met-daily    { --bgimg: url(../assets/img/tiles/bg/aidbg-metar.webp); }
-.st-bg-aid-law-currency { --bgimg: url(../assets/img/tiles/bg/aidbg-lawcurrency.webp); }
-.st-bg-aid-signs        { --bgimg: url(../assets/img/tiles/bg/aidbg-signs.webp); }
-.st-bg-aid-chart        { --bgimg: url(../assets/img/tiles/bg/aidbg-chart.webp); }
-.st-bg-aid-glossary     { --bgimg: url(../assets/img/tiles/bg/aidbg-glossary.webp); }
+.st-bg-aid-flashcards   { --bgimg: url(../assets/img/tiles/bg/aidfull-flashcards-v101.webp); }
+.st-bg-aid-computer     { --bgimg: url(../assets/img/tiles/bg/aidfull-computer-v101.webp); }
+.st-bg-aid-crp-drills   { --bgimg: url(../assets/img/tiles/bg/aidfull-crp-v101.webp); }
+.st-bg-aid-frtol-drills { --bgimg: url(../assets/img/tiles/bg/aidfull-frtol-v101.webp); }
+.st-bg-aid-met-daily    { --bgimg: url(../assets/img/tiles/bg/aidfull-metar-v101.webp); }
+.st-bg-aid-law-currency { --bgimg: url(../assets/img/tiles/bg/aidfull-lawcurrency-v101.webp); }
+.st-bg-aid-signs        { --bgimg: url(../assets/img/tiles/bg/aidfull-signs-v101.webp); }
+.st-bg-aid-chart        { --bgimg: url(../assets/img/tiles/bg/aidfull-chart-v101.webp); }
+.st-bg-aid-glossary     { --bgimg: url(../assets/img/tiles/bg/aidfull-glossary-v101.webp); }
 .st-page .th-grid-big .th-wide.st-bg-aid { min-height: 92px; }
 
 /* =====================================================================
