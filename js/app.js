@@ -487,8 +487,9 @@
       '<span class="st-prog"><i style="width:' + pct + '%"></i></span><span class="th-s st-meta">' + n + ' lessons · ' + pct + '% studied</span></span>' +
       '<span class="th-wide-chev" aria-hidden="true">›</span></button>';
   }
+  /* v98: extra learning aids get a themed background picture, same st-bg treatment as the subject tiles */
   function aidTile(o) {
-    return '<button type="button" class="th-tile th-wide th-' + o.c + '" data-go="' + o.go + '">' + tilePic(o.pic) +
+    return '<button type="button" class="th-tile th-wide st-bg st-bg-aid st-bg-aid-' + o.go + ' th-' + o.c + '" data-go="' + o.go + '">' + tilePic(o.pic) +
       '<span class="th-wide-txt"><span class="th-t">' + esc(o.title) + '</span><span class="th-s">' + esc(o.sub) + '</span></span>' +
       '<span class="th-wide-chev" aria-hidden="true">›</span></button>';
   }
@@ -507,8 +508,7 @@
       { go: 'law-currency', c: 'violet', pic: 'aid-lawcurrency', title: tr('law.currency_title', 'Air Law currency'), sub: 'Key rules and minima' },
       { go: 'signs',      c: 'red',    pic: 'aid-signs',       title: tr('signs.title', 'Signs & signals'), sub: tr('hub.signs_meta', 'Ground signals & markings') },
       { go: 'chart',      c: 'teal',   pic: 'chart',           title: '1:500,000 chart', sub: tr('hub.chart_meta', 'Chart legend & quiz') },
-      { go: 'glossary',   c: 'pink',   pic: 'aid-glossary',    title: tr('home.glossary', 'A–Z abbreviations'), sub: 'Look up any short form' },
-      { go: 'theory',     c: 'violet', pic: 'study',           title: 'All lessons', sub: tr('hub.theory_meta', '{n} lessons in 6 subjects').replace('{n}', lessons().length) }
+      { go: 'glossary',   c: 'pink',   pic: 'aid-glossary',    title: 'Abbreviations/Mnemonics', sub: 'Short forms and memory aids' }
     ];
     return '<div class="th-home st-page">' +
       '<h2 class="th-welcome st-h">Subjects</h2>' +
@@ -1072,7 +1072,7 @@
       <div class="card app-build-card">
         <h3>App build</h3>
         <p class="app-build" id="app-build">App build: <b>checking…</b></p>
-        <p class="app-build-hint">This should read <b>v97-20261220-plan-flight-gps-clean</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
+        <p class="app-build-hint">This should read <b>v98-20261228-study-aid-tiles</b>. If it does not, swipe the app away (close it fully) and open it again from the Home Screen.</p>
       </div>
       <div class="card ht-row-card">
         <button type="button" class="ht-row" id="btn-help-terms" data-go="help-terms">

@@ -4548,6 +4548,18 @@ html.fp-open .main { padding: 0; min-height: 0; }
 /* v85: exam tiles = exactly the Study oval tile (same height, icon, two-line white label, chevron); a clean text-free scene picture of the subject fills the whole tile, faded under the left text */
 .st-page .th-grid-big .th-wide.st-bg-exam { min-height: 92px; }
 
+/* v98: themed background picture behind each Extra learning aid tile (same st-bg blend as the subject tiles) */
+.st-bg-aid-flashcards   { --bgimg: url(../assets/img/tiles/bg/aidbg-flashcards.webp); }
+.st-bg-aid-computer     { --bgimg: url(../assets/img/tiles/bg/aidbg-computer.webp); }
+.st-bg-aid-crp-drills   { --bgimg: url(../assets/img/tiles/bg/aidbg-crp.webp); }
+.st-bg-aid-frtol-drills { --bgimg: url(../assets/img/tiles/bg/aidbg-frtol.webp); }
+.st-bg-aid-met-daily    { --bgimg: url(../assets/img/tiles/bg/aidbg-metar.webp); }
+.st-bg-aid-law-currency { --bgimg: url(../assets/img/tiles/bg/aidbg-lawcurrency.webp); }
+.st-bg-aid-signs        { --bgimg: url(../assets/img/tiles/bg/aidbg-signs.webp); }
+.st-bg-aid-chart        { --bgimg: url(../assets/img/tiles/bg/aidbg-chart.webp); }
+.st-bg-aid-glossary     { --bgimg: url(../assets/img/tiles/bg/aidbg-glossary.webp); }
+.st-page .th-grid-big .th-wide.st-bg-aid { min-height: 92px; }
+
 /* =====================================================================
    v87: Airfields list, Option B — subtle airfield artwork faded into the right of each rounded card
    Clean deep midnight backdrop, glass pill search + round gradient add button, count badge,
@@ -4776,3 +4788,16 @@ details.af-fold.af-tile .af-fold-body {
 .fn-recentre { position: absolute; z-index: 1075; left: 50%; transform: translateX(-50%); bottom: calc(var(--fp-sheet-h, 90px) + 14px); min-height: 44px; padding: 0 18px; border-radius: 22px; border: 2px solid #ffffff; background: #0e7490; color: #ffffff; font: 900 15px/1 var(--font, inherit); box-shadow: 0 3px 12px rgba(0,0,0,.5); cursor: pointer; white-space: nowrap; }
 .fn-recentre[hidden] { display: none; }
 .fp.fp-nav .fn-recentre { bottom: calc(var(--fp-sheet-h, 70px) + 44px); }
+
+/* v98: Abbreviations/Mnemonics page — mnemonic cards with each letter expanded */
+.mn-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; background: rgba(255,255,255,.04); }
+.mn-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.mn-term { font-size: 1.2rem; font-weight: 800; letter-spacing: .06em; color: var(--gold, #d4af37); }
+.mn-use { font-size: .85rem; color: var(--muted); }
+.mn-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.mn-list li { display: flex; gap: 10px; align-items: baseline; line-height: 1.4; }
+.mn-l { flex: 0 0 26px; text-align: center; font-weight: 800; color: #fff; background: rgba(212,175,55,.18); border: 1px solid rgba(212,175,55,.4); border-radius: 7px; }
+.mn-note { margin: 8px 0 0; font-size: .8rem; color: var(--muted); }
+/* v98: long aid titles (Abbreviations/Mnemonics) shrink slightly on narrow phones so they stay on one clean line */
+@media (max-width: 400px) { .st-page .st-aids .th-wide .th-t { font-size: 17px; } }
+@media (max-width: 360px) { .st-page .st-aids .th-wide .th-t { font-size: 16.5px; } }

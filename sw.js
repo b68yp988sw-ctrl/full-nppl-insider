@@ -7,7 +7,7 @@
    caches ('nppl-insider-*'). Preview caches ('nppl-preview-*') are left alone. */
 const CACHE_PREFIX = 'nppl-live-';
 const OLD_LIVE_PREFIXES = [CACHE_PREFIX, 'nppl-insider-'];
-const CACHE_VERSION = CACHE_PREFIX + 'v97-20261220-plan-flight-gps-clean';
+const CACHE_VERSION = CACHE_PREFIX + 'v98-20261228-study-aid-tiles';
 /* v66: farm strips, microlight and gliding sites mapped only in OpenStreetMap (data/uk-airstrips.js). */
 /* v64: recorded radio voice clips. Their file names are content hashes in a versioned folder, so they never change:
    cache-first in their own cache that survives app updates (only a new voice set, a new folder, replaces it). */
@@ -151,6 +151,15 @@ const SHELL = [
   './assets/img/tiles/weather.webp',
   './assets/img/tiles/notam.webp',
   './assets/img/tiles/bg/study-law.webp',
+  './assets/img/tiles/bg/aidbg-flashcards.webp',
+  './assets/img/tiles/bg/aidbg-computer.webp',
+  './assets/img/tiles/bg/aidbg-crp.webp',
+  './assets/img/tiles/bg/aidbg-frtol.webp',
+  './assets/img/tiles/bg/aidbg-metar.webp',
+  './assets/img/tiles/bg/aidbg-lawcurrency.webp',
+  './assets/img/tiles/bg/aidbg-signs.webp',
+  './assets/img/tiles/bg/aidbg-chart.webp',
+  './assets/img/tiles/bg/aidbg-glossary.webp',
   './assets/img/tiles/bg/study-met.webp',
   './assets/img/tiles/bg/study-nav.webp',
   './assets/img/tiles/bg/study-hpl.webp',

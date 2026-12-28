@@ -157,6 +157,8 @@ const NPPL_GLOSSARY = [
   { term: 'TRK', meaning: 'Track — path over the ground (desired or actual).', category: 'abbr' },
   { term: 'Transponder', meaning: 'SSR airborne equipment that replies to interrogations with a squawk code (± altitude in Mode C/S).', category: 'abbr' },
   { term: 'TS', meaning: 'Thunderstorm — METAR/TAF weather group; do not fly into or under developing CB.', category: 'abbr' },
+  { term: 'PAVE', meaning: 'Pre-flight risk check mnemonic: Pilot, Aircraft, enVironment, External pressures.', category: 'mnemonic' },
+  { term: 'BUMPFFICH', meaning: 'Pre-landing / downwind checks mnemonic: Brakes, Undercarriage, Mixture, Pitch, Fuel, Flaps, Instruments, Carburettor heat, Hatches and harnesses.', category: 'mnemonic' },
   { term: 'TVMDC', meaning: 'True → Variation → Magnetic → Deviation → Compass — converting true track/heading to compass.', category: 'mnemonic' },
 
   /* ——— U ——— */
